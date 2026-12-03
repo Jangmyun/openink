@@ -41,28 +41,27 @@ private struct NoteEditorContent: View {
     @State private var tools = ToolController()
 
     var body: some View {
-        InfiniteCanvasView(initialDrawing: document.initialDrawing, paper: document.paper, tool: tools.pkTool, tools: tools) { drawing in
-            document.drawingChanged(drawing)
-        }
-        // Gesture feedback sits on the canvas, below the tool bar.
-        .overlay(alignment: .top) {
-            if let feedback = tools.feedback {
-                Label(feedback.text, systemImage: feedback.symbol)
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(.regularMaterial, in: .capsule)
-                    .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
-                    .padding(.top, 12)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .id(feedback.id)
-                    .allowsHitTesting(false)
+        EditorToolbarHost(tools: tools, paper: document.paper) {
+            InfiniteCanvasView(initialDrawing: document.initialDrawing, paper: document.paper, tool: tools.pkTool, tools: tools) { drawing in
+                document.drawingChanged(drawing)
             }
-        }
-        .animation(.snappy(duration: 0.25), value: tools.feedback)
-        .ignoresSafeArea(edges: .bottom)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            ToolBarView(tools: tools, paper: document.paper)
+            // Gesture feedback sits on the canvas, below the tool bar.
+            .overlay(alignment: .top) {
+                if let feedback = tools.feedback {
+                    Label(feedback.text, systemImage: feedback.symbol)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.regularMaterial, in: .capsule)
+                        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+                        .padding(.top, 12)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .id(feedback.id)
+                        .allowsHitTesting(false)
+                }
+            }
+            .animation(.snappy(duration: 0.25), value: tools.feedback)
+            .ignoresSafeArea(edges: .bottom)
         }
         .navigationTitle($document.title)
         .navigationBarTitleDisplayMode(.inline)

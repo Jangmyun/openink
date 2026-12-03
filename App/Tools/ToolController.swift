@@ -16,11 +16,23 @@ final class ToolController {
 
     @ObservationIgnored weak var canvas: PKCanvasView?
 
+    /// Where the tool bar sits. Persisted separately from tool settings.
+    var layout: ToolbarLayout {
+        didSet {
+            if layout != oldValue, let data = try? JSONEncoder().encode(layout) {
+                UserDefaults.standard.set(data, forKey: Self.layoutKey)
+            }
+        }
+    }
+
     private static let defaultsKey = "toolSettings"
+    private static let layoutKey = "toolbarLayout"
 
     init() {
         settings = UserDefaults.standard.data(forKey: Self.defaultsKey)
             .flatMap { try? JSONDecoder().decode(ToolSettings.self, from: $0) } ?? ToolSettings()
+        layout = UserDefaults.standard.data(forKey: Self.layoutKey)
+            .flatMap { try? JSONDecoder().decode(ToolbarLayout.self, from: $0) } ?? ToolbarLayout()
     }
 
     // MARK: Selection

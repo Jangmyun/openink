@@ -66,6 +66,42 @@ struct ToolSettings: Codable, Equatable {
     var eraser = EraserSettings(mode: .stroke, widthIndex: 1)
 }
 
+/// Where the tool bar sits in the editor.
+enum ToolbarPlacement: String, Codable, CaseIterable, Identifiable {
+    case top, bottom, leading, trailing, floating
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .top: "위쪽"
+        case .bottom: "아래쪽"
+        case .leading: "왼쪽"
+        case .trailing: "오른쪽"
+        case .floating: "플로팅"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .top: "rectangle.tophalf.inset.filled"
+        case .bottom: "rectangle.bottomhalf.inset.filled"
+        case .leading: "rectangle.lefthalf.inset.filled"
+        case .trailing: "rectangle.righthalf.inset.filled"
+        case .floating: "rectangle.inset.filled.on.rectangle"
+        }
+    }
+
+    var isVertical: Bool { self == .leading || self == .trailing }
+}
+
+struct ToolbarLayout: Codable, Equatable {
+    var placement: ToolbarPlacement = .top
+    /// Center of the floating bar as a fraction of the editor size, so it
+    /// keeps a sensible spot across rotation and window sizes.
+    var floatingCenter = CGPoint(x: 0.5, y: 0.85)
+}
+
 enum ToolPalette {
     static let pen = ["#1C1C1EFF", "#1E5AD6FF", "#D7263DFF", "#1E8E3EFF", "#8E44ADFF"]
     static let highlighter = ["#FFE066FF", "#8CE99AFF", "#FFA8C5FF", "#74C0FCFF", "#FFC078FF"]
