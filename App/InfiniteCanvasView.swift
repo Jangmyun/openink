@@ -4,16 +4,20 @@ import SwiftUI
 
 /// A PencilKit canvas with a very large content area and 10%–800% zoom,
 /// standing in for the tiled infinite canvas until the Metal renderer exists.
-/// The sheet is drawn by a `PaperView` behind the transparent canvas.
+/// The sheet is drawn by a paper view behind the transparent canvas; tools
+/// come from OpenInk's own tool bar via `ToolController`.
 struct InfiniteCanvasView: UIViewRepresentable {
     static let canvasSize = CGSize(width: 20_000, height: 20_000)
 
     var initialDrawing: PKDrawing
     var paper: PaperStyle
+    /// Read in the parent's body so SwiftUI re-runs `updateUIView` on tool changes.
+    var tool: PKTool
+    var tools: ToolController
     var onChange: (PKDrawing) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onChange: onChange)
+        Coordinator(tools: tools, onChange: onChange)
     }
 
     func makeUIView(context: Context) -> CanvasContainerView {
@@ -21,19 +25,22 @@ struct InfiniteCanvasView: UIViewRepresentable {
         let canvas = container.canvas
         canvas.drawing = initialDrawing
         canvas.delegate = context.coordinator
+        canvas.tool = tool
         context.coordinator.container = container
-        container.apply(paper, toolPicker: context.coordinator.toolPicker)
+        container.apply(paper)
 
-        let picker = context.coordinator.toolPicker
-        picker.addObserver(canvas)
-        picker.setVisible(true, forFirstResponder: canvas)
+        let pencil = UIPencilInteraction(delegate: context.coordinator)
+        container.addInteraction(pencil)
+        context.coordinator.installFingerTaps(on: container)
+
+        tools.canvas = canvas
+        tools.refreshUndoState()
 
         let focus = initialDrawing.strokes.isEmpty
             ? CGPoint(x: Self.canvasSize.width / 2, y: Self.canvasSize.height / 2)
             : CGPoint(x: initialDrawing.bounds.midX, y: initialDrawing.bounds.midY)
 
         DispatchQueue.main.async {
-            canvas.becomeFirstResponder()
             // Center on existing ink, or on the middle of the canvas for a new note.
             canvas.contentOffset = CGPoint(
                 x: min(max(focus.x - canvas.bounds.width / 2, 0), Self.canvasSize.width - canvas.bounds.width),
@@ -45,26 +52,59 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
     func updateUIView(_ container: CanvasContainerView, context: Context) {
         context.coordinator.onChange = onChange
-        container.apply(paper, toolPicker: context.coordinator.toolPicker)
+        container.apply(paper)
+        container.canvas.tool = tool
     }
 
-    static func dismantleUIView(_ container: CanvasContainerView, coordinator: Coordinator) {
-        coordinator.toolPicker.setVisible(false, forFirstResponder: container.canvas)
-        coordinator.toolPicker.removeObserver(container.canvas)
-        container.canvas.resignFirstResponder()
-    }
-
-    final class Coordinator: NSObject, PKCanvasViewDelegate {
-        let toolPicker = PKToolPicker()
+    @MainActor
+    final class Coordinator: NSObject, PKCanvasViewDelegate, UIPencilInteractionDelegate, UIGestureRecognizerDelegate {
+        let tools: ToolController
         weak var container: CanvasContainerView?
         var onChange: (PKDrawing) -> Void
 
-        init(onChange: @escaping (PKDrawing) -> Void) {
+        init(tools: ToolController, onChange: @escaping (PKDrawing) -> Void) {
+            self.tools = tools
             self.onChange = onChange
         }
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             onChange(canvasView.drawing)
+            tools.refreshUndoState()
+        }
+
+        // MARK: Finger taps: two fingers = undo, three fingers = redo
+
+        func installFingerTaps(on view: UIView) {
+            let undoTap = UITapGestureRecognizer(target: self, action: #selector(twoFingerTap))
+            undoTap.numberOfTouchesRequired = 2
+            let redoTap = UITapGestureRecognizer(target: self, action: #selector(threeFingerTap))
+            redoTap.numberOfTouchesRequired = 3
+
+            for tap in [undoTap, redoTap] {
+                // Fingers only; Apple Pencil keeps drawing.
+                tap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+                tap.cancelsTouchesInView = false
+                tap.delegate = self
+                view.addGestureRecognizer(tap)
+            }
+            // Fingers rarely land together: don't undo when a third finger
+            // arrives a moment after the first two.
+            undoTap.require(toFail: redoTap)
+        }
+
+        @objc private func twoFingerTap(_ recognizer: UITapGestureRecognizer) {
+            tools.undoFromGesture()
+        }
+
+        @objc private func threeFingerTap(_ recognizer: UITapGestureRecognizer) {
+            tools.redoFromGesture()
+        }
+
+        /// Let taps be recognized alongside the canvas's pan and pinch; a
+        /// finger that moves makes the tap fail, so zooming never undoes.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            true
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -73,6 +113,16 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
             container?.syncPaper()
+        }
+
+        // Apple Pencil double-tap and squeeze follow the user's system setting.
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+            tools.perform(UIPencilInteraction.preferredTapAction)
+        }
+
+        func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+            guard squeeze.phase == .ended else { return }
+            tools.perform(UIPencilInteraction.preferredSqueezeAction)
         }
     }
 }
@@ -113,9 +163,8 @@ final class CanvasContainerView: UIView {
 
     /// Applies the sheet. Ink appearance follows the sheet, not the system:
     /// on a dark sheet PencilKit shows black ink as white, and vice versa.
-    func apply(_ paper: PaperStyle, toolPicker: PKToolPicker) {
+    func apply(_ paper: PaperStyle) {
         paperView.paper = paper
         canvas.overrideUserInterfaceStyle = paper.color.inkStyle
-        toolPicker.colorUserInterfaceStyle = paper.color.inkStyle
     }
 }

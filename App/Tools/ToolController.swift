@@ -1,0 +1,176 @@
+import Foundation
+import Observation
+import OpenInkCore
+import PencilKit
+import UIKit
+
+/// State behind the tool bar: the selected tool, each tool's remembered
+/// settings, and undo/redo for the canvas it is attached to.
+@Observable @MainActor
+final class ToolController {
+    private(set) var settings: ToolSettings {
+        didSet { if settings != oldValue { save() } }
+    }
+    private(set) var canUndo = false
+    private(set) var canRedo = false
+
+    @ObservationIgnored weak var canvas: PKCanvasView?
+
+    private static let defaultsKey = "toolSettings"
+
+    init() {
+        settings = UserDefaults.standard.data(forKey: Self.defaultsKey)
+            .flatMap { try? JSONDecoder().decode(ToolSettings.self, from: $0) } ?? ToolSettings()
+    }
+
+    // MARK: Selection
+
+    var current: ToolKind { settings.current }
+
+    func select(_ tool: ToolKind) {
+        guard tool != settings.current else { return }
+        settings.previous = settings.current
+        settings.current = tool
+    }
+
+    func setPenType(_ type: InkTool) { settings.pen.inkType = type }
+
+    func setColor(_ hex: String) {
+        switch settings.current {
+        case .pen: settings.pen.color = hex
+        case .highlighter: settings.highlighter.color = hex
+        case .eraser, .lasso: break
+        }
+    }
+
+    func setWidthIndex(_ index: Int) {
+        switch settings.current {
+        case .pen: settings.pen.widthIndex = index
+        case .highlighter: settings.highlighter.widthIndex = index
+        case .eraser: settings.eraser.widthIndex = index
+        case .lasso: break
+        }
+    }
+
+    func setEraserMode(_ mode: EraserMode) { settings.eraser.mode = mode }
+
+    /// Settings of the selected tool if it inks, for the color/width controls.
+    var currentInk: InkToolSettings? {
+        switch settings.current {
+        case .pen: settings.pen
+        case .highlighter: settings.highlighter
+        case .eraser, .lasso: nil
+        }
+    }
+
+    var currentWidthIndex: Int {
+        switch settings.current {
+        case .pen: settings.pen.widthIndex
+        case .highlighter: settings.highlighter.widthIndex
+        case .eraser: settings.eraser.widthIndex
+        case .lasso: 0
+        }
+    }
+
+    var currentWidths: [CGFloat] {
+        ToolPalette.widths(for: settings.current, inkType: currentInk?.inkType ?? .pen)
+    }
+
+    /// The PencilKit tool for the current selection.
+    var pkTool: PKTool {
+        let widths = currentWidths
+        let width = widths.isEmpty ? 1 : widths[min(max(currentWidthIndex, 0), widths.count - 1)]
+        switch settings.current {
+        case .pen, .highlighter:
+            let ink = currentInk!
+            let type: PKInk.InkType = settings.current == .highlighter ? .marker : PKInk.InkType(ink.inkType)
+            return PKInkingTool(type, color: UIColor(hexRGBA: ink.color) ?? .black, width: width)
+        case .eraser:
+            return settings.eraser.mode == .stroke ? PKEraserTool(.vector) : PKEraserTool(.bitmap, width: width)
+        case .lasso:
+            return PKLassoTool()
+        }
+    }
+
+    // MARK: Apple Pencil
+
+    /// Runs the action the user chose for double-tap / squeeze in Settings.
+    func perform(_ action: UIPencilPreferredAction) {
+        switch action {
+        case .switchEraser:
+            select(settings.current == .eraser ? settings.previous : .eraser)
+        case .switchPrevious:
+            select(settings.previous)
+        default:
+            // Palettes, shortcuts and "ignore" have no OpenInk equivalent yet.
+            break
+        }
+    }
+
+    // MARK: Undo
+
+    func undo() {
+        canvas?.undoManager?.undo()
+        refreshUndoState()
+    }
+
+    func redo() {
+        canvas?.undoManager?.redo()
+        refreshUndoState()
+    }
+
+    // MARK: Finger gestures
+
+    struct Feedback: Equatable {
+        let id = UUID()
+        let text: String
+        let symbol: String
+    }
+
+    /// Brief on-screen confirmation after a gesture; clears itself.
+    private(set) var feedback: Feedback?
+    @ObservationIgnored private var feedbackTask: Task<Void, Never>?
+
+    /// Two-finger tap.
+    func undoFromGesture() {
+        refreshUndoState()
+        if canUndo {
+            undo()
+            show(Feedback(text: "실행 취소", symbol: "arrow.uturn.backward"))
+        } else {
+            show(Feedback(text: "실행 취소할 항목 없음", symbol: "arrow.uturn.backward"))
+        }
+    }
+
+    /// Three-finger tap.
+    func redoFromGesture() {
+        refreshUndoState()
+        if canRedo {
+            redo()
+            show(Feedback(text: "다시 실행", symbol: "arrow.uturn.forward"))
+        } else {
+            show(Feedback(text: "다시 실행할 항목 없음", symbol: "arrow.uturn.forward"))
+        }
+    }
+
+    private func show(_ new: Feedback) {
+        feedback = new
+        feedbackTask?.cancel()
+        feedbackTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            self?.feedback = nil
+        }
+    }
+
+    func refreshUndoState() {
+        canUndo = canvas?.undoManager?.canUndo ?? false
+        canRedo = canvas?.undoManager?.canRedo ?? false
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(settings) {
+            UserDefaults.standard.set(data, forKey: Self.defaultsKey)
+        }
+    }
+}
