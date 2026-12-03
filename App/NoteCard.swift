@@ -1,0 +1,47 @@
+import OpenInkCore
+import SwiftUI
+
+struct NoteCard: View {
+    let note: NoteMetadata
+    let thumbnailURL: URL
+
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ZStack {
+                if let thumbnail {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFit()
+                } else {
+                    // Not saved with a thumbnail yet: show a patch of its paper.
+                    Image(uiImage: PaperRenderer.swatch(note.paper ?? .default, size: CGSize(width: 240, height: 180), scale: 0.5))
+                        .resizable()
+                        .scaledToFit()
+                }
+            }
+            .aspectRatio(4 / 3, contentMode: .fit)
+            .clipShape(.rect(cornerRadius: 12))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12).strokeBorder(.separator, lineWidth: 0.5)
+            }
+            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(note.title)
+                    .font(.headline)
+                    .lineLimit(1)
+                Text(note.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .contentShape(.rect)
+        // Re-read the thumbnail whenever the note is saved.
+        .task(id: note.updatedAt) {
+            let url = thumbnailURL
+            thumbnail = await Task.detached { UIImage(contentsOfFile: url.path()) }.value
+        }
+    }
+}

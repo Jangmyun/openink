@@ -1,0 +1,103 @@
+import Foundation
+import Testing
+@testable import OpenInkCore
+
+@Suite struct NoteStoreTests {
+    let store: NoteStore
+
+    init() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "OpenInkTests-\(UUID().uuidString)")
+        store = try NoteStore(directory: dir)
+    }
+
+    private func sampleNote(title: String = "Sample", updatedAt: Date = Date()) throws -> Note {
+        var note = Note(title: title, kind: .infinite)
+        note.updatedAt = updatedAt
+        let stroke = InkStroke(tool: .fountainPen, color: "#112233FF", width: 3, points: [
+            InkPoint(location: Point(x: 1, y: 2), timeOffset: 0, size: Size(width: 3, height: 3), opacity: 0.9, pressure: 0.4),
+            InkPoint(location: Point(x: 5, y: 8), timeOffset: 0.02, size: Size(width: 4, height: 4), opacity: 1, pressure: 0.7),
+        ], createdAt: Date(timeIntervalSince1970: 1_800_000_000))
+        try note.insert(Block(placement: .canvas(origin: .zero), content: .ink(InkContent(strokes: [stroke]))))
+        return note
+    }
+
+    @Test func saveThenLoadIsLossless() throws {
+        let note = try sampleNote()
+        try store.save(note)
+        #expect(try store.load(note.id) == note)
+    }
+
+    @Test func listReturnsMetadataNewestFirst() throws {
+        let old = try sampleNote(title: "Old", updatedAt: Date(timeIntervalSince1970: 100))
+        let new = try sampleNote(title: "New", updatedAt: Date(timeIntervalSince1970: 200))
+        try store.save(old)
+        try store.save(new)
+        #expect(try store.list().map(\.title) == ["New", "Old"])
+    }
+
+    @Test func listSkipsUnreadableFolders() throws {
+        try store.save(try sampleNote())
+        let junk = store.directory.appending(path: "broken.oink")
+        try FileManager.default.createDirectory(at: junk, withIntermediateDirectories: true)
+        #expect(try store.list().count == 1)
+    }
+
+    @Test func blocksEncodeAsJSONObject() throws {
+        let note = try sampleNote()
+        try store.save(note)
+        let data = try Data(contentsOf: store.folder(for: note.id).appending(path: "note.json"))
+        let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let blocks = try #require(json["blocks"] as? [String: Any])
+        #expect(blocks.keys.contains(note.rootID.rawValue.uuidString))
+    }
+
+    @Test func thumbnailReplaceKeepRemove() throws {
+        let note = try sampleNote()
+        try store.save(note, thumbnail: .replace(Data([1, 2, 3])))
+        try store.save(note, thumbnail: .keep)
+        #expect(try Data(contentsOf: store.thumbnailURL(for: note.id)) == Data([1, 2, 3]))
+        try store.save(note, thumbnail: .remove)
+        #expect(!FileManager.default.fileExists(atPath: store.thumbnailURL(for: note.id).path()))
+    }
+
+    @Test func duplicateCopiesBlocksWithNewIdentity() throws {
+        let note = try sampleNote()
+        try store.save(note, thumbnail: .replace(Data([9])))
+        let copyMeta = try store.duplicate(note.id, title: "Copy")
+        let copy = try store.load(copyMeta.id)
+        #expect(copy.id != note.id)
+        #expect(copy.title == "Copy")
+        #expect(copy.blocks == note.blocks)
+        #expect(try Data(contentsOf: store.thumbnailURL(for: copy.id)) == Data([9]))
+    }
+
+    @Test func paperIsSavedAndListed() throws {
+        var note = try sampleNote()
+        note.paper = PaperStyle(color: .slate, pattern: .grid, spacing: .wide)
+        try store.save(note)
+        #expect(try store.load(note.id).paper == note.paper)
+        #expect(try store.list().first?.paper == note.paper)
+    }
+
+    @Test func notesWithoutPaperDecodeWithDefault() throws {
+        let note = try sampleNote()
+        try store.save(note)
+        // Strip "paper" to simulate a file written before paper styles existed.
+        for file in ["note.json", "meta.json"] {
+            let url = store.folder(for: note.id).appending(path: file)
+            var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            json["paper"] = nil
+            try JSONSerialization.data(withJSONObject: json).write(to: url)
+        }
+        #expect(try store.load(note.id).paper == .default)
+        #expect(try store.list().first?.paper == nil)
+    }
+
+    @Test func deleteRemovesNote() throws {
+        let note = try sampleNote()
+        try store.save(note)
+        try store.delete(note.id)
+        #expect(try store.list().isEmpty)
+        #expect(throws: (any Error).self) { try store.load(note.id) }
+    }
+}

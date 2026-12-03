@@ -1,0 +1,85 @@
+import Foundation
+
+/// File-based note storage. Each note is a folder:
+///
+///     <id>.oink/
+///       meta.json       NoteMetadata — read when listing
+///       note.json       the full Note (block tree)
+///       thumbnail.png   optional preview
+public struct NoteStore: Sendable {
+    public enum ThumbnailUpdate: Sendable {
+        case keep
+        case remove
+        case replace(Data)
+    }
+
+    static let folderExtension = "oink"
+    static let metaFile = "meta.json"
+    static let noteFile = "note.json"
+    static let thumbnailFile = "thumbnail.png"
+
+    public let directory: URL
+
+    public init(directory: URL) throws {
+        self.directory = directory
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    public func folder(for id: UUID) -> URL {
+        directory.appending(path: "\(id.uuidString).\(Self.folderExtension)", directoryHint: .isDirectory)
+    }
+
+    public func thumbnailURL(for id: UUID) -> URL {
+        folder(for: id).appending(path: Self.thumbnailFile)
+    }
+
+    /// All readable notes, most recently edited first. Unreadable folders are skipped.
+    public func list() throws -> [NoteMetadata] {
+        let folders = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == Self.folderExtension }
+        let decoder = JSONDecoder()
+        return folders
+            .compactMap { folder in
+                guard let data = try? Data(contentsOf: folder.appending(path: Self.metaFile)) else { return nil }
+                return try? decoder.decode(NoteMetadata.self, from: data)
+            }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    public func load(_ id: UUID) throws -> Note {
+        let data = try Data(contentsOf: folder(for: id).appending(path: Self.noteFile))
+        return try JSONDecoder().decode(Note.self, from: data)
+    }
+
+    public func save(_ note: Note, thumbnail: ThumbnailUpdate = .keep) throws {
+        let folder = folder(for: note.id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+
+        // Note body first, metadata last: a note only shows up in `list()`
+        // once its body is fully written.
+        try encoder.encode(note).write(to: folder.appending(path: Self.noteFile), options: .atomic)
+
+        let thumbURL = folder.appending(path: Self.thumbnailFile)
+        switch thumbnail {
+        case .keep: break
+        case .remove: try? FileManager.default.removeItem(at: thumbURL)
+        case .replace(let data): try data.write(to: thumbURL, options: .atomic)
+        }
+
+        try encoder.encode(note.metadata).write(to: folder.appending(path: Self.metaFile), options: .atomic)
+    }
+
+    public func delete(_ id: UUID) throws {
+        try FileManager.default.removeItem(at: folder(for: id))
+    }
+
+    @discardableResult
+    public func duplicate(_ id: UUID, title: String) throws -> NoteMetadata {
+        let copy = try load(id).duplicated(title: title)
+        let thumbnail = try? Data(contentsOf: thumbnailURL(for: id))
+        try save(copy, thumbnail: thumbnail.map { .replace($0) } ?? .keep)
+        return copy.metadata
+    }
+}

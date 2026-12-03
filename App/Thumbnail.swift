@@ -1,0 +1,43 @@
+import OpenInkCore
+import PencilKit
+import UIKit
+
+enum Thumbnail {
+    static let size = CGSize(width: 400, height: 300)
+
+    /// A 4:3 PNG of the note's ink on its own paper. An empty note shows a
+    /// patch of paper from the middle of the canvas.
+    @MainActor
+    static func png(for drawing: PKDrawing, paper: PaperStyle) -> Data {
+        var area: CGRect
+        if drawing.strokes.isEmpty {
+            let center = CGPoint(x: InfiniteCanvasView.canvasSize.width / 2, y: InfiniteCanvasView.canvasSize.height / 2)
+            area = CGRect(x: center.x - 400, y: center.y - 300, width: 800, height: 600)
+        } else {
+            area = drawing.bounds.insetBy(dx: -40, dy: -40)
+        }
+
+        let targetAspect = size.width / size.height
+        if area.width / area.height > targetAspect {
+            let height = area.width / targetAspect
+            area = area.insetBy(dx: 0, dy: (area.height - height) / 2)
+        } else {
+            let width = area.height * targetAspect
+            area = area.insetBy(dx: (area.width - width) / 2, dy: 0)
+        }
+        let scale = size.width / area.width
+
+        // Ink is rendered in the sheet's appearance, matching the canvas.
+        var ink = UIImage()
+        UITraitCollection(userInterfaceStyle: paper.color.inkStyle).performAsCurrent {
+            ink = drawing.image(from: area, scale: scale * 2)
+        }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            PaperRenderer.draw(paper, visible: area, scale: scale, size: size, in: context.cgContext)
+            ink.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}
