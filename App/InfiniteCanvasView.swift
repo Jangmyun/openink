@@ -33,6 +33,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var onSelectImage: ((BlockID?) -> Void)? = nil
     var onChangeImage: ((BlockID, CGRect) -> Void)? = nil
     var onDeleteImage: ((BlockID) -> Void)? = nil
+    /// A move or resize finished, with the frame it started from.
+    var onCommitImage: ((BlockID, CGRect) -> Void)? = nil
     /// Typed text boxes and the one being edited.
     var texts: [CanvasText] = []
     var editingText: BlockID? = nil
@@ -124,6 +126,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         let selection = container.selectionView
         selection.onChange = onChangeImage
         selection.onDelete = onDeleteImage
+        selection.onCommit = onCommitImage
         selection.onDeselect = { onSelectImage?(nil) }
         let selected = selectedImage.flatMap { id in images.first { $0.id == id } }
         // Keep the live frame while a drag is in progress.

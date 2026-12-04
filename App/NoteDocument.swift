@@ -59,23 +59,59 @@ final class NoteDocument {
         let height = width * image.size.height / max(image.size.width, 1)
         let item = CanvasImage(id: BlockID(), file: file,
                                frame: CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height))
-        images.append(item)
+        insertImage(item, at: images.endIndex, name: "사진 넣기")
         selectedImage = item.id
-        imagesChanged()
     }
 
+    /// Live frame while dragging; `imageMoved` records the finished move.
     func moveImage(_ id: BlockID, to frame: CGRect) {
         guard let index = images.firstIndex(where: { $0.id == id }) else { return }
         images[index].frame = frame
         imagesChanged()
     }
 
+    func imageMoved(_ id: BlockID, from start: CGRect) {
+        guard let frame = images.first(where: { $0.id == id })?.frame else { return }
+        registerUndo("사진 이동") { $0.setImageFrame(id, start, redo: frame) }
+    }
+
+    private func setImageFrame(_ id: BlockID, _ frame: CGRect, redo: CGRect) {
+        moveImage(id, to: frame)
+        registerUndo("사진 이동") { $0.setImageFrame(id, redo, redo: frame) }
+    }
+
+    /// Removes a picture. Its file stays until the note closes, so undo can bring it back.
     func deleteImage(_ id: BlockID) {
         guard let index = images.firstIndex(where: { $0.id == id }) else { return }
         let removed = images.remove(at: index)
         if selectedImage == id { selectedImage = nil }
-        store.removeAttachment(removed.file, of: note.id)
+        removedImageFiles.insert(removed.file)
         imagesChanged()
+        registerUndo("사진 삭제") { $0.insertImage(removed, at: index, name: "사진 삭제") }
+    }
+
+    private func insertImage(_ image: CanvasImage, at index: Int, name: String) {
+        images.insert(image, at: min(index, images.endIndex))
+        removedImageFiles.remove(image.file)
+        imagesChanged()
+        registerUndo(name) { $0.deleteImage(image.id) }
+    }
+
+    @ObservationIgnored private var removedImageFiles: Set<String> = []
+
+    // MARK: Undo
+
+    /// Supplies the canvas's undo manager, shared with ink, and tells the tool bar when undo changes.
+    @ObservationIgnored var undoManager: () -> UndoManager? = { nil }
+    @ObservationIgnored var onUndoChange: () -> Void = {}
+
+    private func registerUndo(_ name: String, _ action: @escaping @MainActor (NoteDocument) -> Void) {
+        guard let manager = undoManager() else { return }
+        manager.registerUndo(withTarget: self) { document in
+            MainActor.assumeIsolated { action(document) }
+        }
+        manager.setActionName(name)
+        onUndoChange()
     }
 
     private func imagesChanged() {
@@ -94,14 +130,19 @@ final class NoteDocument {
                               width: CanvasText.defaultWidth, fontSize: CanvasText.defaultFontSize)
         texts.append(text)
         editingText = text.id
+        textBeforeEditing = nil
         selectedImage = nil
     }
 
     func editText(_ id: BlockID?) {
         if let editingText, editingText != id { endText(editingText) }
+        if id != editingText { textBeforeEditing = texts.first { $0.id == id } }
         editingText = id
         if id != nil { selectedImage = nil }
     }
+
+    /// The box as it was when editing started; nil for a new box.
+    @ObservationIgnored private var textBeforeEditing: CanvasText?
 
     func changeText(_ id: BlockID, to value: String) {
         guard let index = texts.firstIndex(where: { $0.id == id }), texts[index].text != value else { return }
@@ -117,12 +158,32 @@ final class NoteDocument {
 
     /// Stops editing; a box left empty is removed.
     func endText(_ id: BlockID) {
-        if editingText == id { editingText = nil }
+        guard editingText == id else { return }
+        editingText = nil
         if let index = texts.firstIndex(where: { $0.id == id }),
            texts[index].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             texts.remove(at: index)
             textsChanged()
         }
+        // One undo step for the whole edit: typing, moving, or clearing the box.
+        let before = textBeforeEditing, after = texts.first { $0.id == id }
+        textBeforeEditing = nil
+        if before != after {
+            registerUndo(before == nil ? "텍스트 상자 추가" : "텍스트 편집") { $0.setText(id, to: before, redo: after) }
+        }
+    }
+
+    private func setText(_ id: BlockID, to value: CanvasText?, redo: CanvasText?) {
+        if editingText == id { editingText = nil }
+        let index = texts.firstIndex { $0.id == id }
+        switch (index, value) {
+        case let (index?, value?): texts[index] = value
+        case let (index?, nil): texts.remove(at: index)
+        case let (nil, value?): texts.append(value)
+        case (nil, nil): break
+        }
+        textsChanged()
+        registerUndo("텍스트 편집") { $0.setText(id, to: redo, redo: value) }
     }
 
     private func textsChanged() {
@@ -322,6 +383,10 @@ final class NoteDocument {
     /// recognizing it in the background even after the editor has closed.
     func close() {
         if let editingText { endText(editingText) }
+        for file in removedImageFiles where !images.contains(where: { $0.file == file }) {
+            store.removeAttachment(file, of: note.id)
+        }
+        removedImageFiles = []
         pendingRecognition?.cancel()
         pendingRecognition = nil
         saveNow()

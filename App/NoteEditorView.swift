@@ -100,6 +100,7 @@ private struct NoteEditorContent: View {
                 onSelectImage: { document.selectedImage = $0 },
                 onChangeImage: { document.moveImage($0, to: $1) },
                 onDeleteImage: { document.deleteImage($0) },
+                onCommitImage: { document.imageMoved($0, from: $1) },
                 texts: document.texts, editingText: document.editingText,
                 onEditText: { document.editText($0) },
                 onChangeText: { document.changeText($0, to: $1) },
@@ -239,6 +240,12 @@ private struct NoteEditorContent: View {
                     )
                 }
             }
+        }
+        .onAppear {
+            // Pictures and text boxes share the canvas's undo history with ink.
+            let tools = tools
+            document.undoManager = { [weak tools] in tools?.canvas?.undoManager }
+            document.onUndoChange = { [weak tools] in tools?.refreshUndoState() }
         }
         .task {
             if DebugLaunch.ui == "paper" {

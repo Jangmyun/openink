@@ -90,6 +90,7 @@ enum DebugSelfTest {
         }
         await runPages()
         await runImages()
+        runUndo()
     }
 
     /// A picture added to a page note is saved on its page and comes back
@@ -128,6 +129,63 @@ enum DebugSelfTest {
             print("[OpenInk] selftest images \(ok ? "PASS" : "FAIL"): page \(onPage), frame \(frame) → \(back), file \(fileExists), after page delete y \(afterDelete)")
         } catch {
             print("[OpenInk] selftest images FAIL: \(error)")
+        }
+    }
+
+    /// Pictures and text boxes undo and redo through the shared undo manager.
+    private static func runUndo() {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-undo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let note = Note(title: "undo", kind: .infinite, paper: .default)
+            try store.save(note)
+            let document = NoteDocument(note: note, store: store) { _ in }
+            let manager = UndoManager()
+            manager.groupsByEvent = false
+            document.undoManager = { manager }
+            func step(_ body: () -> Void) { manager.beginUndoGrouping(); body(); manager.endUndoGrouping() }
+            var log: [String] = []
+            func check(_ label: String, _ ok: Bool) { if !ok { log.append(label) } }
+
+            let picture = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100)).image { _ in }
+            step { document.addImage(picture, at: CGPoint(x: 500, y: 500)) }
+            guard let id = document.images.first?.id, let start = document.images.first?.frame else { throw CocoaError(.featureUnsupported) }
+            let file = document.images[0].file
+            step {
+                document.moveImage(id, to: start.offsetBy(dx: 100, dy: 0))
+                document.imageMoved(id, from: start)
+            }
+            step { document.deleteImage(id) }
+            check("deleted", document.images.isEmpty)
+            manager.undo(); check("undo delete", document.images.first?.frame == start.offsetBy(dx: 100, dy: 0))
+            manager.undo(); check("undo move", document.images.first?.frame == start)
+            manager.redo(); check("redo move", document.images.first?.frame == start.offsetBy(dx: 100, dy: 0))
+            manager.undo(); manager.undo(); check("undo add", document.images.isEmpty)
+            manager.redo(); check("redo add", document.images.count == 1)
+
+            step {
+                document.addText(at: CGPoint(x: 300, y: 300))
+                if let text = document.editingText { document.changeText(text, to: "안녕") }
+                if let text = document.editingText { document.endText(text) }
+            }
+            let textID = document.texts.first?.id
+            step {
+                document.editText(textID)
+                if let textID { document.changeText(textID, to: "안녕하세요") }
+                document.editText(nil)
+            }
+            check("edited", document.texts.first?.text == "안녕하세요")
+            manager.undo(); check("undo edit", document.texts.first?.text == "안녕")
+            manager.undo(); check("undo add text", document.texts.isEmpty)
+            manager.redo(); manager.redo(); check("redo text", document.texts.first?.text == "안녕하세요")
+
+            document.close()
+            let fileKept = FileManager.default.fileExists(atPath: document.imageURL(file).path())
+            check("file kept while used", fileKept)
+            print("[OpenInk] selftest undo \(log.isEmpty ? "PASS" : "FAIL: \(log)")")
+        } catch {
+            print("[OpenInk] selftest undo FAIL: \(error)")
         }
     }
 

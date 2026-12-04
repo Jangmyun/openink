@@ -62,6 +62,8 @@ final class ImageLayerView: UIView {
 final class ImageSelectionView: UIView {
     var onChange: ((BlockID, CGRect) -> Void)?
     var onDelete: ((BlockID) -> Void)?
+    /// A move or resize finished; passes the frame it started from.
+    var onCommit: ((BlockID, CGRect) -> Void)?
     var onDeselect: (() -> Void)?
 
     private(set) var selection: CanvasImage?
@@ -165,6 +167,7 @@ final class ImageSelectionView: UIView {
             layout()
             onChange?(selection.id, frame)
         default:
+            if let start = dragStart, start.frame != selection.frame { onCommit?(selection.id, start.frame) }
             dragStart = nil
         }
     }
