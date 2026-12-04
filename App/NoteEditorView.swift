@@ -41,6 +41,7 @@ private struct NoteEditorContent: View {
     @State private var showsPaperSettings = false
     @State private var tools = ToolController()
     @State private var confirmsPageDelete = false
+    @State private var showsPages = false
 
     /// Ink colors as PencilKit shows them on this paper.
     private func displayColor(_ hex: String) -> UIColor {
@@ -66,7 +67,7 @@ private struct NoteEditorContent: View {
         EditorToolbarHost(tools: tools, paper: document.paper) {
             InfiniteCanvasView(
                 initialDrawing: document.initialDrawing, paper: document.paper, pages: document.pages, pdf: document.pdf,
-                tool: tools.pkTool, tools: tools, replacement: document.replacement,
+                tool: tools.pkTool, tools: tools, replacement: document.replacement, pageJump: document.pageJump,
                 onVisiblePage: { document.visiblePageChanged($0) }
             ) { drawing in
                 document.drawingChanged(drawing)
@@ -123,6 +124,13 @@ private struct NoteEditorContent: View {
                     Label("PDF로 내보내기", systemImage: "square.and.arrow.up")
                 }
             }
+            if document.pages != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showsPages = true } label: {
+                        Label("페이지 목록", systemImage: "square.grid.2x2")
+                    }
+                }
+            }
             if document.pages != nil && document.pdf == nil {
                 ToolbarItem(placement: .primaryAction) { pageMenu }
             }
@@ -152,6 +160,19 @@ private struct NoteEditorContent: View {
             Button("페이지 삭제", role: .destructive) { document.deletePage(document.visiblePage) }
         } message: {
             Text("페이지의 필기도 함께 삭제됩니다.")
+        }
+        .sheet(isPresented: $showsPages) {
+            PageOverviewView(document: document)
+        }
+        .task {
+            if DebugLaunch.ui == "jump" {
+                try? await Task.sleep(for: .milliseconds(1200))
+                document.jump(toPage: document.pageCount - 1)
+            }
+            if DebugLaunch.ui == "pages" {
+                try? await Task.sleep(for: .milliseconds(700))
+                showsPages = true
+            }
         }
         .onAppear { library.didOpen(document.note.id) }
         .onDisappear {

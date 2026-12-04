@@ -20,6 +20,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var tools: ToolController
     /// A drawing to swap in (page insert/delete); applied once per id.
     var replacement: DrawingReplacement? = nil
+    /// A page to scroll to; applied once per id.
+    var pageJump: PageJump? = nil
     /// The page under the middle of the screen, for page notes.
     var onVisiblePage: ((Int) -> Void)? = nil
     var onChange: (PKDrawing) -> Void
@@ -75,6 +77,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.pdfView.show(pdf, pages: pages)
         container.canvas.tool = tool
         container.canvas.drawingPolicy = AppSettings.shared.fingerDrawing ? .anyInput : .default
+        if let pageJump, pageJump.id != context.coordinator.appliedJump {
+            context.coordinator.appliedJump = pageJump.id
+            container.scroll(toPage: pageJump.page)
+        }
         if let replacement, replacement.id != context.coordinator.appliedReplacement {
             context.coordinator.appliedReplacement = replacement.id
             context.coordinator.strokeCount = replacement.drawing.strokes.count
@@ -89,6 +95,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var onChange: (PKDrawing) -> Void
         var onVisiblePage: ((Int) -> Void)?
         var appliedReplacement: UUID?
+        var appliedJump: UUID?
         private var visiblePage = -1
 
         init(tools: ToolController, onChange: @escaping (PKDrawing) -> Void) {
@@ -316,6 +323,16 @@ final class CanvasContainerView: UIView {
         syncPaper()
     }
 
+    /// Shows the top of `page` just below the navigation bar, keeping the zoom.
+    func scroll(toPage page: Int) {
+        guard let pages else { return }
+        let top = CGFloat(pages.layout.frame(ofPage: page).minY - pages.layout.gap / 2) * canvas.zoomScale
+        let maxY = max(canvas.contentSize.height + canvas.contentInset.bottom - canvas.bounds.height, -canvas.contentInset.top)
+        canvas.setContentOffset(CGPoint(x: canvas.contentOffset.x, y: min(max(top - canvas.contentInset.top, -canvas.contentInset.top), maxY)),
+                                animated: false)
+        syncPaper()
+    }
+
     func syncPaper() {
         paperView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         pdfView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
@@ -332,4 +349,9 @@ final class CanvasContainerView: UIView {
 struct DrawingReplacement: Equatable {
     let id = UUID()
     let drawing: PKDrawing
+}
+
+struct PageJump: Equatable {
+    let id = UUID()
+    let page: Int
 }

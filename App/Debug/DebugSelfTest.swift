@@ -137,8 +137,10 @@ enum DebugSelfTest {
             let inserted = inkPerPage()
             document.deletePage(0)
             let deleted = inkPerPage()
-            let editOK = inserted == [1, 0, 1, 0] && deleted == [0, 1, 0]
-            print("[OpenInk] selftest page edit \(editOK ? "PASS" : "FAIL"): insert → \(inserted), delete first → \(deleted)")
+            document.movePage(1, to: 0)
+            let moved = inkPerPage()
+            let editOK = inserted == [1, 0, 1, 0] && deleted == [0, 1, 0] && moved == [1, 0, 0]
+            print("[OpenInk] selftest page edit \(editOK ? "PASS" : "FAIL"): insert → \(inserted), delete first → \(deleted), move 2→1 → \(moved)")
         } catch {
             print("[OpenInk] selftest pages FAIL: \(error)")
         }

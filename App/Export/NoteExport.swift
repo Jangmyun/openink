@@ -64,3 +64,24 @@ struct NoteSnapshot: Sendable {
         return url
     }
 }
+
+extension NoteSnapshot {
+    /// A small image of one page: paper, PDF and ink.
+    nonisolated func pageImage(_ index: Int, width: CGFloat) -> UIImage? {
+        guard let pages else { return nil }
+        let frame = CGRect(pages.layout.frame(ofPage: index))
+        let scale = width / frame.width
+        let size = CGSize(width: width, height: frame.height * scale)
+        var ink = UIImage()
+        UITraitCollection(userInterfaceStyle: paper.inkStyle).performAsCurrent {
+            ink = drawing.image(from: frame, scale: scale * 2)
+        }
+        let page = pdf.flatMap { CGPDFDocument($0 as CFURL)?.page(at: index + 1) }
+        return UIGraphicsImageRenderer(size: size).image { context in
+            PaperRenderer.draw(paper, visible: frame, scale: scale, size: size, in: context.cgContext,
+                               pageSize: pages.layout.pageSize)
+            if let page { PDFPageRenderer.draw(page, in: CGRect(origin: .zero, size: size), context: context.cgContext) }
+            ink.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}

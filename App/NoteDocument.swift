@@ -46,6 +46,29 @@ final class NoteDocument {
 
     func visiblePageChanged(_ page: Int) { visiblePage = page }
 
+    /// Set to scroll the canvas to a page.
+    private(set) var pageJump: PageJump?
+
+    func jump(toPage page: Int) {
+        pageJump = PageJump(page: min(max(page, 0), pageCount - 1))
+    }
+
+    /// Moves a page to a new position, carrying its ink.
+    func movePage(_ page: Int, to target: Int) {
+        guard pdf == nil, page != target, (0..<pageCount).contains(page), (0..<pageCount).contains(target) else { return }
+        var order = Array(0..<pageCount)
+        order.insert(order.remove(at: page), at: target)
+        // order[new] = old  →  new position of each old page
+        var newIndex = [Int](repeating: 0, count: pageCount)
+        for (new, old) in order.enumerated() { newIndex[old] = new }
+        rearrangePages { newIndex[$0] }
+    }
+
+    /// The current state for rendering page thumbnails and exports.
+    var snapshot: NoteSnapshot {
+        NoteSnapshot(title: title, drawing: drawing, paper: paper, pages: pages, pdf: pdfURL)
+    }
+
     /// Inserts a blank page after `page`, moving later ink down.
     func insertPage(after page: Int) {
         guard pageLayout != nil else { return }
@@ -85,7 +108,7 @@ final class NoteDocument {
     var export: NoteExport {
         NoteExport(title: title) { [weak self] in
             guard let self else { return nil }
-            return NoteSnapshot(title: title, drawing: drawing, paper: paper, pages: pages, pdf: pdfURL)
+            return snapshot
         }
     }
 
