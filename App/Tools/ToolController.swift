@@ -14,7 +14,14 @@ final class ToolController {
     private(set) var canUndo = false
     private(set) var canRedo = false
 
-    @ObservationIgnored weak var canvas: PKCanvasView?
+    @ObservationIgnored weak var canvas: PKCanvasView? {
+        didSet { canvas?.isRulerActive = isRulerActive }
+    }
+
+    /// PencilKit's ruler: two fingers move and turn it, ink snaps to its edge.
+    var isRulerActive = false {
+        didSet { canvas?.isRulerActive = isRulerActive }
+    }
 
     /// Where the tool bar sits. Persisted separately from tool settings.
     var layout: ToolbarLayout {

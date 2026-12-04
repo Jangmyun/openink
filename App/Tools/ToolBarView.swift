@@ -62,6 +62,18 @@ struct ToolBarView: View {
                     // ⌘1 pen, ⌘2 highlighter, ⌘3 eraser, ⌘4 lasso (hardware keyboard).
                     .keyboardShortcut(KeyEquivalent(Character("\(ToolKind.allCases.firstIndex(of: tool)! + 1)")), modifiers: .command)
                 }
+                Button {
+                    tools.isRulerActive.toggle()
+                } label: {
+                    Image(systemName: "ruler")
+                        .font(.system(size: 17, weight: .medium))
+                        .frame(width: 40, height: 36)
+                        .background(tools.isRulerActive ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
+                        .foregroundStyle(tools.isRulerActive ? Color.accentColor : .primary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("자")
+                .accessibilityAddTraits(tools.isRulerActive ? .isSelected : [])
             }
 
             separator
@@ -133,6 +145,8 @@ struct ToolBarView: View {
         case "penTypes":
             tools.select(.pen)
             showsPenTypes = true
+        case "ruler":
+            tools.isRulerActive = true
         case "palette":
             // Shows the palette only; never edits the saved tool settings.
             tools.paletteLocation = CGPoint(x: 700, y: 500)
