@@ -1,13 +1,14 @@
 import OpenInkCore
 import SwiftUI
 
-/// All pages of a page note as thumbnails: tap to go to a page; reorder or
-/// delete from a page's menu.
+/// All pages of a page note as thumbnails: tap to go to a page; drag a page
+/// onto another to move it there; insert or delete from a page's menu.
 struct PageOverviewView: View {
     @Bindable var document: NoteDocument
     @Environment(\.dismiss) private var dismiss
     @State private var images: [Int: UIImage] = [:]
     @State private var deleting: Int?
+    @State private var dropTarget: Int?
 
     private let columns = [GridItem(.adaptive(minimum: 150, maximum: 190), spacing: 20)]
 
@@ -24,6 +25,9 @@ struct PageOverviewView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu { menu(for: index) }
+                        .modifier(PageDragging(enabled: document.pdf == nil, index: index, target: $dropTarget) { from in
+                            move(from, to: index)
+                        })
                     }
                 }
                 .padding(24)
@@ -60,6 +64,12 @@ struct PageOverviewView: View {
             .clipShape(.rect(cornerRadius: 4))
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(isCurrent ? Color.accentColor : Color(uiColor: .separator),
                                                                    lineWidth: isCurrent ? 3 : 0.5))
+            .overlay(alignment: .leading) {
+                // Where a dragged page will land.
+                if dropTarget == index {
+                    Capsule().fill(Color.accentColor).frame(width: 4).padding(.vertical, -4).offset(x: -12)
+                }
+            }
             .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
             Text("\(index + 1)")
                 .font(.footnote.monospacedDigit().weight(isCurrent ? .semibold : .regular))
@@ -91,6 +101,7 @@ struct PageOverviewView: View {
     }
 
     private func move(_ index: Int, to target: Int) {
+        guard index != target else { return }
         document.movePage(index, to: target)
         Task { await renderAll() }
     }
@@ -100,6 +111,34 @@ struct PageOverviewView: View {
         for index in 0..<document.pageCount {
             let image = await Task.detached(priority: .userInitiated) { snapshot.pageImage(index, width: 300) }.value
             images[index] = image
+        }
+    }
+}
+
+/// Drag a page thumbnail onto another page to move it to that position.
+private struct PageDragging: ViewModifier {
+    let enabled: Bool
+    let index: Int
+    @Binding var target: Int?
+    let onDrop: (Int) -> Void
+
+    private static let prefix = "openink-page:"
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .draggable(Self.prefix + String(index))
+                .dropDestination(for: String.self) { items, _ in
+                    target = nil
+                    guard let item = items.first, item.hasPrefix(Self.prefix),
+                          let from = Int(item.dropFirst(Self.prefix.count)) else { return false }
+                    onDrop(from)
+                    return true
+                } isTargeted: { targeted in
+                    if targeted { target = index } else if target == index { target = nil }
+                }
+        } else {
+            content
         }
     }
 }
