@@ -47,6 +47,9 @@
 - ✅ 손글씨 검색 (Vision 필기 인식, 한국어·영어)
 - ✅ PDF 글자 검색
 
+### 언어
+- ✅ 한국어·영어 UI (String Catalog)
+
 ### 저장·동기화
 - ✅ 로컬 저장 (노트당 폴더: meta.json, note.json, thumbnail.png)
 - ⬜ y-octo(Rust CRDT) iOS 빌드 + Swift 바인딩
