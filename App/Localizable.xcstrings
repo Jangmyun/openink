@@ -701,6 +701,26 @@
         }
       }
     },
+    "변환 시간이 너무 오래 걸립니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversion is taking too long."
+          }
+        }
+      }
+    },
+    "변환된 페이지가 없습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The conversion produced no pages."
+          }
+        }
+      }
+    },
     "보기": {
       "localizations": {
         "en": {
@@ -1807,6 +1827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tool Bar Position"
+          }
+        }
+      }
+    },
+    "파일을 읽을 수 없습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file couldn’t be read."
           }
         }
       }

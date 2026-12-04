@@ -144,6 +144,17 @@ struct LibraryView: View {
                 try? await Task.sleep(for: .milliseconds(500))
                 if let id = await library.importFiles(urls, in: nil) { open(id) }
             }
+            if DebugLaunch.ui == "importDocs" {
+                // Documents copied into the app's tmp/DebugImportDocs (devicectl device copy to).
+                let folder = URL.temporaryDirectory.appending(path: "DebugImportDocs")
+                let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+                for url in urls.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                    let started = ContinuousClock.now
+                    let id = await library.importFiles([url], in: nil)
+                    let pages = id.flatMap { try? library.store.load($0) }?.pages.count ?? 0
+                    print("[OpenInk] import \(url.lastPathComponent): \(id == nil ? "FAIL \(library.errorMessage ?? "")" : "\(pages) pages") in \(ContinuousClock.now - started)")
+                }
+            }
             if DebugLaunch.ui == "newWindow", let title = DebugLaunch.openTitle,
                let note = library.notes.first(where: { $0.title == title }) {
                 try? await Task.sleep(for: .milliseconds(800))

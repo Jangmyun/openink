@@ -309,9 +309,15 @@ final class Library {
         return last
     }
 
+    /// Converts a Word, PowerPoint, Excel, RTF, text or HTML file to PDF pages and imports it.
     func importDocument(_ url: URL, in folderID: UUID?) async -> UUID? {
-        errorMessage = String(localized: "가져올 수 없는 파일입니다: \(url.lastPathComponent)")
-        return nil
+        do {
+            let data = try await DocumentConverter.pdf(from: url)
+            return importPDF(data: data, title: url.deletingPathExtension().lastPathComponent, in: folderID)
+        } catch {
+            errorMessage = String(localized: "문서를 변환할 수 없습니다: \(error.localizedDescription)")
+            return nil
+        }
     }
 
     /// Imports a PDF made in the app (from images or a document).

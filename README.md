@@ -13,7 +13,8 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Infinite notes** on a GPU-drawn sheet (dots, grid, lines, any color) that stays smooth while zooming.
 - **Page notes**: A4 or Letter, portrait or landscape, lined/grid/dot/Cornell templates,
   automatic next page, page overview to jump, drag to reorder, insert and delete pages, page bookmarks.
-- **PDF**: import a PDF and write on it (tiled, sharp at any zoom); its text is searchable,
+- **Import** PDFs, images and documents (Word, PowerPoint, Excel, HTML, RTF, text) as page notes.
+- **PDF**: write on imported PDFs (tiled, sharp at any zoom); its text is searchable,
   its table of contents is in the page menu, and blank pages can go between its pages.
 - **Zoom window** for writing small, a **minimap** for infinite notes, and **find in note**.
 - **Pens**: ballpoint, fountain pen, pencil, fineliner and highlighter, editable color slots,
