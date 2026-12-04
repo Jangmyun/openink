@@ -44,6 +44,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var onVisiblePage: ((Int) -> Void)? = nil
     /// Show the zoom window (magnified writing panel).
     var zoomWindow = false
+    /// Fed with the ink and the visible area, for the minimap.
+    var minimap: MinimapModel? = nil
     var onChange: (PKDrawing) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -101,6 +103,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.zoomWindow?.setTool(tool)
         container.canvas.drawingPolicy = AppSettings.shared.fingerDrawing ? .anyInput : .default
         context.coordinator.onZoom = onZoom
+        if context.coordinator.minimap !== minimap {
+            context.coordinator.minimap = minimap
+            minimap?.inkChanged(container.canvas.drawing, style: paper.inkStyle)
+            context.coordinator.reportViewport()
+        }
         context.coordinator.images = images
         context.coordinator.onSelectImage = onSelectImage
         context.coordinator.texts = texts
@@ -147,6 +154,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var appliedReplacement: UUID?
         var appliedJump: UUID?
         var appliedCommand: UUID?
+        weak var minimap: MinimapModel?
+
+        func reportViewport() {
+            guard let minimap, let canvas = container?.canvas, canvas.zoomScale > 0 else { return }
+            minimap.viewport = CGRect(x: canvas.contentOffset.x / canvas.zoomScale, y: canvas.contentOffset.y / canvas.zoomScale,
+                                      width: canvas.bounds.width / canvas.zoomScale, height: canvas.bounds.height / canvas.zoomScale)
+        }
         var onZoom: ((CGFloat?) -> Void)?
         var images: [CanvasImage] = []
         var onSelectImage: ((BlockID?) -> Void)?
@@ -212,6 +226,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             onChange(canvasView.drawing)
+            minimap?.inkChanged(canvasView.drawing, style: canvasView.overrideUserInterfaceStyle)
             container?.zoomWindow?.mainDrawingChanged(canvasView.drawing)
             tools.refreshUndoState()
             // A new stroke (not undo/erase) makes its color a recent color.
@@ -314,6 +329,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             container?.syncPaper()
+            reportViewport()
             reportVisiblePage(scrollView)
         }
 
@@ -472,6 +488,10 @@ final class CanvasContainerView: UIView {
             canvas.contentOffset = CGPoint(x: target.midX * zoom - visible.width / 2 - canvas.contentInset.left,
                                            y: target.midY * zoom - visible.height / 2 - canvas.contentInset.top)
             syncPaper()
+        case .center(let point):
+            canvas.contentOffset = CGPoint(x: point.x * canvas.zoomScale - bounds.width / 2,
+                                           y: point.y * canvas.zoomScale - bounds.height / 2)
+            syncPaper()
         case .actualSize:
             let center = CGPoint(x: (canvas.contentOffset.x + bounds.width / 2) / canvas.zoomScale,
                                  y: (canvas.contentOffset.y + bounds.height / 2) / canvas.zoomScale)
@@ -521,7 +541,7 @@ struct PageJump: Equatable {
 }
 
 struct CanvasViewCommand: Equatable {
-    enum Kind: Equatable { case fitInk, actualSize }
+    enum Kind: Equatable { case fitInk, actualSize, center(CGPoint) }
     let id = UUID()
     let kind: Kind
 }

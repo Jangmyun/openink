@@ -48,6 +48,10 @@ private struct NoteEditorContent: View {
     @State private var photo: PhotosPickerItem?
     @State private var picksPhoto = false
     @State private var showsZoomWindow = false
+    @State private var minimap = MinimapModel()
+    @AppStorage("showsMinimap") private var storedShowsMinimap = false
+    @State private var minimapForced = false
+    private var showsMinimap: Bool { storedShowsMinimap || minimapForced }
     /// Live zoom while pinching.
     @State private var zoom: CGFloat?
 
@@ -97,7 +101,8 @@ private struct NoteEditorContent: View {
                 onMoveText: { document.moveText($0, to: $1) },
                 onEndText: { document.endText($0) },
                 onVisiblePage: { document.visiblePageChanged($0) },
-                zoomWindow: showsZoomWindow
+                zoomWindow: showsZoomWindow,
+                minimap: showsMinimap && document.pages == nil ? minimap : nil
             ) { drawing in
                 document.drawingChanged(drawing)
             }
@@ -126,6 +131,14 @@ private struct NoteEditorContent: View {
                 }
             }
             .animation(.easeOut(duration: 0.2), value: zoom == nil)
+            .overlay(alignment: .bottomTrailing) {
+                if showsMinimap && document.pages == nil && !showsZoomWindow {
+                    MinimapView(model: minimap, paper: document.paper) { point in
+                        viewCommand = CanvasViewCommand(kind: .center(point))
+                    }
+                    .padding(16)
+                }
+            }
             .overlay(alignment: .bottom) {
                 if document.pages != nil {
                     Text("\(document.visiblePage + 1) / \(document.pageCount)")
@@ -189,6 +202,11 @@ private struct NoteEditorContent: View {
                     Button { viewCommand = CanvasViewCommand(kind: .actualSize) } label: {
                         Label("실제 크기 (100%)", systemImage: "1.magnifyingglass")
                     }
+                    if document.pages == nil {
+                        Toggle(isOn: $storedShowsMinimap) {
+                            Label("미니맵", systemImage: "map")
+                        }
+                    }
                 } label: {
                     Label("보기", systemImage: "viewfinder")
                 }
@@ -245,6 +263,10 @@ private struct NoteEditorContent: View {
             FindInNoteView(document: document)
         }
         .task {
+            if DebugLaunch.ui == "minimap" {
+                // For this launch only: @AppStorage would save it.
+                minimapForced = true
+            }
             if DebugLaunch.ui == "zoomWindow" {
                 try? await Task.sleep(for: .milliseconds(1000))
                 showsZoomWindow = true
