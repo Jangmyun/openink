@@ -52,16 +52,14 @@ struct NoteSnapshot: Sendable {
                 let pageBounds = CGRect(origin: .zero, size: region.size)
                 context.beginPage(withBounds: pageBounds, pageInfo: [:])
                 let cg = context.cgContext
-                PaperRenderer.draw(paper, visible: region, scale: 1, size: region.size, in: cg)
+                PaperRenderer.draw(paper, visible: region, scale: 1, size: region.size, in: cg,
+                                   pageSize: pages?.layout.pageSize)
                 if let pdfIndex = pages?.pdfPage(index), let page = document?.page(at: pdfIndex + 1) {
                     PDFPageRenderer.draw(page, in: pageBounds, context: cg)
                 }
                 drawImages(in: region, scale: 1)
-                var ink = UIImage()
-                UITraitCollection(userInterfaceStyle: paper.inkStyle).performAsCurrent {
-                    ink = drawing.image(from: region, scale: 3)
-                }
-                ink.draw(in: pageBounds)
+                // Ink as vector paths (textured inks as images), so it stays sharp when zoomed.
+                VectorInk.draw(drawing, in: region, scale: 1, context: cg, dark: paper.isDark)
             }
         }
         return url

@@ -14,7 +14,6 @@ last_verified: 2026-12-05
 - [ ] Infinite canvas renderer: keep PencilKit or move to Metal tiles
 
 ### Features
-- [ ] Export ink as vectors in PDFs
 - [ ] Format conversion: pages ↔ frames
 - [ ] iCloud sync
 
@@ -99,5 +98,6 @@ last_verified: 2026-12-05
 - [x] Photos resize from any of the four corners (opposite corner fixed, proportions kept)
 - [x] Build with no warnings
 - [x] Contributor structure: AGENTS.md (the single entry for people and AI agents), document map, decision records, architecture and development guides, CONTRIBUTING, code of conduct, security policy, issue templates (4) and PR template, CI (Core tests, app build)
+- [x] PDF export draws ink as vector paths (pen, monoline, fountain pen, marker; pencil, crayon and watercolor stay images in stroke order); Cornell template now appears in exports
 - [x] Canonical docs in English (0013)
 - [x] GitHub: labels `decision` and `needs-triage` added; Discussions enabled and linked from the issue chooser (Q&A, Ideas) and CONTRIBUTING

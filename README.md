@@ -25,7 +25,7 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Library**: nested folders, favorites, sorting, and search across titles,
   handwriting (Vision, Korean and English) and PDF text.
 - **Library extras**: tags, Recently Deleted (30 days), backup and restore, open notes in separate windows.
-- **Share as PDF or PNG** with paper, PDF pages, pictures, text and ink.
+- **Share as PDF or PNG** with paper, PDF pages, pictures, text and ink — ink stays vector in PDFs.
 - **Korean and English** UI.
 
 ## Principles
