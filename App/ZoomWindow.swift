@@ -8,13 +8,16 @@ import UIKit
 /// thin). The box moves on as writing reaches the panel's right side and
 /// wraps to the next line at the end of a line.
 @MainActor
-final class ZoomWindow: NSObject, PKCanvasViewDelegate {
+final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDelegate {
     private weak var container: CanvasContainerView?
     let panel = UIView()
     private let paper = PaperView()
     private let canvas = PKCanvasView()
     private let boxLayer = CAShapeLayer()
-    private let boxHandle = UIView()
+    /// Moves the box with a finger. On the container rather than a view over
+    /// the box, so Apple Pencil can still write on the page inside the box.
+    private let boxPan = UIPanGestureRecognizer()
+    private var boxOnScreen: CGRect = .zero
     private var controls = UIStackView()
 
     /// The magnified area, in canvas points.
@@ -66,10 +69,10 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate {
         boxLayer.strokeColor = UIColor.tintColor.cgColor
         boxLayer.lineWidth = 2
         boxLayer.lineDashPattern = [6, 4]
-        boxHandle.backgroundColor = .clear
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(dragBox(_:)))
-        pan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
-        boxHandle.addGestureRecognizer(pan)
+        boxPan.addTarget(self, action: #selector(dragBox(_:)))
+        boxPan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        boxPan.maximumNumberOfTouches = 1
+        boxPan.delegate = self
     }
 
     private func button(_ symbol: String, label: String, action: @escaping () -> Void) -> UIButton {
@@ -86,8 +89,9 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate {
     func attach(startingAt center: CGPoint) {
         guard let container else { return }
         container.addSubview(panel)
-        container.layer.addSublayer(boxLayer)
-        container.addSubview(boxHandle)
+        container.layer.insertSublayer(boxLayer, below: panel.layer)
+        container.addGestureRecognizer(boxPan)
+        container.canvas.panGestureRecognizer.require(toFail: boxPan)
         canvas.drawing = container.canvas.drawing
         strokeCount = canvas.drawing.strokes.count
         canvas.tool = container.canvas.tool
@@ -106,7 +110,7 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate {
     func detach() {
         panel.removeFromSuperview()
         boxLayer.removeFromSuperlayer()
-        boxHandle.removeFromSuperview()
+        boxPan.view?.removeGestureRecognizer(boxPan)
     }
 
     func layoutPanel() {
@@ -153,7 +157,7 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate {
         CATransaction.setDisableActions(true)
         boxLayer.path = UIBezierPath(roundedRect: onScreen, cornerRadius: 3).cgPath
         CATransaction.commit()
-        boxHandle.frame = onScreen
+        boxOnScreen = onScreen
     }
 
     // MARK: Moving the box
@@ -213,6 +217,12 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate {
         box.origin = origin
         follow()
         if recognizer.state == .ended { setLine(around: origin) }
+    }
+
+    /// Only a drag that starts on the box moves it; anything else scrolls.
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let view = gestureRecognizer.view else { return false }
+        return boxOnScreen.insetBy(dx: -12, dy: -12).contains(gestureRecognizer.location(in: view))
     }
 
     // MARK: Ink
