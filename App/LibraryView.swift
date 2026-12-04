@@ -8,6 +8,9 @@ struct LibraryView: View {
     @State var library: Library
     @State private var selection: LibrarySelection? = .all
     @State private var path: [UUID] = []
+    /// The open note, so the app comes back to it after the system ends it.
+    /// (Cleared by iOS when the user quits the app from the switcher.)
+    @SceneStorage("openNote") private var restoredNote: String?
     @State private var columns: NavigationSplitViewVisibility = .all
     @State private var search = ""
     @State private var prompt: NamePrompt?
@@ -76,6 +79,7 @@ struct LibraryView: View {
         .onChange(of: path.isEmpty) { _, isEmpty in
             if isEmpty { withAnimation { columns = .all } }
         }
+        .onChange(of: path) { restoredNote = path.last?.uuidString }
         .onChange(of: selection) { search = "" }
         .onChange(of: library.trash.isEmpty) { _, isEmpty in
             if isEmpty && selection == .trash { selection = .all }
@@ -135,6 +139,10 @@ struct LibraryView: View {
             } else if DebugLaunch.openFirstNote, path.isEmpty, let first = library.notes.first {
                 try? await Task.sleep(for: .milliseconds(800))
                 open(first.id)
+            } else if path.isEmpty, let restoredNote, let id = UUID(uuidString: restoredNote),
+                      library.notes.contains(where: { $0.id == id }), !library.openNotes.contains(id) {
+                columns = .detailOnly
+                path = [id]
             }
         }
     }
