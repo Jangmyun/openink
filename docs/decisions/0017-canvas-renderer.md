@@ -1,0 +1,41 @@
+---
+id: "0017"
+title: Infinite canvas renderer
+status: proposed
+date: 2026-12-05
+deciders: [Jangmyun]
+---
+
+# 0017. Keep PencilKit; load ink by tiles before considering a custom renderer
+
+## Status
+
+proposed — needs the maintainer's decision.
+
+## Context
+
+The canvas is one `PKCanvasView` ([0004](0004-pencilkit.md)). Measured on an iPad Air M2: saving
+2000 strokes costs 0.03 ms on the main thread after moving conversion off it, and zooming is smooth.
+Very large infinite notes (tens of thousands of strokes) haven't been measured; PencilKit keeps the
+whole drawing in memory and redraws what's visible.
+
+## Options
+
+**A. Keep PencilKit as is.** No work; unknown ceiling for huge notes.
+
+**B. PencilKit + tiled loading.** Keep the editing canvas, but load only the ink tiles near the
+viewport (with 0015's area tiles) into the `PKDrawing`, and draw far-away tiles from cached images.
+
+**C. Custom Metal renderer and input.** Full control and no size ceiling, but latency, pressure,
+palm rejection, lasso, ruler, eraser and accessibility all have to be rebuilt. Months of work.
+
+## Recommendation
+
+**A now, B when a measurement says so.** Add a stress test (`-debugSelfTest` with 20 000 and
+50 000 strokes: load time, memory, frame time while zooming). If it stays within budget
+(proposal: open < 1 s, 60 fps while panning), keep A. Otherwise do B. C only if B can't meet it.
+
+## Consequences if accepted
+
+- A stress test is added before any renderer work.
+- The roadmap's "tile rendering" item becomes "measure, then tile loading if needed".

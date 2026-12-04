@@ -37,11 +37,12 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0012](0012-workflow.md) | One verified feature per commit; todo docs updated with it | accepted |
 | [0013](0013-documentation-language.md) | Canonical documentation is in English | accepted |
 | [0014](0014-single-agent-entry.md) | AGENTS.md is the only instruction file for AI agents | accepted |
+| [0015](0015-ink-block-splitting.md) | Group strokes into ink blocks by area tiles | **proposed** |
+| [0016](0016-sync.md) | Sync through iCloud Drive files first, block-level merge; CRDT only if needed | **proposed** |
+| [0017](0017-canvas-renderer.md) | Keep PencilKit; measure, then tile loading if needed | **proposed** |
+| [0018](0018-frames.md) | Frames on infinite notes; pages ⇄ frames conversion | **proposed** |
 
 ## Open questions (need a decision)
 
-Tracked in `docs/todo.md`. Proposals come in as `proposed` records.
-
-- How to split strokes into multiple ink blocks (time gaps? distance?)
-- Sync: whether to adopt y-octo (CRDT) and how to store notes in iCloud
-- Infinite canvas renderer: keep PencilKit or move to Metal tiles
+Each has a `proposed` record above with options and a recommendation; the maintainer accepts,
+changes or rejects it.

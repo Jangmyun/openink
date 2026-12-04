@@ -8,14 +8,16 @@ last_verified: 2026-12-05
 
 ## Next
 
-### Needs a decision
-- [ ] Rules for splitting strokes into ink blocks (time gaps? distance?)
-- [ ] y-octo iOS prototype: measure document size and speed with thousands of ink blocks
-- [ ] Infinite canvas renderer: keep PencilKit or move to Metal tiles
+### Needs a decision (proposals ready)
+- [ ] Ink block grouping — [0015](decisions/0015-ink-block-splitting.md) (recommends area tiles)
+- [ ] Sync — [0016](decisions/0016-sync.md) (recommends iCloud Drive files with block-level merge first)
+- [ ] Canvas renderer — [0017](decisions/0017-canvas-renderer.md) (recommends PencilKit, stress test first)
+- [ ] Frames and pages ⇄ frames — [0018](decisions/0018-frames.md) (three questions for the maintainer)
 
-### Features
-- [ ] Format conversion: pages ↔ frames
-- [ ] iCloud sync
+### Blocked on those decisions
+- [ ] Frames on infinite notes, format conversion (0018)
+- [ ] iCloud sync (0016, builds on 0015)
+- [ ] Stroke stress test 20k/50k (0017)
 
 ### Repository
 - [ ] GitHub settings: turn on private vulnerability reporting; confirm the first CI run (macos-26 runner)
