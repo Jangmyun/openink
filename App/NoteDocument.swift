@@ -83,6 +83,54 @@ final class NoteDocument {
         scheduleSave()
     }
 
+    /// Typed text boxes, and the one being edited.
+    private(set) var texts: [CanvasText] = []
+    private(set) var editingText: BlockID?
+
+    /// Adds an empty text box at `center` and starts editing it.
+    func addText(at center: CGPoint) {
+        if let editingText { endText(editingText) }
+        let text = CanvasText(id: BlockID(), text: "", origin: CGPoint(x: center.x - CanvasText.defaultWidth / 2, y: center.y - 20),
+                              width: CanvasText.defaultWidth, fontSize: CanvasText.defaultFontSize)
+        texts.append(text)
+        editingText = text.id
+        selectedImage = nil
+    }
+
+    func editText(_ id: BlockID?) {
+        if let editingText, editingText != id { endText(editingText) }
+        editingText = id
+        if id != nil { selectedImage = nil }
+    }
+
+    func changeText(_ id: BlockID, to value: String) {
+        guard let index = texts.firstIndex(where: { $0.id == id }), texts[index].text != value else { return }
+        texts[index].text = value
+        textsChanged()
+    }
+
+    func moveText(_ id: BlockID, to origin: CGPoint) {
+        guard let index = texts.firstIndex(where: { $0.id == id }) else { return }
+        texts[index].origin = origin
+        textsChanged()
+    }
+
+    /// Stops editing; a box left empty is removed.
+    func endText(_ id: BlockID) {
+        if editingText == id { editingText = nil }
+        if let index = texts.firstIndex(where: { $0.id == id }),
+           texts[index].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            texts.remove(at: index)
+            textsChanged()
+        }
+    }
+
+    private func textsChanged() {
+        thumbnailIsStale = true
+        scheduleRecognition()
+        scheduleSave()
+    }
+
     /// The page in the middle of the screen (page notes).
     private(set) var visiblePage = 0
     /// Set when the document rewrites the drawing (page insert/delete).
@@ -111,7 +159,7 @@ final class NoteDocument {
     /// The current state for rendering page thumbnails and exports.
     var snapshot: NoteSnapshot {
         NoteSnapshot(title: title, drawing: drawing, paper: paper, pages: pages, pdf: pdfURL,
-                     images: images.map { (frame: $0.frame, url: imageURL($0.file)) })
+                     images: images.map { (frame: $0.frame, url: imageURL($0.file)) }, texts: texts)
     }
 
     /// Inserts a blank page after `page`, moving later ink down.
@@ -153,6 +201,13 @@ final class NoteDocument {
             kept.append(image)
         }
         images = kept
+        texts = texts.compactMap { text in
+            var text = text
+            let page = pageLayout.pageIndex(atY: text.origin.y, pageCount: pageCount)
+            guard let target = newIndex(page) else { return nil }
+            text.origin.y += CGFloat(Double(target - page) * pageLayout.stride)
+            return text
+        }
         if let selectedImage, !kept.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
 
         let rearranged = PKDrawing(strokes: strokes)
@@ -221,6 +276,7 @@ final class NoteDocument {
         }
         initialDrawing = drawing
         images = Self.loadImages(from: note)
+        texts = Self.loadTexts(from: note)
     }
 
     func drawingChanged(_ newDrawing: PKDrawing) {
@@ -252,8 +308,9 @@ final class NoteDocument {
         recognitionIsStale = false
         let drawing = drawing
         let pages = pages
+        let typed = texts.map(\.text)
         let text = await Task.detached(priority: .utility) {
-            HandwritingRecognizer.recognize(drawing, pages: pages)
+            ([HandwritingRecognizer.recognize(drawing, pages: pages)] + typed).filter { !$0.isEmpty }.joined(separator: "\n")
         }.value
         // Newer ink arrived while recognizing: that run will store its own text.
         guard !recognitionIsStale, note.recognizedText != text else { return }
@@ -264,6 +321,7 @@ final class NoteDocument {
     /// Saves now and, if the ink changed since the last recognition, finishes
     /// recognizing it in the background even after the editor has closed.
     func close() {
+        if let editingText { endText(editingText) }
         pendingRecognition?.cancel()
         pendingRecognition = nil
         saveNow()
@@ -271,6 +329,7 @@ final class NoteDocument {
         recognitionIsStale = false
         let drawing = drawing
         let pages = pages
+        let typed = texts.map(\.text)
         let store = store
         let id = note.id
         let onSaved = onSaved
@@ -278,7 +337,8 @@ final class NoteDocument {
         Task {
             await previous?.value
             let result = await Task.detached(priority: .utility) {
-                let text = HandwritingRecognizer.recognize(drawing, pages: pages)
+                let text = ([HandwritingRecognizer.recognize(drawing, pages: pages)] + typed)
+                    .filter { !$0.isEmpty }.joined(separator: "\n")
                 return try store.update(id) { $0.recognizedText = text }
             }.result
             if case .success(let meta) = result { onSaved(meta) }
@@ -316,6 +376,7 @@ final class NoteDocument {
         let pages = pages
         let pdfURL = pdfURL
         let images = images
+        let texts = texts
         let imageFiles = images.map { (frame: $0.frame, url: imageURL($0.file)) }
         lastWrite = Task {
             await previous?.value
@@ -328,8 +389,10 @@ final class NoteDocument {
                     try Self.storeInk(drawing, in: &snapshot, blockID: inkBlockID)
                 }
                 try Self.storeImages(images, in: &snapshot, pages: pages)
+                try Self.storeTexts(texts, in: &snapshot, pages: pages)
                 let thumbnail: NoteStore.ThumbnailUpdate =
-                    renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL, images: imageFiles)) : .keep
+                    renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL,
+                                                              images: imageFiles, texts: texts)) : .keep
                 try store.save(snapshot, thumbnail: thumbnail)
             }.result
             if case .success = result {
@@ -356,6 +419,43 @@ final class NoteDocument {
             return CanvasImage(id: block.id, file: file, frame: CGRect(origin: origin, size: CGSize(width: size.width, height: size.height)))
         }
         .sorted { $0.id.description < $1.id.description }
+    }
+
+    private static func loadTexts(from note: Note) -> [CanvasText] {
+        let layout = note.kind == .page ? note.pageLayout : nil
+        return note.blocks.values.compactMap { block -> CanvasText? in
+            guard case .textBox(let text, let width, let fontSize) = block.content else { return nil }
+            let origin: CGPoint
+            switch block.placement {
+            case .canvas(let point):
+                origin = CGPoint(x: point.x, y: point.y)
+            case .page(let index, let point):
+                let page = layout?.frame(ofPage: index).origin ?? .zero
+                origin = CGPoint(x: page.x + point.x, y: page.y + point.y)
+            case .flow:
+                return nil
+            }
+            return CanvasText(id: block.id, text: text, origin: origin, width: width, fontSize: fontSize)
+        }
+        .sorted { $0.id.description < $1.id.description }
+    }
+
+    nonisolated private static func storeTexts(_ texts: [CanvasText], in note: inout Note, pages: PaperPages?) throws {
+        for block in note.blocks.values {
+            if case .textBox = block.content { try note.remove(block.id) }
+        }
+        for text in texts where !text.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let placement: Placement
+            if let pages {
+                let index = pages.layout.pageIndex(atY: text.origin.y, pageCount: pages.count)
+                let page = pages.layout.frame(ofPage: index).origin
+                placement = .page(index: index, origin: Point(x: text.origin.x - page.x, y: text.origin.y - page.y))
+            } else {
+                placement = .canvas(origin: Point(x: text.origin.x, y: text.origin.y))
+            }
+            try note.insert(Block(id: text.id, placement: placement,
+                                  content: .textBox(text: text.text, width: text.width, fontSize: text.fontSize)))
+        }
     }
 
     /// Replaces the note's image blocks with `images`, keeping their ids.

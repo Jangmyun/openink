@@ -204,4 +204,11 @@ import Testing
         let copy = try store.duplicate(note.id, title: "copy")
         #expect(try Data(contentsOf: store.attachmentURL("img-1.jpg", of: copy.id)) == Data([9, 9, 9]))
     }
+
+    @Test func textBoxesRoundTrip() throws {
+        var note = Note(title: "text", kind: .infinite)
+        try note.insert(Block(placement: .canvas(origin: Point(x: 5, y: 6)), content: .textBox(text: "안녕\nOpenInk", width: 400, fontSize: 20)))
+        try store.save(note)
+        #expect(try store.load(note.id) == note)
+    }
 }

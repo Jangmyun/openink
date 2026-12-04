@@ -1,0 +1,201 @@
+import OpenInkCore
+import UIKit
+
+/// A typed text box on the canvas, in canvas coordinates. Its height
+/// follows the text.
+struct CanvasText: Identifiable, Equatable, Sendable {
+    let id: BlockID
+    var text: String
+    var origin: CGPoint
+    var width: CGFloat
+    var fontSize: CGFloat
+
+    static let defaultWidth: CGFloat = 420
+    static let defaultFontSize: CGFloat = 22
+
+    nonisolated func font(scale: CGFloat = 1) -> UIFont {
+        UIFont.systemFont(ofSize: fontSize * scale)
+    }
+
+    /// Frame at 100% zoom, sized to the text (at least one line).
+    nonisolated var frame: CGRect {
+        let measured = (text.isEmpty ? " " : text as NSString).boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin], attributes: [.font: font()], context: nil)
+        return CGRect(origin: origin, size: CGSize(width: width, height: ceil(measured.height)))
+    }
+
+    /// Draws the text into the current UIKit context, whose origin is `region`'s corner.
+    nonisolated func draw(in region: CGRect, scale: CGFloat, color: UIColor) {
+        let rect = CGRect(x: (origin.x - region.minX) * scale, y: (origin.y - region.minY) * scale,
+                          width: width * scale, height: frame.height * scale + 4)
+        (text as NSString).draw(with: rect, options: [.usesLineFragmentOrigin],
+                                attributes: [.font: font(scale: scale), .foregroundColor: color], context: nil)
+    }
+}
+
+/// Text boxes drawn behind the ink, following the canvas.
+final class TextLayerView: UIView {
+    private let content = UIView()
+    private var labels: [BlockID: UILabel] = [:]
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        clipsToBounds = true
+        content.layer.anchorPoint = .zero
+        addSubview(content)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func show(_ texts: [CanvasText], editing: BlockID?, color: UIColor) {
+        let ids = Set(texts.map(\.id))
+        for (id, label) in labels where !ids.contains(id) {
+            label.removeFromSuperview()
+            labels[id] = nil
+        }
+        for text in texts {
+            let label = labels[text.id] ?? {
+                let label = UILabel()
+                label.numberOfLines = 0
+                content.addSubview(label)
+                labels[text.id] = label
+                return label
+            }()
+            label.text = text.text
+            label.font = text.font()
+            label.textColor = color
+            label.frame = text.frame
+            label.isHidden = text.id == editing
+        }
+    }
+
+    func follow(contentOffset: CGPoint, zoomScale: CGFloat) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        content.transform = CGAffineTransform(scaleX: zoomScale, y: zoomScale)
+        content.layer.position = CGPoint(x: -contentOffset.x, y: -contentOffset.y)
+        CATransaction.commit()
+    }
+}
+
+/// The text box being edited: a text view in screen coordinates at the
+/// current zoom, with a grip to move it.
+final class TextEditingView: UIView, UITextViewDelegate {
+    var onChange: ((BlockID, String) -> Void)?
+    var onMove: ((BlockID, CGPoint) -> Void)?
+    var onEnd: ((BlockID) -> Void)?
+
+    private(set) var editing: CanvasText?
+    private let textView = UITextView()
+    private let grip = UIView()
+    private var contentOffset: CGPoint = .zero
+    private var zoomScale: CGFloat = 1
+    private var dragStart: (origin: CGPoint, point: CGPoint)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        textView.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.15)
+        textView.layer.borderColor = UIColor.tintColor.cgColor
+        textView.layer.borderWidth = 1.5
+        textView.layer.cornerRadius = 4
+        textView.textContainerInset = .zero
+        textView.textContainer.lineFragmentPadding = 0
+        textView.isScrollEnabled = false
+        textView.delegate = self
+        textView.isHidden = true
+        addSubview(textView)
+
+        grip.backgroundColor = .tintColor
+        grip.layer.cornerRadius = 11
+        grip.isHidden = true
+        let icon = UIImageView(image: UIImage(systemName: "arrow.up.and.down.and.arrow.left.and.right",
+                                              withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold)))
+        icon.tintColor = .white
+        icon.frame = CGRect(x: 0, y: 0, width: 22, height: 22)
+        icon.contentMode = .center
+        grip.addSubview(icon)
+        grip.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(drag(_:))))
+        addSubview(grip)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func edit(_ text: CanvasText?, color: UIColor) {
+        let started = text?.id != editing?.id
+        editing = text
+        textView.isHidden = text == nil
+        grip.isHidden = text == nil
+        guard let text else {
+            textView.resignFirstResponder()
+            return
+        }
+        if started || textView.text != text.text { textView.text = text.text }
+        textView.textColor = color
+        layout()
+        if started {
+            DispatchQueue.main.async { self.textView.becomeFirstResponder() }
+        }
+    }
+
+    func follow(contentOffset: CGPoint, zoomScale: CGFloat) {
+        self.contentOffset = contentOffset
+        self.zoomScale = zoomScale
+        layout()
+    }
+
+    private func layout() {
+        guard let editing else { return }
+        textView.font = editing.font(scale: zoomScale)
+        let width = editing.width * zoomScale
+        let height = max(textView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height,
+                         editing.fontSize * zoomScale * 1.3)
+        textView.frame = CGRect(x: editing.origin.x * zoomScale - contentOffset.x, y: editing.origin.y * zoomScale - contentOffset.y,
+                                width: width, height: height)
+        grip.frame = CGRect(x: textView.frame.minX - 11, y: textView.frame.minY - 26, width: 22, height: 22)
+    }
+
+    /// Only the text view and grip take touches.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard editing != nil else { return nil }
+        if grip.frame.insetBy(dx: -10, dy: -10).contains(point) { return grip }
+        return textView.frame.contains(point) ? textView.hitTest(convert(point, to: textView), with: event) : nil
+    }
+
+    func contains(screenPoint point: CGPoint) -> Bool {
+        editing != nil && (textView.frame.contains(point) || grip.frame.insetBy(dx: -10, dy: -10).contains(point))
+    }
+
+    func endEditing() {
+        guard let id = editing?.id else { return }
+        textView.resignFirstResponder()
+        onEnd?(id)
+    }
+
+    func textViewDidChange(_ textView: UITextView) {
+        guard let id = editing?.id else { return }
+        editing?.text = textView.text
+        layout()
+        onChange?(id, textView.text)
+    }
+
+    @objc private func drag(_ recognizer: UIPanGestureRecognizer) {
+        guard let editing else { return }
+        let point = recognizer.location(in: self)
+        switch recognizer.state {
+        case .began:
+            dragStart = (editing.origin, point)
+        case .changed:
+            guard let start = dragStart else { return }
+            let origin = CGPoint(x: start.origin.x + (point.x - start.point.x) / zoomScale,
+                                 y: start.origin.y + (point.y - start.point.y) / zoomScale)
+            self.editing?.origin = origin
+            layout()
+            onMove?(editing.id, origin)
+        default:
+            dragStart = nil
+        }
+    }
+}

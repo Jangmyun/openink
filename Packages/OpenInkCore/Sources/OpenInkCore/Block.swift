@@ -58,6 +58,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
     case frame(title: String, size: Rect)
     /// A picture stored as a file in the note's folder, shown at `size`.
     case image(file: String, size: Size)
+    /// Typed text in a box `width` points wide that grows downward.
+    case textBox(text: String, width: Double, fontSize: Double)
 }
 
 public struct Block: Codable, Hashable, Sendable, Identifiable {

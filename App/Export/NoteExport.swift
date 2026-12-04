@@ -28,6 +28,7 @@ struct NoteSnapshot: Sendable {
     let pages: PaperPages?
     let pdf: URL?
     var images: [(frame: CGRect, url: URL)] = []
+    var texts: [CanvasText] = []
 
     /// Writes the PDF to a temporary file named after the note.
     nonisolated func writePDF() throws -> URL {
@@ -94,5 +95,6 @@ extension NoteSnapshot {
     /// whose origin is `region`'s corner.
     nonisolated func drawImages(in region: CGRect, scale: CGFloat) {
         Thumbnail.drawImages(images, in: region, scale: scale)
+        Thumbnail.drawTexts(texts, in: region, scale: scale, paper: paper)
     }
 }

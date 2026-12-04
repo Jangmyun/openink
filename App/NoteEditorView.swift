@@ -78,6 +78,11 @@ private struct NoteEditorContent: View {
                 onSelectImage: { document.selectedImage = $0 },
                 onChangeImage: { document.moveImage($0, to: $1) },
                 onDeleteImage: { document.deleteImage($0) },
+                texts: document.texts, editingText: document.editingText,
+                onEditText: { document.editText($0) },
+                onChangeText: { document.changeText($0, to: $1) },
+                onMoveText: { document.moveText($0, to: $1) },
+                onEndText: { document.endText($0) },
                 onVisiblePage: { document.visiblePageChanged($0) }
             ) { drawing in
                 document.drawingChanged(drawing)
@@ -142,6 +147,13 @@ private struct NoteEditorContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    document.addText(at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000))
+                } label: {
+                    Label("텍스트 넣기", systemImage: "character.textbox")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 PhotosPicker(selection: $photo, matching: .images) {
                     Label("사진 넣기", systemImage: "photo.badge.plus")
@@ -214,6 +226,14 @@ private struct NoteEditorContent: View {
             PageOverviewView(document: document)
         }
         .task {
+            if DebugLaunch.ui == "text" {
+                try? await Task.sleep(for: .milliseconds(1200))
+                let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+                document.addText(at: CGPoint(x: center.x, y: center.y - 200))
+                if let id = document.editingText { document.changeText(id, to: "회의 메모\n· 다음 주 금요일까지 시안 공유\n· OpenInk 텍스트 상자 테스트") }
+                document.addText(at: CGPoint(x: center.x, y: center.y + 150))
+                if let id = document.editingText { document.changeText(id, to: "편집 중인 상자") }
+            }
             if DebugLaunch.ui == "image" {
                 try? await Task.sleep(for: .milliseconds(1200))
                 let sample = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).image { context in

@@ -33,6 +33,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var onSelectImage: ((BlockID?) -> Void)? = nil
     var onChangeImage: ((BlockID, CGRect) -> Void)? = nil
     var onDeleteImage: ((BlockID) -> Void)? = nil
+    /// Typed text boxes and the one being edited.
+    var texts: [CanvasText] = []
+    var editingText: BlockID? = nil
+    var onEditText: ((BlockID?) -> Void)? = nil
+    var onChangeText: ((BlockID, String) -> Void)? = nil
+    var onMoveText: ((BlockID, CGPoint) -> Void)? = nil
+    var onEndText: ((BlockID) -> Void)? = nil
     /// The page under the middle of the screen, for page notes.
     var onVisiblePage: ((Int) -> Void)? = nil
     var onChange: (PKDrawing) -> Void
@@ -92,6 +99,16 @@ struct InfiniteCanvasView: UIViewRepresentable {
         context.coordinator.onZoom = onZoom
         context.coordinator.images = images
         context.coordinator.onSelectImage = onSelectImage
+        context.coordinator.texts = texts
+        context.coordinator.onEditText = onEditText
+        let textColor = paper.isDark ? UIColor.white : UIColor.black
+        container.textLayer.show(texts, editing: editingText, color: textColor)
+        let editor = container.textEditor
+        editor.onChange = onChangeText
+        editor.onMove = onMoveText
+        editor.onEnd = onEndText
+        let edited = editingText.flatMap { id in texts.first { $0.id == id } }
+        if edited?.id != editor.editing?.id { editor.edit(edited, color: textColor) }
         container.imageView.show(images, url: imageURL)
         let selection = container.selectionView
         selection.onChange = onChangeImage
@@ -129,6 +146,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var onZoom: ((CGFloat?) -> Void)?
         var images: [CanvasImage] = []
         var onSelectImage: ((BlockID?) -> Void)?
+        var texts: [CanvasText] = []
+        var onEditText: ((BlockID?) -> Void)?
 
         // MARK: Pictures
 
@@ -159,8 +178,21 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
 
         @objc private func tapOutside(_ recognizer: UITapGestureRecognizer) {
-            guard let container, container.selectionView.selection != nil else { return }
+            guard let container else { return }
             let point = recognizer.location(in: container)
+            // A tap ends text editing, or starts editing the text box under it.
+            if container.textEditor.editing != nil {
+                if !container.textEditor.contains(screenPoint: point) { container.textEditor.endEditing() }
+                return
+            }
+            let canvas = container.canvas
+            let location = CGPoint(x: (point.x + canvas.contentOffset.x) / canvas.zoomScale,
+                                   y: (point.y + canvas.contentOffset.y) / canvas.zoomScale)
+            if let text = texts.last(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(location) }) {
+                onEditText?(text.id)
+                return
+            }
+            guard container.selectionView.selection != nil else { return }
             if container.selectionView.hitTest(container.convert(point, to: container.selectionView), with: nil) == nil {
                 onSelectImage?(nil)
             }
@@ -322,12 +354,14 @@ final class CanvasContainerView: UIView {
     let paperView: any PaperBackground = PaperMetalView.make() ?? PaperView()
     let pdfView = PDFPagesView()
     let imageView = ImageLayerView()
+    let textLayer = TextLayerView()
     let canvas = PKCanvasView()
     let selectionView = ImageSelectionView()
+    let textEditor = TextEditingView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, pdfView, imageView, canvas, selectionView] as [UIView] {
+        for view in [paperView, pdfView, imageView, textLayer, canvas, selectionView, textEditor] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
@@ -439,6 +473,8 @@ final class CanvasContainerView: UIView {
         pdfView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         imageView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         selectionView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        textLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        textEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
     }
 
     /// Applies the sheet. Ink appearance follows the sheet, not the system:
