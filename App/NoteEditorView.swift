@@ -42,6 +42,9 @@ private struct NoteEditorContent: View {
     @State private var tools = ToolController()
     @State private var confirmsPageDelete = false
     @State private var showsPages = false
+    @State private var viewCommand: CanvasViewCommand?
+    /// Live zoom while pinching.
+    @State private var zoom: CGFloat?
 
     /// Ink colors as PencilKit shows them on this paper.
     private func displayColor(_ hex: String) -> UIColor {
@@ -68,6 +71,7 @@ private struct NoteEditorContent: View {
             InfiniteCanvasView(
                 initialDrawing: document.initialDrawing, paper: document.paper, pages: document.pages, pdf: document.pdf,
                 tool: tools.pkTool, tools: tools, replacement: document.replacement, pageJump: document.pageJump,
+                viewCommand: viewCommand, onZoom: { zoom = $0 },
                 onVisiblePage: { document.visiblePageChanged($0) }
             ) { drawing in
                 document.drawingChanged(drawing)
@@ -84,6 +88,19 @@ private struct NoteEditorContent: View {
                 }
             }
             .animation(.snappy(duration: 0.2), value: tools.paletteLocation)
+            .overlay(alignment: .top) {
+                if let zoom {
+                    Text("\(Int((zoom * 100).rounded()))%")
+                        .font(.subheadline.monospacedDigit().weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: .capsule)
+                        .padding(.top, 12)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: zoom == nil)
             .overlay(alignment: .bottom) {
                 if document.pages != nil {
                     Text("\(document.visiblePage + 1) / \(document.pageCount)")
@@ -119,6 +136,18 @@ private struct NoteEditorContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button { viewCommand = CanvasViewCommand(kind: .fitInk) } label: {
+                        Label("필기 전체 보기", systemImage: "arrow.down.right.and.arrow.up.left")
+                    }
+                    Button { viewCommand = CanvasViewCommand(kind: .actualSize) } label: {
+                        Label("실제 크기 (100%)", systemImage: "1.magnifyingglass")
+                    }
+                } label: {
+                    Label("보기", systemImage: "viewfinder")
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 ShareLink(item: document.export, preview: SharePreview(document.title, image: Image(systemName: "doc.richtext"))) {
                     Label("PDF로 내보내기", systemImage: "square.and.arrow.up")
@@ -165,6 +194,10 @@ private struct NoteEditorContent: View {
             PageOverviewView(document: document)
         }
         .task {
+            if DebugLaunch.ui == "fit" {
+                try? await Task.sleep(for: .milliseconds(1200))
+                viewCommand = CanvasViewCommand(kind: .fitInk)
+            }
             if DebugLaunch.ui == "jump" {
                 try? await Task.sleep(for: .milliseconds(1200))
                 document.jump(toPage: document.pageCount - 1)

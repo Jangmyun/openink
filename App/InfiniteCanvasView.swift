@@ -22,6 +22,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var replacement: DrawingReplacement? = nil
     /// A page to scroll to; applied once per id.
     var pageJump: PageJump? = nil
+    /// A view change to apply (fit ink, 100%); applied once per id.
+    var viewCommand: CanvasViewCommand? = nil
+    /// Zoom while it changes, nil when it settles.
+    var onZoom: ((CGFloat?) -> Void)? = nil
     /// The page under the middle of the screen, for page notes.
     var onVisiblePage: ((Int) -> Void)? = nil
     var onChange: (PKDrawing) -> Void
@@ -77,6 +81,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.pdfView.show(pdf, pages: pages)
         container.canvas.tool = tool
         container.canvas.drawingPolicy = AppSettings.shared.fingerDrawing ? .anyInput : .default
+        context.coordinator.onZoom = onZoom
+        if let viewCommand, viewCommand.id != context.coordinator.appliedCommand {
+            context.coordinator.appliedCommand = viewCommand.id
+            container.apply(viewCommand.kind)
+        }
         if let pageJump, pageJump.id != context.coordinator.appliedJump {
             context.coordinator.appliedJump = pageJump.id
             container.scroll(toPage: pageJump.page)
@@ -96,6 +105,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var onVisiblePage: ((Int) -> Void)?
         var appliedReplacement: UUID?
         var appliedJump: UUID?
+        var appliedCommand: UUID?
+        var onZoom: ((CGFloat?) -> Void)?
         private var visiblePage = -1
 
         init(tools: ToolController, onChange: @escaping (PKDrawing) -> Void) {
@@ -222,6 +233,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
             container?.centerPages()
             container?.syncPaper()
+            if scrollView.isZooming { onZoom?(scrollView.zoomScale) }
+        }
+
+        func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+            onZoom?(nil)
         }
 
         // Apple Pencil double-tap and squeeze follow the user's system setting.
@@ -323,6 +339,31 @@ final class CanvasContainerView: UIView {
         syncPaper()
     }
 
+    func apply(_ command: CanvasViewCommand.Kind) {
+        switch command {
+        case .fitInk:
+            let ink = canvas.drawing.bounds
+            guard !ink.isEmpty, bounds.width > 0 else { return }
+            let target = ink.insetBy(dx: -60, dy: -60)
+            let visible = bounds.inset(by: canvas.contentInset)
+            let zoom = min(max(min(visible.width / target.width, visible.height / target.height), canvas.minimumZoomScale), 2)
+            // Not animated: the paper follows scroll callbacks, which an
+            // animated offset change doesn't send frame by frame.
+            canvas.zoomScale = zoom
+            centerPages()
+            canvas.contentOffset = CGPoint(x: target.midX * zoom - visible.width / 2 - canvas.contentInset.left,
+                                           y: target.midY * zoom - visible.height / 2 - canvas.contentInset.top)
+            syncPaper()
+        case .actualSize:
+            let center = CGPoint(x: (canvas.contentOffset.x + bounds.width / 2) / canvas.zoomScale,
+                                 y: (canvas.contentOffset.y + bounds.height / 2) / canvas.zoomScale)
+            canvas.zoomScale = 1
+            centerPages()
+            canvas.contentOffset = CGPoint(x: center.x - bounds.width / 2, y: center.y - bounds.height / 2)
+            syncPaper()
+        }
+    }
+
     /// Shows the top of `page` just below the navigation bar, keeping the zoom.
     func scroll(toPage page: Int) {
         guard let pages else { return }
@@ -354,4 +395,10 @@ struct DrawingReplacement: Equatable {
 struct PageJump: Equatable {
     let id = UUID()
     let page: Int
+}
+
+struct CanvasViewCommand: Equatable {
+    enum Kind: Equatable { case fitInk, actualSize }
+    let id = UUID()
+    let kind: Kind
 }
