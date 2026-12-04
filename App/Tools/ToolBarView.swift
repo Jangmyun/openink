@@ -271,7 +271,7 @@ struct ToolBarView: View {
 
     @ViewBuilder
     private var eraserModes: some View {
-        let mode = Binding(get: { tools.settings.eraser.mode }, set: tools.setEraserMode)
+        let mode = Binding(get: { tools.settings.eraser.mode }, set: { tools.setEraserMode($0) })
         if isVertical {
             VStack(spacing: 4) {
                 ForEach(EraserMode.allCases) { option in
