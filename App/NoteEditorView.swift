@@ -23,6 +23,11 @@ struct NoteEditorView: View {
         }
         .task(id: id) {
             guard document == nil else { return }
+            // Two editors on one note would overwrite each other's saves.
+            if library.openNotes.contains(id) {
+                loadError = "이 노트는 다른 창에서 열려 있습니다."
+                return
+            }
             do {
                 let note = try library.store.load(id)
                 document = NoteDocument(note: note, store: library.store) { [library] meta in

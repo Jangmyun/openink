@@ -299,6 +299,8 @@ private struct NoteGrid: View {
     let onDelete: (NoteMetadata) -> Void
 
     private let columns = [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 28)]
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
 
     var body: some View {
         let notes = library.notes(for: selection, search: search)
@@ -409,6 +411,12 @@ private struct NoteGrid: View {
         }
         Button { onEditTags(note) } label: {
             Label("태그…", systemImage: "number")
+        }
+        if supportsMultipleWindows {
+            Button { openWindow(id: "note", value: note.id) } label: {
+                Label("새 창에서 열기", systemImage: "rectangle.split.2x1")
+            }
+            .disabled(library.openNotes.contains(note.id))
         }
         Menu {
             Button { library.move(note.id, to: nil) } label: {
