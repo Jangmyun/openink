@@ -278,6 +278,56 @@ final class Library {
 
     /// Makes a page note from a PDF: one page per PDF page, the PDF copied
     /// into the note's folder.
+    /// Imports picked files ([0020](../docs/decisions/0020-import-scope.md)): each PDF and
+    /// document becomes a note; images picked together become one note, a page per image.
+    /// Returns the last note created.
+    func importFiles(_ urls: [URL], in folderID: UUID?) async -> UUID? {
+        var last: UUID?
+        var images: [URL] = []
+        for url in urls {
+            switch FileImport.kind(of: url) {
+            case .pdf:
+                last = importPDF(url, in: folderID) ?? last
+            case .image:
+                images.append(url)
+            case .document:
+                last = await importDocument(url, in: folderID) ?? last
+            case nil:
+                errorMessage = String(localized: "가져올 수 없는 파일입니다: \(url.lastPathComponent)")
+            }
+        }
+        if !images.isEmpty {
+            let pictures = FileImport.images(at: images)
+            if let data = FileImport.pdf(fromImages: pictures) {
+                let title = images.count == 1 ? images[0].deletingPathExtension().lastPathComponent
+                                              : String(localized: "이미지 \(pictures.count)장")
+                last = importPDF(data: data, title: title, in: folderID) ?? last
+            } else {
+                errorMessage = String(localized: "이미지를 열 수 없습니다.")
+            }
+        }
+        return last
+    }
+
+    func importDocument(_ url: URL, in folderID: UUID?) async -> UUID? {
+        errorMessage = String(localized: "가져올 수 없는 파일입니다: \(url.lastPathComponent)")
+        return nil
+    }
+
+    /// Imports a PDF made in the app (from images or a document).
+    func importPDF(data: Data, title: String, in folderID: UUID?) -> UUID? {
+        let url = URL.temporaryDirectory.appending(path: "Import-\(UUID().uuidString)").appending(path: "\(title).pdf")
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        return importPDF(url, in: folderID)
+    }
+
     func importPDF(_ url: URL, in folderID: UUID?) -> UUID? {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }

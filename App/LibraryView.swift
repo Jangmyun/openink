@@ -70,10 +70,14 @@ struct LibraryView: View {
                 }
             }
         }
-        .fileImporter(isPresented: $importsPDF, allowedContentTypes: [.pdf]) { result in
-            if case .success(let url) = result, let id = library.importPDF(url, in: currentFolder) {
-                if selection == .favorites { selection = .all }
-                open(id)
+        .fileImporter(isPresented: $importsPDF, allowedContentTypes: FileImport.allTypes,
+                      allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result, !urls.isEmpty else { return }
+            Task {
+                if let id = await library.importFiles(urls, in: currentFolder) {
+                    if selection == .favorites { selection = .all }
+                    open(id)
+                }
             }
         }
         // The sidebar comes back when leaving the editor.
@@ -134,6 +138,12 @@ struct LibraryView: View {
             if let text = DebugLaunch.search { search = text }
             if DebugLaunch.ui == "settings" { showsSettings = true }
             if DebugLaunch.ui == "newPageNote" { showsNewPageNote = true }
+            if DebugLaunch.ui == "importImages" {
+                // Three generated images, imported as one note.
+                let urls = DebugImport.sampleImages()
+                try? await Task.sleep(for: .milliseconds(500))
+                if let id = await library.importFiles(urls, in: nil) { open(id) }
+            }
             if DebugLaunch.ui == "newWindow", let title = DebugLaunch.openTitle,
                let note = library.notes.first(where: { $0.title == title }) {
                 try? await Task.sleep(for: .milliseconds(800))
@@ -532,7 +542,7 @@ private struct NoteGrid: View {
             .keyboardShortcut("n", modifiers: [.command, .shift])
             Divider()
             Button { onImportPDF() } label: {
-                Label("PDF 가져오기", systemImage: "doc.richtext")
+                Label("가져오기 (PDF·이미지·문서)", systemImage: "square.and.arrow.down")
             }
         } label: {
             Label("새 노트", systemImage: "plus")

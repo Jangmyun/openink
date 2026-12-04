@@ -42,6 +42,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0017](0017-canvas-renderer.md) | Keep PencilKit; measure, then tile loading if needed | **proposed** |
 | [0018](0018-frames.md) | Frames on infinite notes; pages ⇄ frames conversion | **proposed** |
 | [0019](0019-compact-ink-encoding.md) | Store ink points as packed Float32 (14× faster to open) | **proposed** |
+| [0020](0020-import-scope.md) | Import PDF, images and documents like mainstream apps; no proprietary app formats | accepted |
 
 ## Open questions (need a decision)
 

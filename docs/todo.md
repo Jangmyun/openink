@@ -102,5 +102,6 @@ last_verified: 2026-12-05
 - [x] Contributor structure: AGENTS.md (the single entry for people and AI agents), document map, decision records, architecture and development guides, CONTRIBUTING, code of conduct, security policy, issue templates (4) and PR template, CI (Core tests, app build)
 - [x] PDF export draws ink as vector paths (pen, monoline, fountain pen, marker; pencil, crayon and watercolor stay images in stroke order); Cornell template now appears in exports
 - [x] Stroke stress test (`-debugStress`): panning 60 fps at 50k strokes; opening is the bottleneck (decode). Notes now decode off the main thread
+- [x] Import images (0020): pick several images in the library's Import → one page note, a page per image (A4 in the first image's orientation)
 - [x] Canonical docs in English (0013)
 - [x] GitHub: labels `decision` and `needs-triage` added; Discussions enabled and linked from the issue chooser (Q&A, Ideas) and CONTRIBUTING

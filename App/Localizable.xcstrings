@@ -141,16 +141,6 @@
         }
       }
     },
-    "PDF 가져오기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import PDF"
-          }
-        }
-      }
-    },
     "PDF·텍스트 상자에서 찾기": {
       "localizations": {
         "en": {
@@ -197,6 +187,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Landscape"
+          }
+        }
+      }
+    },
+    "가져오기 (PDF·이미지·문서)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import (PDF, Images, Documents)"
+          }
+        }
+      }
+    },
+    "가져올 수 없는 파일입니다: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t import this file: %@"
           }
         }
       }
@@ -567,6 +577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Infinite Note"
+          }
+        }
+      }
+    },
+    "문서를 변환할 수 없습니다: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t convert the document: %@"
           }
         }
       }
@@ -1331,6 +1351,16 @@
         }
       }
     },
+    "이미지 %lld장": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Images"
+          }
+        }
+      }
+    },
     "이미지 붙여넣기": {
       "localizations": {
         "en": {
@@ -1347,6 +1377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export as Image"
+          }
+        }
+      }
+    },
+    "이미지를 열 수 없습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The images couldn’t be opened."
           }
         }
       }
