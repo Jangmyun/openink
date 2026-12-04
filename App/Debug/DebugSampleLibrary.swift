@@ -58,9 +58,52 @@ enum DebugSampleLibrary {
         let pageDrawing = PKDrawing(InkContent(strokes: layout.join(pageNote.pageInk)))
         try? store.save(pageNote, thumbnail: .replace(Thumbnail.png(for: pageDrawing, paper: pageNote.paper,
                                                                     pages: PaperPages(layout: layout, count: 3))))
+        // Rough shapes (left) next to what draw-and-hold turns them into (right).
+        var shapes = Note(title: "도형 보정", kind: .infinite, paper: .default, folderID: ideas.id)
+        shapes.updatedAt = .now.addingTimeInterval(120)
+        let rough = roughShapes(at: CGPoint(x: 10_000, y: 10_000))
+        let snapped = rough.compactMap { $0.snappedToShape() }.map { stroke -> PKStroke in
+            var moved = stroke
+            moved.transform = CGAffineTransform(translationX: 520, y: 0)
+            return moved
+        }
+        let shapeDrawing = PKDrawing(strokes: rough + snapped)
+        try? shapes.insert(Block(placement: .canvas(origin: .zero), content: .ink(InkContent(shapeDrawing))))
+        try? store.save(shapes, thumbnail: .replace(Thumbnail.png(for: shapeDrawing, paper: shapes.paper)))
+
         let library = Library(store: store)
         _ = library.importPDF(samplePDF(), in: classes.id)
         return library
+    }
+
+    private static func roughShapes(at origin: CGPoint) -> [PKStroke] {
+        func wobble(_ i: Int, _ amount: CGFloat) -> CGFloat { sin(CGFloat(i) * 1.7) * amount }
+        func stroke(_ points: [CGPoint], color: UIColor) -> PKStroke {
+            let samples = points.enumerated().map { i, p in
+                PKStrokePoint(location: CGPoint(x: origin.x + p.x, y: origin.y + p.y), timeOffset: Double(i) * 0.01,
+                              size: CGSize(width: 4, height: 4), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.pen, color: color), path: PKStrokePath(controlPoints: samples, creationDate: .now))
+        }
+        func polygon(_ corners: [CGPoint]) -> [CGPoint] {
+            var points: [CGPoint] = []
+            for (a, b) in zip(corners, corners.dropFirst() + [corners[0]]) {
+                for s in 0..<30 {
+                    let t = CGFloat(s) / 30
+                    points.append(CGPoint(x: a.x + (b.x - a.x) * t + wobble(points.count, 3), y: a.y + (b.y - a.y) * t + wobble(points.count + 3, 3)))
+                }
+            }
+            points.append(CGPoint(x: corners[0].x + 6, y: corners[0].y + 4))
+            return points
+        }
+        let line = (0...60).map { i in CGPoint(x: CGFloat(i) * 6, y: CGFloat(i) * 0.8 + wobble(i, 3)) }
+        let circle = (0...130).map { i -> CGPoint in
+            let a = 2 * CGFloat.pi * CGFloat(i) / 120
+            return CGPoint(x: 180 + (90 + wobble(i, 5)) * cos(a), y: 260 + (95 + wobble(i + 2, 5)) * sin(a))
+        }
+        let rectangle = polygon([CGPoint(x: 20, y: 420), CGPoint(x: 340, y: 426), CGPoint(x: 336, y: 600), CGPoint(x: 24, y: 594)])
+        let triangle = polygon([CGPoint(x: 180, y: 660), CGPoint(x: 330, y: 900), CGPoint(x: 30, y: 900)])
+        return [stroke(line, color: .black), stroke(circle, color: .systemBlue), stroke(rectangle, color: .systemRed), stroke(triangle, color: .systemGreen)]
     }
 
     /// A three-page letter-size PDF with headings and boxes.

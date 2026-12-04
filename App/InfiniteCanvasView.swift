@@ -43,6 +43,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         let pencil = UIPencilInteraction(delegate: context.coordinator)
         container.addInteraction(pencil)
         context.coordinator.installFingerTaps(on: container)
+        context.coordinator.installShapeSnapping(on: canvas)
 
         tools.canvas = canvas
         tools.refreshUndoState()
@@ -99,8 +100,61 @@ struct InfiniteCanvasView: UIViewRepresentable {
             tools.refreshUndoState()
             // A new stroke (not undo/erase) makes its color a recent color.
             let count = canvasView.drawing.strokes.count
-            if count > strokeCount { tools.noteColorUsed() }
+            if count > strokeCount {
+                tools.noteColorUsed()
+                lastStrokeAdded = Date.now
+                if let until = snapRequestedUntil, until > .now {
+                    snapRequestedUntil = nil
+                    snapLastStroke(in: canvasView)
+                }
+            }
             strokeCount = count
+        }
+
+        // MARK: Draw and hold → clean shape
+
+        private var lastStrokeAdded: Date = .distantPast
+        private var snapRequestedUntil: Date?
+        private let feedback = UICanvasFeedbackGenerator()
+
+        func installShapeSnapping(on canvas: PKCanvasView) {
+            let hold = HoldToSnapRecognizer(target: nil, action: nil)
+            hold.delegate = self
+            hold.onHoldReached = { [weak self, weak canvas] location in
+                guard let self, let canvas, self.tools.currentInk != nil else { return }
+                self.feedback.alignmentOccurred(at: location)
+                _ = canvas
+            }
+            hold.onHoldEnded = { [weak self, weak canvas] in
+                guard let self, let canvas, self.tools.currentInk != nil else { return }
+                // The stroke may land just before or just after the touch ends.
+                if Date.now.timeIntervalSince(self.lastStrokeAdded) < 0.3 {
+                    self.snapLastStroke(in: canvas)
+                } else {
+                    self.snapRequestedUntil = Date.now.addingTimeInterval(0.5)
+                }
+            }
+            canvas.addGestureRecognizer(hold)
+            feedback.prepare()
+        }
+
+        /// Replaces the newest stroke with its clean shape, undoably.
+        private func snapLastStroke(in canvas: PKCanvasView) {
+            let before = canvas.drawing
+            guard let last = before.strokes.last, let snapped = last.snappedToShape() else { return }
+            var after = before
+            after.strokes[after.strokes.count - 1] = snapped
+            setDrawing(after, previous: before, on: canvas)
+        }
+
+        private func setDrawing(_ drawing: PKDrawing, previous: PKDrawing, on canvas: PKCanvasView) {
+            canvas.drawing = drawing
+            canvas.undoManager?.registerUndo(withTarget: canvas) { [weak self] canvas in
+                MainActor.assumeIsolated {
+                    self?.setDrawing(previous, previous: drawing, on: canvas)
+                }
+            }
+            tools.refreshUndoState()
         }
 
         var strokeCount = 0
