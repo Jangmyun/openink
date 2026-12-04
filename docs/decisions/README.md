@@ -41,6 +41,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0016](0016-sync.md) | Sync through iCloud Drive files first, block-level merge; CRDT only if needed | **proposed** |
 | [0017](0017-canvas-renderer.md) | Keep PencilKit; measure, then tile loading if needed | **proposed** |
 | [0018](0018-frames.md) | Frames on infinite notes; pages ⇄ frames conversion | **proposed** |
+| [0019](0019-compact-ink-encoding.md) | Store ink points as packed Float32 (14× faster to open) | **proposed** |
 
 ## Open questions (need a decision)
 

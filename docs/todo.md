@@ -13,11 +13,11 @@ last_verified: 2026-12-05
 - [ ] Sync — [0016](decisions/0016-sync.md) (recommends iCloud Drive files with block-level merge first)
 - [ ] Canvas renderer — [0017](decisions/0017-canvas-renderer.md) (recommends PencilKit, stress test first)
 - [ ] Frames and pages ⇄ frames — [0018](decisions/0018-frames.md) (three questions for the maintainer)
+- [ ] Ink point encoding — [0019](decisions/0019-compact-ink-encoding.md) (recommends packed Float32; opening 20k strokes 3.1 s today)
 
 ### Blocked on those decisions
 - [ ] Frames on infinite notes, format conversion (0018)
 - [ ] iCloud sync (0016, builds on 0015)
-- [ ] Stroke stress test 20k/50k (0017)
 
 ### Repository
 - [ ] GitHub settings: turn on private vulnerability reporting; confirm the first CI run (macos-26 runner)
@@ -101,5 +101,6 @@ last_verified: 2026-12-05
 - [x] Build with no warnings
 - [x] Contributor structure: AGENTS.md (the single entry for people and AI agents), document map, decision records, architecture and development guides, CONTRIBUTING, code of conduct, security policy, issue templates (4) and PR template, CI (Core tests, app build)
 - [x] PDF export draws ink as vector paths (pen, monoline, fountain pen, marker; pencil, crayon and watercolor stay images in stroke order); Cornell template now appears in exports
+- [x] Stroke stress test (`-debugStress`): panning 60 fps at 50k strokes; opening is the bottleneck (decode). Notes now decode off the main thread
 - [x] Canonical docs in English (0013)
 - [x] GitHub: labels `decision` and `needs-triage` added; Discussions enabled and linked from the issue chooser (Q&A, Ideas) and CONTRIBUTING
