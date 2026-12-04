@@ -17,6 +17,12 @@ Working with an AI tool (Claude Code, Codex, Copilot, …) is fine — point it 
 3. Small fixes (typos, obvious bugs) can go straight to a PR. For new features or structural changes,
    **open an issue first**, so the work isn't closed later for going in a different direction.
 
+## Questions and ideas
+
+- Questions about using or building OpenInk: [Discussions › Q&A](https://github.com/Jangmyun/openink/discussions/categories/q-a)
+- Ideas that aren't a concrete request yet: [Discussions › Ideas](https://github.com/Jangmyun/openink/discussions/categories/ideas).
+  Once it takes shape, it becomes a feature request issue.
+
 ## Issues
 
 - **Bug report**: steps to reproduce, what you expected, what happened, and your device, iPadOS

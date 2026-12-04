@@ -6,6 +6,7 @@ body:
     attributes:
       value: |
         You don't need to know how to build it — tell us what you're trying to do and what's in the way.
+        Still a rough idea? Start in [Discussions › Ideas](https://github.com/Jangmyun/openink/discussions/categories/ideas).
         Monetization and generative-AI features are out of scope ([0001](https://github.com/Jangmyun/openink/blob/main/docs/decisions/0001-license-and-scope.md)).
         Korean is welcome. / 한국어로 써도 됩니다.
   - type: textarea

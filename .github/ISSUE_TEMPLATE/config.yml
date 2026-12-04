@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: "Questions and help / 질문·도움 요청"
+    url: https://github.com/Jangmyun/openink/discussions/categories/q-a
+    about: "How do I…? Ask in Discussions. / 사용법 질문은 Discussions에서 해 주세요."
+  - name: "Early ideas / 아이디어 나누기"
+    url: https://github.com/Jangmyun/openink/discussions/categories/ideas
+    about: "Not sure it's a feature request yet? Start a discussion. / 아직 정리되지 않은 아이디어는 Discussions에서 이야기해요."
   - name: "Report a security vulnerability / 보안 취약점 신고"
     url: https://github.com/Jangmyun/openink/security/advisories/new
     about: "Please report privately, not in a public issue. / 공개 이슈 대신 비공개로 알려 주세요."

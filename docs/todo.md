@@ -19,7 +19,7 @@ last_verified: 2026-12-05
 - [ ] iCloud sync
 
 ### Repository
-- [ ] GitHub settings: create labels (bug, enhancement, documentation, decision, good first issue, help wanted, needs-triage), turn on private vulnerability reporting, confirm the first CI run (macos-26 runner)
+- [ ] GitHub settings: turn on private vulnerability reporting; confirm the first CI run (macos-26 runner)
 
 ### Check by hand on a device
 - [ ] Photos: touch and hold to select, move, resize from each corner; resize then pinch-zoom keeps the size
@@ -100,3 +100,4 @@ last_verified: 2026-12-05
 - [x] Build with no warnings
 - [x] Contributor structure: AGENTS.md (the single entry for people and AI agents), document map, decision records, architecture and development guides, CONTRIBUTING, code of conduct, security policy, issue templates (4) and PR template, CI (Core tests, app build)
 - [x] Canonical docs in English (0013)
+- [x] GitHub: labels `decision` and `needs-triage` added; Discussions enabled and linked from the issue chooser (Q&A, Ideas) and CONTRIBUTING
