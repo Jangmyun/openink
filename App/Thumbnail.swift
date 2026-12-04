@@ -28,7 +28,7 @@ enum Thumbnail {
 
         // Ink is rendered in the sheet's appearance, matching the canvas.
         var ink = UIImage()
-        UITraitCollection(userInterfaceStyle: paper.color.inkStyle).performAsCurrent {
+        UITraitCollection(userInterfaceStyle: paper.inkStyle).performAsCurrent {
             ink = drawing.image(from: area, scale: scale * 2)
         }
 

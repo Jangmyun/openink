@@ -12,7 +12,7 @@ enum PaperRenderer {
     ///   - scale: screen points per canvas point (the zoom scale).
     ///   - size: size of the target context, in points.
     static func draw(_ paper: PaperStyle, visible: CGRect, scale: CGFloat, size: CGSize, in context: CGContext) {
-        context.setFillColor(paper.color.uiColor.cgColor)
+        context.setFillColor(paper.uiColor.cgColor)
         context.fill(CGRect(origin: .zero, size: size))
         guard paper.pattern != .blank, scale > 0 else { return }
 
@@ -24,7 +24,7 @@ enum PaperRenderer {
         let screenX = { (x: CGFloat) in ((x - visible.minX) * scale).rounded() + 0.5 }
         let screenY = { (y: CGFloat) in ((y - visible.minY) * scale).rounded() + 0.5 }
 
-        let color = patternColor(for: paper.color)
+        let color = patternColor(for: paper)
         switch paper.pattern {
         case .blank:
             break
@@ -54,8 +54,8 @@ enum PaperRenderer {
         }
     }
 
-    static func patternColor(for color: PaperColor) -> UIColor {
-        color.isDark
+    static func patternColor(for paper: PaperStyle) -> UIColor {
+        paper.isDark
             ? UIColor(white: 1, alpha: 0.14)
             : UIColor(red: 0.45, green: 0.55, blue: 0.68, alpha: 0.28)
     }
@@ -71,6 +71,10 @@ enum PaperRenderer {
 
 extension PaperColor {
     var uiColor: UIColor { UIColor(hexRGBA: hex) ?? .white }
+}
+
+extension PaperStyle {
+    var uiColor: UIColor { UIColor(hexRGBA: backgroundHex) ?? .white }
 
     /// Appearance PencilKit should render ink in on this sheet.
     var inkStyle: UIUserInterfaceStyle { isDark ? .dark : .light }

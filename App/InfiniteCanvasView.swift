@@ -172,6 +172,6 @@ final class CanvasContainerView: UIView {
     /// on a dark sheet PencilKit shows black ink as white, and vice versa.
     func apply(_ paper: PaperStyle) {
         paperView.paper = paper
-        canvas.overrideUserInterfaceStyle = paper.color.inkStyle
+        canvas.overrideUserInterfaceStyle = paper.inkStyle
     }
 }

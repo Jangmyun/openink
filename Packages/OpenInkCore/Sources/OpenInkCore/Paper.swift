@@ -1,17 +1,42 @@
+import Foundation
+
 /// How a note's sheet looks. Stored per note and independent of the
 /// system light/dark appearance.
 public struct PaperStyle: Codable, Hashable, Sendable {
     public var color: PaperColor
     public var pattern: PaperPattern
     public var spacing: PaperSpacing
+    /// A user-picked sheet color ("#RRGGBBAA") that overrides `color`.
+    public var customColor: String?
 
-    public init(color: PaperColor, pattern: PaperPattern, spacing: PaperSpacing) {
+    public init(color: PaperColor, pattern: PaperPattern, spacing: PaperSpacing, customColor: String? = nil) {
         self.color = color
         self.pattern = pattern
         self.spacing = spacing
+        self.customColor = customColor
     }
 
     public static let `default` = PaperStyle(color: .white, pattern: .dots, spacing: .medium)
+
+    /// The sheet color actually shown, sRGB "#RRGGBBAA".
+    public var backgroundHex: String { customColor ?? color.hex }
+
+    /// Dark sheets render ink in dark appearance (black ink shows as white).
+    public var isDark: Bool {
+        guard let customColor else { return color.isDark }
+        return (PaperStyle.luminance(ofHex: customColor) ?? 1) < 0.45
+    }
+
+    /// Relative luminance (0–1) of an sRGB hex color.
+    static func luminance(ofHex hex: String) -> Double? {
+        let digits = hex.hasPrefix("#") ? hex.dropFirst() : Substring(hex)
+        guard digits.count >= 6, let value = UInt64(digits.prefix(6), radix: 16) else { return nil }
+        func linear(_ channel: UInt64) -> Double {
+            let c = Double(channel) / 255
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(value >> 16 & 0xFF) + 0.7152 * linear(value >> 8 & 0xFF) + 0.0722 * linear(value & 0xFF)
+    }
 }
 
 public enum PaperColor: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {

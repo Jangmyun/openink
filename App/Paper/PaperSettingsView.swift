@@ -10,26 +10,38 @@ struct PaperSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             section("종이 색") {
-                HStack(spacing: 14) {
+                HStack(spacing: 8) {
                     ForEach(PaperColor.allCases) { color in
+                        let selected = paper.customColor == nil && paper.color == color
                         Button {
                             paper.color = color
+                            paper.customColor = nil
                         } label: {
-                            Circle()
-                                .fill(Color(uiColor: color.uiColor))
-                                .frame(width: 40, height: 40)
-                                .overlay(Circle().strokeBorder(.separator, lineWidth: 1))
-                                .padding(3)
-                                .overlay {
-                                    if paper.color == color {
-                                        Circle().strokeBorder(Color.accentColor, lineWidth: 2.5)
-                                    }
-                                }
+                            colorCircle(Color(uiColor: color.uiColor), selected: selected)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(color.label)
-                        .accessibilityAddTraits(paper.color == color ? .isSelected : [])
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
+
+                    // Any other color; ringed while a custom color is in use.
+                    ColorPicker(
+                        "직접 고르기",
+                        selection: Binding(
+                            get: { Color(uiColor: paper.uiColor) },
+                            set: { paper.customColor = UIColor($0).hexRGBA }
+                        ),
+                        supportsOpacity: false
+                    )
+                    .labelsHidden()
+                    .frame(width: 34, height: 34)
+                    .padding(3)
+                    .overlay {
+                        if paper.customColor != nil {
+                            Circle().strokeBorder(Color.accentColor, lineWidth: 2.5).allowsHitTesting(false)
+                        }
+                    }
+                    .accessibilityLabel("종이 색 직접 고르기")
                 }
             }
 
@@ -41,7 +53,7 @@ struct PaperSettingsView: View {
                         } label: {
                             VStack(spacing: 6) {
                                 Image(uiImage: PaperRenderer.swatch(
-                                    PaperStyle(color: paper.color, pattern: pattern, spacing: .narrow),
+                                    PaperStyle(color: paper.color, pattern: pattern, spacing: .narrow, customColor: paper.customColor),
                                     size: CGSize(width: 60, height: 60), scale: 0.7))
                                     .clipShape(.rect(cornerRadius: 8))
                                     .overlay {
@@ -78,6 +90,17 @@ struct PaperSettingsView: View {
         }
         .padding(20)
         .frame(width: 320)
+    }
+
+    private func colorCircle(_ fill: Color, selected: Bool) -> some View {
+        Circle()
+            .fill(fill)
+            .frame(width: 34, height: 34)
+            .overlay(Circle().strokeBorder(.separator, lineWidth: 1))
+            .padding(3)
+            .overlay {
+                if selected { Circle().strokeBorder(Color.accentColor, lineWidth: 2.5) }
+            }
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {

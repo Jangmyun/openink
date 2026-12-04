@@ -149,4 +149,21 @@ import Testing
         #expect(folders.subtree(of: a.id) == [a.id, b.id, c.id])
         #expect(folders.path(to: c.id).map(\.name) == ["a", "b", "c"])
     }
+
+    @Test func customPaperColorDecidesDarkness() {
+        var paper = PaperStyle.default
+        #expect(!paper.isDark)
+        paper.customColor = "#1A2B3CFF"
+        #expect(paper.isDark)
+        #expect(paper.backgroundHex == "#1A2B3CFF")
+        paper.customColor = "#FFE4B5FF"
+        #expect(!paper.isDark)
+    }
+
+    @Test func customPaperColorRoundTrips() throws {
+        var note = try sampleNote()
+        note.paper.customColor = "#334455FF"
+        try store.save(note)
+        #expect(try store.load(note.id).paper.customColor == "#334455FF")
+    }
 }

@@ -14,6 +14,8 @@ enum DebugLaunch {
 
     /// Open the most recent note on launch.
     static let openFirstNote = arguments.contains("-openFirstNote")
+    /// Open the note with this title on launch.
+    static let openTitle = value(for: "debugOpen")
     /// A piece of UI to show once the editor appears:
     /// `colorPicker`, `colorAdd`, `penTypes`, `placement`, `paper`.
     static let ui = value(for: "debugUI")
@@ -28,6 +30,7 @@ enum DebugLaunch {
     static let select: String? = nil
     static let search: String? = nil
     static let openFirstNote = false
+    static let openTitle: String? = nil
     static let ui: String? = nil
     #endif
 }

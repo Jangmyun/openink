@@ -403,7 +403,7 @@ struct ToolBarView: View {
     /// PencilKit shows ink inverted on dark paper; preview it the same way.
     private func displayColor(_ hex: String) -> UIColor {
         let color = UIColor(hexRGBA: hex) ?? .black
-        return paper.color.isDark ? PKInkingTool.convertColor(color, from: .light, to: .dark) : color
+        return paper.isDark ? PKInkingTool.convertColor(color, from: .light, to: .dark) : color
     }
 
     private func iconButton(_ label: String, _ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {

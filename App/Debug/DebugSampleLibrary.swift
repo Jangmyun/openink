@@ -32,11 +32,15 @@ enum DebugSampleLibrary {
             ("앱 아이디어 스케치", ideas, true),
             ("회의 메모", nil, false),
             ("장보기", nil, false),
+            ("칠판 노트", ideas, false),
         ]
         for (index, sample) in samples.enumerated() {
             var note = Note(title: sample.0, kind: .infinite, paper: papers[index % papers.count], folderID: sample.1?.id,
                             createdAt: .now.addingTimeInterval(Double(-index) * 86_400))
             note.isFavorite = sample.2
+            if sample.0 == "칠판 노트" {
+                note.paper = PaperStyle(color: .white, pattern: .grid, spacing: .medium, customColor: "#1F3A2EFF")
+            }
             note.updatedAt = .now.addingTimeInterval(Double(-index) * 3_600)
             let drawing = scribble(seed: index)
             try? note.insert(Block(placement: .canvas(origin: .zero), content: .ink(InkContent(drawing))))

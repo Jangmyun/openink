@@ -104,14 +104,14 @@ final class PaperMetalView: MTKView, MTKViewDelegate, PaperBackground {
         var step = CGFloat(paper.spacing.points)
         while step * zoomScale < PaperRenderer.minimumScreenSpacing { step *= 2 }
 
-        let ink = PaperRenderer.patternColor(for: paper.color).rgba
+        let ink = PaperRenderer.patternColor(for: paper).rgba
         var uniforms = PaperUniforms(
             origin: SIMD2(Float(contentOffset.x / zoomScale), Float(contentOffset.y / zoomScale)),
             scale: Float(zoomScale),
             step: Float(step),
             pixelsPerPoint: Float(contentScaleFactor),
             pattern: paper.pattern.shaderIndex,
-            background: paper.color.uiColor.rgba,
+            background: paper.uiColor.rgba,
             // Dots read lighter than lines at the same alpha; match the CPU renderer.
             ink: paper.pattern == .dots ? SIMD4(ink.x, ink.y, ink.z, min(ink.w * 1.6, 1)) : ink
         )

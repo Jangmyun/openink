@@ -91,7 +91,10 @@ struct LibraryView: View {
             case nil: break
             }
             if let text = DebugLaunch.search { search = text }
-            if DebugLaunch.openFirstNote, path.isEmpty, let first = library.notes.first {
+            if let title = DebugLaunch.openTitle, let note = library.notes.first(where: { $0.title == title }) {
+                try? await Task.sleep(for: .milliseconds(800))
+                open(note.id)
+            } else if DebugLaunch.openFirstNote, path.isEmpty, let first = library.notes.first {
                 try? await Task.sleep(for: .milliseconds(800))
                 open(first.id)
             }
