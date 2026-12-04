@@ -31,20 +31,23 @@ final class ToolController {
     init() {
         settings = UserDefaults.standard.data(forKey: Self.defaultsKey)
             .flatMap { try? JSONDecoder().decode(ToolSettings.self, from: $0) } ?? ToolSettings()
-        layout = UserDefaults.standard.data(forKey: Self.layoutKey)
+        let stored = UserDefaults.standard.data(forKey: Self.layoutKey)
             .flatMap { try? JSONDecoder().decode(ToolbarLayout.self, from: $0) } ?? ToolbarLayout()
-        // Assigned in init, so not saved.
-        if let override = DebugLaunch.toolbar {
-            var debugLayout = ToolbarLayout()
-            if override == "floatingVertical" {
-                debugLayout.placement = .floating
-                debugLayout.floatingVertical = true
-                debugLayout.floatingCenter = CGPoint(x: 0.9, y: 0.5)
-            } else if let placement = ToolbarPlacement(rawValue: override) {
-                debugLayout.placement = placement
-            }
-            layout = debugLayout
+        // Assigned once, here, so a debug override is never saved. (A second
+        // assignment in init would go through the setter and persist it.)
+        layout = DebugLaunch.toolbar.map(Self.debugLayout) ?? stored
+    }
+
+    private static func debugLayout(_ override: String) -> ToolbarLayout {
+        var layout = ToolbarLayout()
+        if override == "floatingVertical" {
+            layout.placement = .floating
+            layout.floatingVertical = true
+            layout.floatingCenter = CGPoint(x: 0.9, y: 0.5)
+        } else if let placement = ToolbarPlacement(rawValue: override) {
+            layout.placement = placement
         }
+        return layout
     }
 
     // MARK: Selection

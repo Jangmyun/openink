@@ -37,6 +37,9 @@ struct EditorToolbarHost<Content: View>: View {
                 // the home indicator, so tapping tools never leaves the app.
                 .defersSystemGestures(on: tools.layout.placement == .bottom ? .bottom : [])
         }
+        // The keyboard (text boxes) shouldn't shove the bar around; the
+        // canvas scrolls the box being typed in above it instead.
+        .ignoresSafeArea(.keyboard)
         .coordinateSpace(.named(ToolbarSpace.name))
     }
 

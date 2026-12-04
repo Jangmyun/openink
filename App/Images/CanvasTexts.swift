@@ -86,6 +86,8 @@ final class TextEditingView: UIView, UITextViewDelegate {
     var onChange: ((BlockID, String) -> Void)?
     var onMove: ((BlockID, CGPoint) -> Void)?
     var onEnd: ((BlockID) -> Void)?
+    /// The box moved or grew on screen.
+    var onLayout: (() -> Void)?
 
     private(set) var editing: CanvasText?
     private let textView = UITextView()
@@ -97,7 +99,7 @@ final class TextEditingView: UIView, UITextViewDelegate {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
-        textView.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.15)
+        textView.backgroundColor = UIColor.tintColor.withAlphaComponent(0.06)
         textView.layer.borderColor = UIColor.tintColor.cgColor
         textView.layer.borderWidth = 1.5
         textView.layer.cornerRadius = 4
@@ -136,7 +138,10 @@ final class TextEditingView: UIView, UITextViewDelegate {
         textView.textColor = color
         layout()
         if started {
-            DispatchQueue.main.async { self.textView.becomeFirstResponder() }
+            DispatchQueue.main.async {
+                self.textView.becomeFirstResponder()
+                self.onLayout?()
+            }
         }
     }
 
@@ -156,6 +161,9 @@ final class TextEditingView: UIView, UITextViewDelegate {
                                 width: width, height: height)
         grip.frame = CGRect(x: textView.frame.minX - 11, y: textView.frame.minY - 26, width: 22, height: 22)
     }
+
+    /// The box being edited, in screen coordinates.
+    var editingFrame: CGRect? { editing == nil ? nil : textView.frame }
 
     /// Only the text view and grip take touches.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -179,6 +187,7 @@ final class TextEditingView: UIView, UITextViewDelegate {
         editing?.text = textView.text
         layout()
         onChange?(id, textView.text)
+        onLayout?()
     }
 
     @objc private func drag(_ recognizer: UIPanGestureRecognizer) {

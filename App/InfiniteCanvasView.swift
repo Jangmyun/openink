@@ -398,9 +398,46 @@ final class CanvasContainerView: UIView {
         canvas.maximumZoomScale = 8
         canvas.showsHorizontalScrollIndicator = false
         canvas.showsVerticalScrollIndicator = false
+        textEditor.onLayout = { [weak self] in self?.revealTextEditor() }
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)),
+                                               name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)),
+                                               name: UIResponder.keyboardWillHideNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    // MARK: Keyboard
+
+    /// Top of the on-screen keyboard in this view, or nil when it's hidden.
+    private var keyboardTop: CGFloat?
+
+    @objc private func keyboardChanged(_ notification: Notification) {
+        guard notification.name != UIResponder.keyboardWillHideNotification,
+              let end = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+              let window else {
+            keyboardTop = nil
+            return
+        }
+        let frame = convert(end, from: window.screen.coordinateSpace)
+        keyboardTop = frame.minY < bounds.maxY && frame.height > 0 ? frame.minY : nil
+        revealTextEditor()
+    }
+
+    /// Scrolls the note so the text box being typed in stays above the keyboard.
+    private func revealTextEditor() {
+        guard let keyboardTop, let editing = textEditor.editingFrame else { return }
+        let margin: CGFloat = 24
+        let overlap = editing.maxY + margin - keyboardTop
+        guard overlap > 0 else { return }
+        // Don't push the top of the box under the navigation bar.
+        let shift = min(overlap, max(editing.minY - safeAreaInsets.top - margin, 0))
+        guard shift > 0 else { return }
+        let maxY = canvas.contentSize.height + canvas.contentInset.bottom - canvas.bounds.height
+        let y = min(canvas.contentOffset.y + shift, max(maxY, canvas.contentOffset.y))
+        canvas.setContentOffset(CGPoint(x: canvas.contentOffset.x, y: y), animated: false)
+        syncPaper()
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
