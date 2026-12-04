@@ -49,6 +49,14 @@ enum DebugSampleLibrary {
             try? store.save(note, thumbnail: .replace(Thumbnail.png(for: drawing, paper: note.paper)))
         }
 
+        if let count = DebugLaunch.stress {
+            var stress = Note(title: "스트레스 \(count)", kind: .infinite, paper: .default)
+            stress.updatedAt = .now.addingTimeInterval(120)
+            let drawing = DebugStress.handwriting(strokes: count)
+            try? stress.insert(Block(placement: .canvas(origin: .zero), content: .ink(InkContent(drawing))))
+            try? store.save(stress, thumbnail: .replace(Thumbnail.png(for: drawing, paper: stress.paper)))
+        }
+
         // A page note with ink on two pages (plus the trailing blank page).
         var pageNote = Note(title: "강의 필기 (페이지)", kind: .page, paper: PaperStyle(color: .white, pattern: .lines, spacing: .medium),
                             folderID: classes.id)

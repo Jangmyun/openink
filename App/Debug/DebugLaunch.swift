@@ -30,6 +30,9 @@ enum DebugLaunch {
     /// Tool bar layout for this launch only (not saved): a placement name,
     /// or `floatingVertical`.
     static let toolbar = value(for: "debugToolbar")
+    /// Adds a sample note with this many handwriting-like strokes and
+    /// measures opening and panning it (with `-sampleLibrary`).
+    static let stress = value(for: "debugStress").flatMap(Int.init)
     #else
     static let sampleLibrary = false
     static let select: String? = nil
@@ -39,5 +42,6 @@ enum DebugLaunch {
     static let openTitle: String? = nil
     static let scrollY: CGFloat = 0
     static let ui: String? = nil
+    static let stress: Int? = nil
     #endif
 }

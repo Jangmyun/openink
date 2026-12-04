@@ -41,10 +41,21 @@ struct NoteEditorView: View {
                 return
             }
             do {
-                let note = try library.store.load(id)
+                #if DEBUG
+                let started = ContinuousClock.now
+                #endif
+                // Decoding a large note takes a while; keep the main thread free (a spinner shows meanwhile).
+                let store = library.store
+                let note = try await Task.detached(priority: .userInitiated) { try store.load(id) }.value
+                #if DEBUG
+                if DebugLaunch.stress != nil { DebugStress.log("decode note.json", since: started) }
+                #endif
                 document = NoteDocument(note: note, store: library.store) { [library] meta in
                     library.didSave(meta)
                 }
+                #if DEBUG
+                if DebugLaunch.stress != nil { DebugStress.log("load + document", since: started) }
+                #endif
             } catch {
                 loadError = error.localizedDescription
             }
@@ -429,6 +440,11 @@ private struct NoteEditorContent: View {
             if DebugLaunch.ui == "excerptOverlay" {
                 try? await Task.sleep(for: .milliseconds(700))
                 excerpting = true
+            }
+            if DebugLaunch.stress != nil, DebugLaunch.ui == "stress" {
+                try? await Task.sleep(for: .seconds(2))
+                print("[OpenInk] stress opened: memory \(DebugStress.memoryMB()) MB")
+                if let canvas = tools.canvas { await DebugStress.measurePan(canvas) }
             }
             if DebugLaunch.ui == "bookmark" {
                 try? await Task.sleep(for: .milliseconds(700))

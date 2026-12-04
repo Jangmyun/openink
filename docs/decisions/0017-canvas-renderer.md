@@ -19,6 +19,20 @@ The canvas is one `PKCanvasView` ([0004](0004-pencilkit.md)). Measured on an iPa
 Very large infinite notes (tens of thousands of strokes) haven't been measured; PencilKit keeps the
 whole drawing in memory and redraws what's visible.
 
+### Measurements (2026-12-05, iPad Air 13 M2, `-debugStress`)
+
+Handwriting-like strokes (24 points each), pen ink:
+
+| Strokes | Open (decode + document) | Memory after open | Panning | Zoom out and back |
+| --- | --- | --- | --- | --- |
+| 2 000 | 0.3 s | 250 MB | 60 fps, 0 slow frames | 51 fps, 18/113 slow |
+| 20 000 | 3.1 s (decode 2.7 s) | 341 MB | 60 fps, 0 slow frames | 49 fps, 29/134 slow |
+| 50 000 | 7.8 s | 385 MB | 60 fps, 0 slow frames | 49 fps, 29/134 slow |
+
+Drawing scales well: panning stays at 60 fps and zoom hitches don't grow with the stroke count.
+The bottleneck is **opening**: decoding `note.json` is ~87 % of it and grows linearly. That is a
+storage-format problem (see [0019](0019-compact-ink-encoding.md)), not a renderer problem.
+
 ## Options
 
 **A. Keep PencilKit as is.** No work; unknown ceiling for huge notes.
