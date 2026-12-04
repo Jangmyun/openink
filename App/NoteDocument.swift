@@ -39,6 +39,8 @@ final class NoteDocument {
     /// PDF behind the pages, for a note made from a PDF.
     @ObservationIgnored let pdf: CGPDFDocument?
     @ObservationIgnored let pdfURL: URL?
+    /// The PDF's table of contents, read on first use.
+    @ObservationIgnored lazy var pdfOutline: [PDFOutlineEntry] = pdfURL.map { PDFOutlineEntry.read(from: $0) } ?? []
 
     /// Pictures on the canvas, and the one being edited.
     private(set) var images: [CanvasImage] = []

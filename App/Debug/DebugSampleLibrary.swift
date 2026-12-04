@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import OpenInkCore
+import PDFKit
 import PencilKit
 
 /// A throwaway library (in the temporary folder, rebuilt each launch) with
@@ -116,10 +117,11 @@ enum DebugSampleLibrary {
     private static func samplePDF() -> URL {
         let url = URL.temporaryDirectory.appending(path: "샘플 강의자료.pdf")
         let bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let chapters = ["선형 변환", "고유값과 고유벡터", "대각화"]
         try? UIGraphicsPDFRenderer(bounds: bounds).writePDF(to: url) { context in
             for page in 1...3 {
                 context.beginPage()
-                let title = "\(page)강 · 선형 변환" as NSString
+                let title = "\(page)강 · \(chapters[page - 1])" as NSString
                 title.draw(at: CGPoint(x: 56, y: 60), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 28)])
                 let body = "행렬 A는 벡터 공간 V에서 W로 가는 선형 변환을 나타낸다.\nker(A)와 im(A)의 차원을 구하라." as NSString
                 body.draw(in: CGRect(x: 56, y: 110, width: 500, height: 80), withAttributes: [.font: UIFont.systemFont(ofSize: 16)])
@@ -129,6 +131,25 @@ enum DebugSampleLibrary {
                 UIBezierPath(roundedRect: CGRect(x: 56, y: 220, width: 500, height: 160), cornerRadius: 12).stroke()
                 ("p. \(page)" as NSString).draw(at: CGPoint(x: 540, y: 750), withAttributes: [.font: UIFont.systemFont(ofSize: 12)])
             }
+        }
+        // A table of contents, with a section under the first chapter.
+        if let document = PDFDocument(url: url) {
+            let root = PDFOutline()
+            for (index, chapter) in chapters.enumerated() {
+                guard let page = document.page(at: index) else { continue }
+                let item = PDFOutline()
+                item.label = "\(index + 1)강 · \(chapter)"
+                item.destination = PDFDestination(page: page, at: CGPoint(x: 0, y: 792))
+                root.insertChild(item, at: root.numberOfChildren)
+                if index == 0 {
+                    let section = PDFOutline()
+                    section.label = "연습 문제"
+                    section.destination = PDFDestination(page: page, at: CGPoint(x: 0, y: 580))
+                    item.insertChild(section, at: 0)
+                }
+            }
+            document.outlineRoot = root
+            document.write(to: url)
         }
         return url
     }

@@ -74,6 +74,21 @@ private struct NoteEditorContent: View {
             Button { showsFind = true } label: {
                 Label("노트에서 찾기", systemImage: "magnifyingglass")
             }
+            let outline = document.pdfOutline
+            if !outline.isEmpty {
+                Menu {
+                    ForEach(outline) { entry in
+                        Button {
+                            document.jump(toPage: entry.page)
+                        } label: {
+                            Text(String(repeating: "    ", count: entry.level) + entry.title)
+                            Text("\(entry.page + 1)페이지")
+                        }
+                    }
+                } label: {
+                    Label("목차", systemImage: "list.bullet.indent")
+                }
+            }
             // PDF pages can't be added or removed yet.
             if document.pdf == nil {
                 Divider()
@@ -248,6 +263,9 @@ private struct NoteEditorContent: View {
             document.onUndoChange = { [weak tools] in tools?.refreshUndoState() }
         }
         .task {
+            if DebugLaunch.ui == "outline" {
+                print("[OpenInk] outline", document.pdfOutline.map { "\($0.level):\($0.title)→p\($0.page + 1)" })
+            }
             if DebugLaunch.ui == "paper" {
                 try? await Task.sleep(for: .milliseconds(600))
                 showsPaperSettings = true
