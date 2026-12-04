@@ -454,9 +454,11 @@ private struct NoteGrid: View {
             Button { onCreate(.infinite) } label: {
                 Label("무한 노트", systemImage: "square.dashed")
             }
+            .keyboardShortcut("n", modifiers: .command)
             Button { onNewPageNote() } label: {
                 Label("페이지 노트…", systemImage: "doc")
             }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
             Divider()
             Button { onImportPDF() } label: {
                 Label("PDF 가져오기", systemImage: "doc.richtext")

@@ -159,6 +159,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
             container.addGestureRecognizer(press)
 
             let tap = UITapGestureRecognizer(target: self, action: #selector(tapOutside(_:)))
+            // Fingers only: a pencil tap is a dot of ink.
+            tap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
             tap.delegate = self
             tap.cancelsTouchesInView = false
             container.addGestureRecognizer(tap)

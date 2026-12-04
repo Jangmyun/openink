@@ -59,6 +59,8 @@ struct ToolBarView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(tool.label)
                     .accessibilityAddTraits(tools.current == tool ? .isSelected : [])
+                    // ⌘1 pen, ⌘2 highlighter, ⌘3 eraser, ⌘4 lasso (hardware keyboard).
+                    .keyboardShortcut(KeyEquivalent(Character("\(ToolKind.allCases.firstIndex(of: tool)! + 1)")), modifiers: .command)
                 }
             }
 
