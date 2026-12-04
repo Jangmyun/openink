@@ -7,16 +7,18 @@ enum Thumbnail {
 
     /// A 4:3 PNG of the note's ink on its own paper. An empty note shows a
     /// patch of paper from the middle of the canvas. Safe off the main thread.
-    nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle, pages: PaperPages? = nil, pdf: URL? = nil) -> Data {
+    nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle, pages: PaperPages? = nil, pdf: URL? = nil,
+                                images: [(frame: CGRect, url: URL)] = []) -> Data {
         var area: CGRect
         if let pages {
             // The first page, centered on the desk.
             area = CGRect(pages.layout.frame(ofPage: 0)).insetBy(dx: -24, dy: -24)
-        } else if drawing.strokes.isEmpty {
+        } else if drawing.strokes.isEmpty && images.isEmpty {
             let center = CGPoint(x: InfiniteCanvasView.canvasSize.width / 2, y: InfiniteCanvasView.canvasSize.height / 2)
             area = CGRect(x: center.x - 400, y: center.y - 300, width: 800, height: 600)
         } else {
-            area = drawing.bounds.insetBy(dx: -40, dy: -40)
+            let ink = drawing.strokes.isEmpty ? CGRect.null : drawing.bounds
+            area = images.reduce(ink) { $0.union($1.frame) }.insetBy(dx: -40, dy: -40)
         }
 
         let targetAspect = size.width / size.height
@@ -48,7 +50,17 @@ enum Thumbnail {
                                     width: frame.width * scale, height: frame.height * scale)
                 PDFPageRenderer.draw(page, in: onCard, context: context.cgContext)
             }
+            drawImages(images, in: area, scale: scale)
             ink.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    /// Draws pictures that overlap `region` into the current UIKit context.
+    nonisolated static func drawImages(_ images: [(frame: CGRect, url: URL)], in region: CGRect, scale: CGFloat) {
+        for image in images where image.frame.intersects(region) {
+            guard let picture = UIImage(contentsOfFile: image.url.path()) else { continue }
+            picture.draw(in: CGRect(x: (image.frame.minX - region.minX) * scale, y: (image.frame.minY - region.minY) * scale,
+                                    width: image.frame.width * scale, height: image.frame.height * scale))
         }
     }
 }

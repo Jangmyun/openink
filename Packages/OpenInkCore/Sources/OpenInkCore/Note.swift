@@ -195,3 +195,12 @@ extension Note {
                      createdAt: createdAt, updatedAt: updatedAt)
     }
 }
+
+extension Note {
+    /// Files of every image block.
+    public var imageFiles: [String] {
+        blocks.values.compactMap { block in
+            if case .image(let file, _) = block.content { file } else { nil }
+        }
+    }
+}

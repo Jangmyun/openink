@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import OpenInkCore
 import PencilKit
+import UIKit
 
 /// An open note being edited. Autosaves one second after the last change.
 /// While editing, the canvas's `PKDrawing` is the source of truth for ink;
@@ -39,6 +40,49 @@ final class NoteDocument {
     @ObservationIgnored let pdf: CGPDFDocument?
     @ObservationIgnored private let pdfURL: URL?
 
+    /// Pictures on the canvas, and the one being edited.
+    private(set) var images: [CanvasImage] = []
+    var selectedImage: BlockID?
+
+    func imageURL(_ file: String) -> URL { store.attachmentURL(file, of: note.id) }
+
+    /// Adds a picture centered at `center` (canvas points), about 420pt wide.
+    func addImage(_ image: UIImage, at center: CGPoint) {
+        guard let data = image.noteJPEG() else { return }
+        let file = "img-\(UUID().uuidString).jpg"
+        do {
+            try store.attach(data, as: file, to: note.id)
+        } catch {
+            return
+        }
+        let width = min(420, image.size.width)
+        let height = width * image.size.height / max(image.size.width, 1)
+        let item = CanvasImage(id: BlockID(), file: file,
+                               frame: CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height))
+        images.append(item)
+        selectedImage = item.id
+        imagesChanged()
+    }
+
+    func moveImage(_ id: BlockID, to frame: CGRect) {
+        guard let index = images.firstIndex(where: { $0.id == id }) else { return }
+        images[index].frame = frame
+        imagesChanged()
+    }
+
+    func deleteImage(_ id: BlockID) {
+        guard let index = images.firstIndex(where: { $0.id == id }) else { return }
+        let removed = images.remove(at: index)
+        if selectedImage == id { selectedImage = nil }
+        store.removeAttachment(removed.file, of: note.id)
+        imagesChanged()
+    }
+
+    private func imagesChanged() {
+        thumbnailIsStale = true
+        scheduleSave()
+    }
+
     /// The page in the middle of the screen (page notes).
     private(set) var visiblePage = 0
     /// Set when the document rewrites the drawing (page insert/delete).
@@ -66,7 +110,8 @@ final class NoteDocument {
 
     /// The current state for rendering page thumbnails and exports.
     var snapshot: NoteSnapshot {
-        NoteSnapshot(title: title, drawing: drawing, paper: paper, pages: pages, pdf: pdfURL)
+        NoteSnapshot(title: title, drawing: drawing, paper: paper, pages: pages, pdf: pdfURL,
+                     images: images.map { (frame: $0.frame, url: imageURL($0.file)) })
     }
 
     /// Inserts a blank page after `page`, moving later ink down.
@@ -161,6 +206,7 @@ final class NoteDocument {
             }
         }
         initialDrawing = drawing
+        images = Self.loadImages(from: note)
     }
 
     func drawingChanged(_ newDrawing: PKDrawing) {
@@ -255,6 +301,8 @@ final class NoteDocument {
         let inkBlockID = inkBlockID
         let pages = pages
         let pdfURL = pdfURL
+        let images = images
+        let imageFiles = images.map { (frame: $0.frame, url: imageURL($0.file)) }
         lastWrite = Task {
             await previous?.value
             let result = await Task.detached(priority: .utility) {
@@ -265,13 +313,53 @@ final class NoteDocument {
                 } else {
                     try Self.storeInk(drawing, in: &snapshot, blockID: inkBlockID)
                 }
+                try Self.storeImages(images, in: &snapshot, pages: pages)
                 let thumbnail: NoteStore.ThumbnailUpdate =
-                    renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL)) : .keep
+                    renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL, images: imageFiles)) : .keep
                 try store.save(snapshot, thumbnail: thumbnail)
             }.result
             if case .success = result {
                 onSaved(snapshot.metadata)
             }
+        }
+    }
+
+    /// Image blocks as canvas pictures: page placements are relative to their page.
+    private static func loadImages(from note: Note) -> [CanvasImage] {
+        let layout = note.kind == .page ? note.pageLayout : nil
+        return note.blocks.values.compactMap { block -> CanvasImage? in
+            guard case .image(let file, let size) = block.content else { return nil }
+            let origin: CGPoint
+            switch block.placement {
+            case .canvas(let point):
+                origin = CGPoint(x: point.x, y: point.y)
+            case .page(let index, let point):
+                let page = layout?.frame(ofPage: index).origin ?? .zero
+                origin = CGPoint(x: page.x + point.x, y: page.y + point.y)
+            case .flow:
+                return nil
+            }
+            return CanvasImage(id: block.id, file: file, frame: CGRect(origin: origin, size: CGSize(width: size.width, height: size.height)))
+        }
+        .sorted { $0.id.description < $1.id.description }
+    }
+
+    /// Replaces the note's image blocks with `images`, keeping their ids.
+    nonisolated private static func storeImages(_ images: [CanvasImage], in note: inout Note, pages: PaperPages?) throws {
+        for block in note.blocks.values {
+            if case .image = block.content { try note.remove(block.id) }
+        }
+        for image in images {
+            let placement: Placement
+            if let pages {
+                let index = pages.layout.pageIndex(atY: image.frame.midY, pageCount: pages.count)
+                let page = pages.layout.frame(ofPage: index).origin
+                placement = .page(index: index, origin: Point(x: image.frame.minX - page.x, y: image.frame.minY - page.y))
+            } else {
+                placement = .canvas(origin: Point(x: image.frame.minX, y: image.frame.minY))
+            }
+            try note.insert(Block(id: image.id, placement: placement,
+                                  content: .image(file: image.file, size: Size(width: image.frame.width, height: image.frame.height))))
         }
     }
 

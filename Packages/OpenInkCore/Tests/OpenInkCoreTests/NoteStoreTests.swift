@@ -192,4 +192,16 @@ import Testing
         #expect(loaded.pageLayout.pageSize.height == 1061)
         #expect(try Data(contentsOf: store.attachmentURL("document.pdf", of: copy.id)) == Data("%PDF-1.4 fake".utf8))
     }
+
+    @Test func imageBlocksRoundTripAndDuplicateCopiesFiles() throws {
+        var note = Note(title: "img", kind: .infinite)
+        try store.attach(Data([9, 9, 9]), as: "img-1.jpg", to: note.id)
+        try note.insert(Block(placement: .canvas(origin: Point(x: 10, y: 20)), content: .image(file: "img-1.jpg", size: Size(width: 300, height: 200))))
+        try store.save(note)
+        #expect(try store.load(note.id) == note)
+        #expect(note.imageFiles == ["img-1.jpg"])
+
+        let copy = try store.duplicate(note.id, title: "copy")
+        #expect(try Data(contentsOf: store.attachmentURL("img-1.jpg", of: copy.id)) == Data([9, 9, 9]))
+    }
 }

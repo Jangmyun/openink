@@ -27,6 +27,7 @@ struct NoteSnapshot: Sendable {
     let paper: PaperStyle
     let pages: PaperPages?
     let pdf: URL?
+    var images: [(frame: CGRect, url: URL)] = []
 
     /// Writes the PDF to a temporary file named after the note.
     nonisolated func writePDF() throws -> URL {
@@ -54,6 +55,7 @@ struct NoteSnapshot: Sendable {
                 if pages != nil, let page = document?.page(at: index + 1) {
                     PDFPageRenderer.draw(page, in: pageBounds, context: cg)
                 }
+                drawImages(in: region, scale: 1)
                 var ink = UIImage()
                 UITraitCollection(userInterfaceStyle: paper.inkStyle).performAsCurrent {
                     ink = drawing.image(from: region, scale: 3)
@@ -81,7 +83,16 @@ extension NoteSnapshot {
             PaperRenderer.draw(paper, visible: frame, scale: scale, size: size, in: context.cgContext,
                                pageSize: pages.layout.pageSize)
             if let page { PDFPageRenderer.draw(page, in: CGRect(origin: .zero, size: size), context: context.cgContext) }
+            drawImages(in: frame, scale: scale)
             ink.draw(in: CGRect(origin: .zero, size: size))
         }
+    }
+}
+
+extension NoteSnapshot {
+    /// Draws the pictures that fall in `region` into the current context,
+    /// whose origin is `region`'s corner.
+    nonisolated func drawImages(in region: CGRect, scale: CGFloat) {
+        Thumbnail.drawImages(images, in: region, scale: scale)
     }
 }

@@ -56,6 +56,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
     case text(String)
     /// A named region on an infinite canvas; children are the blocks inside.
     case frame(title: String, size: Rect)
+    /// A picture stored as a file in the note's folder, shown at `size`.
+    case image(file: String, size: Size)
 }
 
 public struct Block: Codable, Hashable, Sendable, Identifiable {

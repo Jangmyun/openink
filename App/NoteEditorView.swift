@@ -1,5 +1,6 @@
 import OpenInkCore
 import PencilKit
+import PhotosUI
 import SwiftUI
 
 /// Loads a note from disk and shows its editor.
@@ -43,6 +44,7 @@ private struct NoteEditorContent: View {
     @State private var confirmsPageDelete = false
     @State private var showsPages = false
     @State private var viewCommand: CanvasViewCommand?
+    @State private var photo: PhotosPickerItem?
     /// Live zoom while pinching.
     @State private var zoom: CGFloat?
 
@@ -72,6 +74,10 @@ private struct NoteEditorContent: View {
                 initialDrawing: document.initialDrawing, paper: document.paper, pages: document.pages, pdf: document.pdf,
                 tool: tools.pkTool, tools: tools, replacement: document.replacement, pageJump: document.pageJump,
                 viewCommand: viewCommand, onZoom: { zoom = $0 },
+                images: document.images, selectedImage: document.selectedImage, imageURL: document.imageURL,
+                onSelectImage: { document.selectedImage = $0 },
+                onChangeImage: { document.moveImage($0, to: $1) },
+                onDeleteImage: { document.deleteImage($0) },
                 onVisiblePage: { document.visiblePageChanged($0) }
             ) { drawing in
                 document.drawingChanged(drawing)
@@ -137,6 +143,11 @@ private struct NoteEditorContent: View {
         .toolbarRole(.editor)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
+                PhotosPicker(selection: $photo, matching: .images) {
+                    Label("사진 넣기", systemImage: "photo.badge.plus")
+                }
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button { viewCommand = CanvasViewCommand(kind: .fitInk) } label: {
                         Label("필기 전체 보기", systemImage: "arrow.down.right.and.arrow.up.left")
@@ -190,10 +201,28 @@ private struct NoteEditorContent: View {
         } message: {
             Text("페이지의 필기도 함께 삭제됩니다.")
         }
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            photo = nil
+            Task {
+                guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else { return }
+                let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+                document.addImage(image, at: center)
+            }
+        }
         .sheet(isPresented: $showsPages) {
             PageOverviewView(document: document)
         }
         .task {
+            if DebugLaunch.ui == "image" {
+                try? await Task.sleep(for: .milliseconds(1200))
+                let sample = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).image { context in
+                    UIColor.systemTeal.setFill(); context.fill(CGRect(x: 0, y: 0, width: 600, height: 400))
+                    UIColor.white.setFill(); UIBezierPath(ovalIn: CGRect(x: 200, y: 100, width: 200, height: 200)).fill()
+                }
+                let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+                document.addImage(sample, at: center)
+            }
             if DebugLaunch.ui == "fit" {
                 try? await Task.sleep(for: .milliseconds(1200))
                 viewCommand = CanvasViewCommand(kind: .fitInk)

@@ -26,6 +26,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var viewCommand: CanvasViewCommand? = nil
     /// Zoom while it changes, nil when it settles.
     var onZoom: ((CGFloat?) -> Void)? = nil
+    /// Pictures behind the ink, and the one selected for editing.
+    var images: [CanvasImage] = []
+    var selectedImage: BlockID? = nil
+    var imageURL: (String) -> URL = { URL(filePath: $0) }
+    var onSelectImage: ((BlockID?) -> Void)? = nil
+    var onChangeImage: ((BlockID, CGRect) -> Void)? = nil
+    var onDeleteImage: ((BlockID) -> Void)? = nil
     /// The page under the middle of the screen, for page notes.
     var onVisiblePage: ((Int) -> Void)? = nil
     var onChange: (PKDrawing) -> Void
@@ -50,6 +57,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.addInteraction(pencil)
         context.coordinator.installFingerTaps(on: container)
         context.coordinator.installShapeSnapping(on: canvas)
+        context.coordinator.installImageSelection(on: container)
 
         tools.canvas = canvas
         tools.refreshUndoState()
@@ -82,6 +90,18 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.canvas.tool = tool
         container.canvas.drawingPolicy = AppSettings.shared.fingerDrawing ? .anyInput : .default
         context.coordinator.onZoom = onZoom
+        context.coordinator.images = images
+        context.coordinator.onSelectImage = onSelectImage
+        container.imageView.show(images, url: imageURL)
+        let selection = container.selectionView
+        selection.onChange = onChangeImage
+        selection.onDelete = onDeleteImage
+        selection.onDeselect = { onSelectImage?(nil) }
+        let selected = selectedImage.flatMap { id in images.first { $0.id == id } }
+        // Keep the live frame while a drag is in progress.
+        if selected?.id != selection.selection?.id || selected.map({ $0.frame != selection.selection?.frame }) == true {
+            selection.select(selected)
+        }
         if let viewCommand, viewCommand.id != context.coordinator.appliedCommand {
             context.coordinator.appliedCommand = viewCommand.id
             container.apply(viewCommand.kind)
@@ -107,6 +127,44 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var appliedJump: UUID?
         var appliedCommand: UUID?
         var onZoom: ((CGFloat?) -> Void)?
+        var images: [CanvasImage] = []
+        var onSelectImage: ((BlockID?) -> Void)?
+
+        // MARK: Pictures
+
+        func installImageSelection(on container: CanvasContainerView) {
+            let press = UILongPressGestureRecognizer(target: self, action: #selector(longPress(_:)))
+            press.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+            press.minimumPressDuration = 0.4
+            press.delegate = self
+            container.addGestureRecognizer(press)
+
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tapOutside(_:)))
+            tap.delegate = self
+            tap.cancelsTouchesInView = false
+            container.addGestureRecognizer(tap)
+        }
+
+        private func image(at point: CGPoint, in container: CanvasContainerView) -> CanvasImage? {
+            let canvas = container.canvas
+            let location = CGPoint(x: (point.x + canvas.contentOffset.x) / canvas.zoomScale,
+                                   y: (point.y + canvas.contentOffset.y) / canvas.zoomScale)
+            return images.last { $0.frame.contains(location) }
+        }
+
+        @objc private func longPress(_ recognizer: UILongPressGestureRecognizer) {
+            guard recognizer.state == .began, let container,
+                  let hit = image(at: recognizer.location(in: container), in: container) else { return }
+            onSelectImage?(hit.id)
+        }
+
+        @objc private func tapOutside(_ recognizer: UITapGestureRecognizer) {
+            guard let container, container.selectionView.selection != nil else { return }
+            let point = recognizer.location(in: container)
+            if container.selectionView.hitTest(container.convert(point, to: container.selectionView), with: nil) == nil {
+                onSelectImage?(nil)
+            }
+        }
         private var visiblePage = -1
 
         init(tools: ToolController, onChange: @escaping (PKDrawing) -> Void) {
@@ -263,11 +321,13 @@ final class CanvasContainerView: UIView {
     /// GPU renderer when Metal is available, CPU fallback otherwise.
     let paperView: any PaperBackground = PaperMetalView.make() ?? PaperView()
     let pdfView = PDFPagesView()
+    let imageView = ImageLayerView()
     let canvas = PKCanvasView()
+    let selectionView = ImageSelectionView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, pdfView, canvas] as [UIView] {
+        for view in [paperView, pdfView, imageView, canvas, selectionView] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
@@ -377,6 +437,8 @@ final class CanvasContainerView: UIView {
     func syncPaper() {
         paperView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         pdfView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        imageView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        selectionView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
     }
 
     /// Applies the sheet. Ink appearance follows the sheet, not the system:
@@ -401,4 +463,11 @@ struct CanvasViewCommand: Equatable {
     enum Kind: Equatable { case fitInk, actualSize }
     let id = UUID()
     let kind: Kind
+}
+
+extension PKCanvasView {
+    /// Middle of the visible area, in canvas points.
+    var visibleCenter: CGPoint {
+        CGPoint(x: (contentOffset.x + bounds.width / 2) / zoomScale, y: (contentOffset.y + bounds.height / 2) / zoomScale)
+    }
 }

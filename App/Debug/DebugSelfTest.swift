@@ -89,6 +89,42 @@ enum DebugSelfTest {
             print("[OpenInk] selftest FAIL: \(error)")
         }
         await runPages()
+        await runImages()
+    }
+
+    /// A picture added to a page note is saved on its page and comes back
+    /// at the same place.
+    private static func runImages() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-images-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            var note = Note(title: "images", kind: .page)
+            try note.setPages([[], []], size: PageLayout.a4)
+            try store.save(note)
+            var saved = false
+            let document = NoteDocument(note: note, store: store) { _ in saved = true }
+            let picture = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 200)).image { context in
+                UIColor.red.setFill(); context.fill(CGRect(x: 0, y: 0, width: 400, height: 200))
+            }
+            let center = CGPoint(x: 400, y: note.pageLayout.frame(ofPage: 1).minY + 300)
+            document.addImage(picture, at: center)
+            let frame = document.images.first?.frame ?? .zero
+            document.saveNow()
+            for _ in 0..<100 where !saved { try await Task.sleep(for: .milliseconds(50)) }
+
+            let loaded = try store.load(note.id)
+            let block = loaded.blocks.values.first { if case .image = $0.content { true } else { false } }
+            var onPage = -1
+            if case .page(let index, _)? = block?.placement { onPage = index }
+            let reopened = NoteDocument(note: loaded, store: store) { _ in }
+            let back = reopened.images.first?.frame ?? .zero
+            let fileExists = reopened.images.first.map { FileManager.default.fileExists(atPath: reopened.imageURL($0.file).path()) } ?? false
+            let ok = onPage == 1 && abs(back.minX - frame.minX) < 0.01 && abs(back.minY - frame.minY) < 0.01 && fileExists
+            print("[OpenInk] selftest images \(ok ? "PASS" : "FAIL"): page \(onPage), frame \(frame) → \(back), file \(fileExists)")
+        } catch {
+            print("[OpenInk] selftest images FAIL: \(error)")
+        }
     }
 
     /// Page note: ink on pages 1 and 2 adds a trailing blank page, and each
