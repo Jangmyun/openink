@@ -176,15 +176,25 @@ private struct NoteEditorContent: View {
             }
             .overlay(alignment: .bottom) {
                 if document.pages != nil {
-                    Text("\(document.visiblePage + 1) / \(document.pageCount)")
+                    // Tap for the page overview.
+                    Button { showsPages = true } label: {
+                        HStack(spacing: 4) {
+                            if document.bookmarks.contains(document.visiblePage) {
+                                Image(systemName: "bookmark.fill").foregroundStyle(.red)
+                            }
+                            Text("\(document.visiblePage + 1) / \(document.pageCount)")
+                        }
                         .font(.footnote.monospacedDigit().weight(.medium))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(.regularMaterial, in: .capsule)
-                        .padding(.bottom, 16)
-                        .allowsHitTesting(false)
-                        .accessibilityLabel("\(document.pageCount)페이지 중 \(document.visiblePage + 1)페이지")
+                        .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.bottom, 16)
+                    .accessibilityLabel("\(document.pageCount)페이지 중 \(document.visiblePage + 1)페이지")
+                    .accessibilityHint("페이지 목록 열기")
                 }
             }
             // Gesture feedback sits on the canvas, below the tool bar.
@@ -348,6 +358,10 @@ private struct NoteEditorContent: View {
             if DebugLaunch.ui == "pages" {
                 try? await Task.sleep(for: .milliseconds(700))
                 showsPages = true
+            }
+            if DebugLaunch.ui == "bookmark" {
+                try? await Task.sleep(for: .milliseconds(700))
+                document.toggleBookmark(document.visiblePage)
             }
             if DebugLaunch.ui == "pdfEdit" {
                 // Blank page after page 1, then the last page moved to the front.
