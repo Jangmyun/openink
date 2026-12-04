@@ -57,7 +57,8 @@ final class ImageLayerView: UIView {
 }
 
 /// Selection frame for one picture, above the ink. Drag inside to move,
-/// drag the corner handle to resize (keeping proportions). Touches
+/// drag any corner handle to resize (keeping proportions, the opposite
+/// corner stays put). Touches
 /// elsewhere pass through to the canvas.
 final class ImageSelectionView: UIView {
     var onChange: ((BlockID, CGRect) -> Void)?
@@ -71,7 +72,9 @@ final class ImageSelectionView: UIView {
     private var zoomScale: CGFloat = 1
     private let border = CAShapeLayer()
     private let handle = CAShapeLayer()
-    private var dragStart: (frame: CGRect, point: CGPoint, resizing: Bool)?
+    /// The corner being dragged, as signs: x -1 left, +1 right; y -1 top, +1 bottom.
+    private var dragStart: (frame: CGRect, point: CGPoint, corner: (x: CGFloat, y: CGFloat)?)?
+    private static let corners: [(x: CGFloat, y: CGFloat)] = [(-1, -1), (1, -1), (-1, 1), (1, 1)]
     private static let handleRadius: CGFloat = 11
 
     override init(frame: CGRect) {
@@ -116,17 +119,31 @@ final class ImageSelectionView: UIView {
         }
     }
 
-    private var handleCenter: CGPoint? {
-        screenFrame.map { CGPoint(x: $0.maxX, y: $0.maxY) }
+    private func handleCenter(_ corner: (x: CGFloat, y: CGFloat), of frame: CGRect) -> CGPoint {
+        CGPoint(x: corner.x < 0 ? frame.minX : frame.maxX, y: corner.y < 0 ? frame.minY : frame.maxY)
+    }
+
+    /// The corner handle under `point`, if any.
+    private func corner(at point: CGPoint) -> (x: CGFloat, y: CGFloat)? {
+        guard let frame = screenFrame else { return nil }
+        return Self.corners
+            .map { ($0, hypot(point.x - handleCenter($0, of: frame).x, point.y - handleCenter($0, of: frame).y)) }
+            .filter { $0.1 < Self.handleRadius * 2.2 }
+            .min { $0.1 < $1.1 }?.0
     }
 
     private func layout() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if let frame = screenFrame, let center = handleCenter {
+        if let frame = screenFrame {
             border.path = UIBezierPath(rect: frame).cgPath
             let r = Self.handleRadius
-            handle.path = UIBezierPath(ovalIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r)).cgPath
+            let path = UIBezierPath()
+            for corner in Self.corners {
+                let center = handleCenter(corner, of: frame)
+                path.append(UIBezierPath(ovalIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r)))
+            }
+            handle.path = path.cgPath
         } else {
             border.path = nil
             handle.path = nil
@@ -136,8 +153,8 @@ final class ImageSelectionView: UIView {
 
     /// Only the selected picture and its handle take touches.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard let frame = screenFrame, let center = handleCenter else { return nil }
-        if hypot(point.x - center.x, point.y - center.y) < Self.handleRadius * 2.2 { return self }
+        guard let frame = screenFrame else { return nil }
+        if corner(at: point) != nil { return self }
         return frame.insetBy(dx: -8, dy: -8).contains(point) ? self : nil
     }
 
@@ -150,16 +167,13 @@ final class ImageSelectionView: UIView {
         let point = recognizer.location(in: self)
         switch recognizer.state {
         case .began:
-            let resizing = handleCenter.map { hypot(point.x - $0.x, point.y - $0.y) < Self.handleRadius * 2.2 } ?? false
-            dragStart = (selection.frame, point, resizing)
+            dragStart = (selection.frame, point, corner(at: point))
         case .changed:
             guard let start = dragStart else { return }
             let dx = (point.x - start.point.x) / zoomScale, dy = (point.y - start.point.y) / zoomScale
             var frame = start.frame
-            if start.resizing {
-                let aspect = start.frame.height / max(start.frame.width, 1)
-                let width = max(start.frame.width + max(dx, dy / max(aspect, 0.01)), 40)
-                frame.size = CGSize(width: width, height: width * aspect)
+            if let corner = start.corner {
+                frame = Self.resized(start.frame, corner: corner, dx: dx, dy: dy)
             } else {
                 frame.origin = CGPoint(x: start.frame.minX + dx, y: start.frame.minY + dy)
             }
@@ -170,6 +184,18 @@ final class ImageSelectionView: UIView {
             if let start = dragStart, start.frame != selection.frame { onCommit?(selection.id, start.frame) }
             dragStart = nil
         }
+    }
+
+    /// `frame` resized by dragging `corner` by (dx, dy) canvas points:
+    /// proportions kept, growing along whichever axis moved more outward,
+    /// with the opposite corner fixed. At least 40pt wide.
+    static func resized(_ frame: CGRect, corner: (x: CGFloat, y: CGFloat), dx: CGFloat, dy: CGFloat) -> CGRect {
+        let aspect = frame.height / max(frame.width, 1)
+        let width = max(frame.width + max(corner.x * dx, corner.y * dy / max(aspect, 0.01)), 40)
+        let height = width * aspect
+        return CGRect(x: corner.x > 0 ? frame.minX : frame.maxX - width,
+                      y: corner.y > 0 ? frame.minY : frame.maxY - height,
+                      width: width, height: height)
     }
 
     private func showMenu(at point: CGPoint? = nil) {

@@ -97,6 +97,7 @@ enum DebugSelfTest {
         await runPages()
         await runImages()
         runUndo()
+        runResize()
         await runPDFPages()
     }
 
@@ -168,6 +169,25 @@ enum DebugSelfTest {
         } catch {
             print("[OpenInk] selftest pdf pages FAIL: \(error)")
         }
+    }
+
+    /// Each corner handle resizes with the opposite corner fixed.
+    private static func runResize() {
+        let start = CGRect(x: 100, y: 100, width: 200, height: 100)
+        var failures: [String] = []
+        // Bottom-left dragged out (left, down): right and top edges stay.
+        let bl = ImageSelectionView.resized(start, corner: (-1, 1), dx: -40, dy: 0)
+        if !(bl.maxX == 300 && bl.minY == 100 && bl.width == 240 && bl.height == 120) { failures.append("bottom-left \(bl)") }
+        // Top-left dragged in: bottom-right corner stays.
+        let tl = ImageSelectionView.resized(start, corner: (-1, -1), dx: 50, dy: 25)
+        if !(tl.maxX == 300 && tl.maxY == 200 && tl.width == 150) { failures.append("top-left \(tl)") }
+        // Top-right dragged up: bottom-left stays.
+        let tr = ImageSelectionView.resized(start, corner: (1, -1), dx: 0, dy: -50)
+        if !(tr.minX == 100 && tr.maxY == 200 && tr.width == 300 && tr.height == 150) { failures.append("top-right \(tr)") }
+        // Bottom-right as before; and never below 40pt.
+        let br = ImageSelectionView.resized(start, corner: (1, 1), dx: -500, dy: -500)
+        if !(br.minX == 100 && br.minY == 100 && br.width == 40) { failures.append("bottom-right min \(br)") }
+        print("[OpenInk] selftest resize \(failures.isEmpty ? "PASS" : "FAIL: \(failures)")")
     }
 
     /// Pictures and text boxes undo and redo through the shared undo manager.
