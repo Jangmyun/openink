@@ -7,7 +7,7 @@ enum PaperShader {
     #include <metal_stdlib>
     using namespace metal;
     
-    // Must match `PaperUniforms` in PaperMetalView.swift (64 bytes).
+    // Must match `PaperUniforms` in PaperMetalView.swift (112 bytes).
     struct PaperUniforms {
         float2 origin;          // canvas point at the view's top-left
         float scale;            // screen points per canvas point (zoom)
@@ -16,6 +16,11 @@ enum PaperShader {
         int pattern;            // 0 blank, 1 dots, 2 grid, 3 lines
         float4 background;
         float4 ink;             // pattern color, alpha = strength
+        float2 pageOrigin;      // top-left of the first page, canvas points
+        float2 pageSize;
+        float pageStride;       // page height + gap
+        int pageCount;          // 0 = one endless sheet
+        float4 desk;            // color around and between pages
     };
     
     struct VertexOut {
@@ -31,12 +36,23 @@ enum PaperShader {
     }
     
     fragment float4 paper_fragment(VertexOut in [[stage_in]], constant PaperUniforms &u [[buffer(0)]]) {
+        // Pixel → canvas coordinates.
+        float2 canvas = u.origin + (in.position.xy / u.pixelsPerPoint) / u.scale;
+    
+        // Page notes: the desk shows outside pages; patterns start at each page's corner.
+        if (u.pageCount > 0) {
+            float2 local = canvas - u.pageOrigin;
+            float index = floor(local.y / u.pageStride);
+            float y = local.y - index * u.pageStride;
+            if (local.x < 0 || local.x > u.pageSize.x || index < 0 || index >= float(u.pageCount) || y > u.pageSize.y) {
+                return u.desk;
+            }
+            canvas = float2(local.x, y);
+        }
+    
         if (u.pattern == 0) {
             return u.background;
         }
-    
-        // Pixel → canvas coordinates.
-        float2 canvas = u.origin + (in.position.xy / u.pixelsPerPoint) / u.scale;
     
         // Distance (in screen pixels) to the nearest grid line on each axis.
         float2 cell = canvas / u.step;

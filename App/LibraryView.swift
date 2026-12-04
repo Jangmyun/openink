@@ -383,10 +383,9 @@ private struct NoteGrid: View {
             Button { onCreate(.infinite) } label: {
                 Label("무한 노트", systemImage: "square.dashed")
             }
-            Button {} label: {
-                Label("페이지 노트 (준비 중)", systemImage: "doc")
+            Button { onCreate(.page) } label: {
+                Label("페이지 노트", systemImage: "doc")
             }
-            .disabled(true)
         } label: {
             Label("새 노트", systemImage: "plus")
         }

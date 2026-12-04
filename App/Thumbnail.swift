@@ -7,9 +7,12 @@ enum Thumbnail {
 
     /// A 4:3 PNG of the note's ink on its own paper. An empty note shows a
     /// patch of paper from the middle of the canvas. Safe off the main thread.
-    nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle) -> Data {
+    nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle, pages: PaperPages? = nil) -> Data {
         var area: CGRect
-        if drawing.strokes.isEmpty {
+        if let pages {
+            // The first page, centered on the desk.
+            area = CGRect(pages.layout.frame(ofPage: 0)).insetBy(dx: -24, dy: -24)
+        } else if drawing.strokes.isEmpty {
             let center = CGPoint(x: InfiniteCanvasView.canvasSize.width / 2, y: InfiniteCanvasView.canvasSize.height / 2)
             area = CGRect(x: center.x - 400, y: center.y - 300, width: 800, height: 600)
         } else {
@@ -17,7 +20,10 @@ enum Thumbnail {
         }
 
         let targetAspect = size.width / size.height
-        if area.width / area.height > targetAspect {
+        if pages != nil {
+            // Show the top of the page at full card width.
+            area.size.height = area.width / targetAspect
+        } else if area.width / area.height > targetAspect {
             let height = area.width / targetAspect
             area = area.insetBy(dx: 0, dy: (area.height - height) / 2)
         } else {
@@ -35,7 +41,7 @@ enum Thumbnail {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
         return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
-            PaperRenderer.draw(paper, visible: area, scale: scale, size: size, in: context.cgContext)
+            PaperRenderer.draw(paper, pages: pages, visible: area, scale: scale, size: size, in: context.cgContext)
             ink.draw(in: CGRect(origin: .zero, size: size))
         }
     }

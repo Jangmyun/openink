@@ -42,7 +42,7 @@ private struct NoteEditorContent: View {
 
     var body: some View {
         EditorToolbarHost(tools: tools, paper: document.paper) {
-            InfiniteCanvasView(initialDrawing: document.initialDrawing, paper: document.paper, tool: tools.pkTool, tools: tools) { drawing in
+            InfiniteCanvasView(initialDrawing: document.initialDrawing, paper: document.paper, pages: document.pages, tool: tools.pkTool, tools: tools) { drawing in
                 document.drawingChanged(drawing)
             }
             // Gesture feedback sits on the canvas, below the tool bar.

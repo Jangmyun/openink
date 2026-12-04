@@ -50,6 +50,45 @@ enum DebugSelfTest {
         } catch {
             print("[OpenInk] selftest FAIL: \(error)")
         }
+        await runPages()
+    }
+
+    /// Page note: ink on pages 1 and 2 adds a trailing blank page, and each
+    /// page's ink is saved in page coordinates.
+    private static func runPages() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-pages-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let note = Note(title: "pages", kind: .page)
+            try store.save(note)
+            var saved = false
+            let document = NoteDocument(note: note, store: store) { _ in saved = true }
+            guard let layout = document.pageLayout else { throw CocoaError(.featureUnsupported) }
+            func stroke(onPage page: Int) -> PKStroke {
+                let top = layout.frame(ofPage: page)
+                let points = (0..<10).map { j in
+                    PKStrokePoint(location: CGPoint(x: top.minX + 100 + Double(j) * 5, y: top.minY + 200), timeOffset: Double(j) * 0.01,
+                                  size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+                }
+                return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+            }
+            let initialPages = document.pageCount
+            document.drawingChanged(PKDrawing(strokes: [stroke(onPage: 0)]))
+            let afterFirst = document.pageCount
+            document.drawingChanged(PKDrawing(strokes: [stroke(onPage: 0), stroke(onPage: 1)]))
+            let afterSecond = document.pageCount
+            document.saveNow()
+            for _ in 0..<100 where !saved { try await Task.sleep(for: .milliseconds(50)) }
+
+            let loaded = try store.load(note.id)
+            let counts = loaded.pageInk.map(\.count)
+            let localY = loaded.pageInk[1].first?.points.first?.location.y ?? -1
+            let ok = initialPages == 1 && afterFirst == 2 && afterSecond == 3 && counts == [1, 1, 0] && abs(localY - 200) < 1
+            print("[OpenInk] selftest pages \(ok ? "PASS" : "FAIL"): pages \(initialPages)→\(afterFirst)→\(afterSecond), saved ink per page \(counts), page 2 local y \(localY)")
+        } catch {
+            print("[OpenInk] selftest pages FAIL: \(error)")
+        }
     }
 }
 #endif

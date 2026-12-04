@@ -11,6 +11,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
     var initialDrawing: PKDrawing
     var paper: PaperStyle
+    /// Pages of a page note; `nil` for an infinite canvas.
+    var pages: PaperPages? = nil
     /// Read in the parent's body so SwiftUI re-runs `updateUIView` on tool changes.
     var tool: PKTool
     var tools: ToolController
@@ -29,6 +31,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         canvas.tool = tool
         context.coordinator.container = container
         container.apply(paper)
+        container.apply(pages)
 
         let pencil = UIPencilInteraction(delegate: context.coordinator)
         container.addInteraction(pencil)
@@ -42,6 +45,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
             : CGPoint(x: initialDrawing.bounds.midX, y: initialDrawing.bounds.midY)
 
         DispatchQueue.main.async {
+            if pages != nil {
+                // Page notes open at the top of the first page, fitted to the width.
+                container.fitPageWidth()
+                return
+            }
             // Center on existing ink, or on the middle of the canvas for a new note.
             canvas.contentOffset = CGPoint(
                 x: min(max(focus.x - canvas.bounds.width / 2, 0), Self.canvasSize.width - canvas.bounds.width),
@@ -54,6 +62,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
     func updateUIView(_ container: CanvasContainerView, context: Context) {
         context.coordinator.onChange = onChange
         container.apply(paper)
+        container.apply(pages)
         container.canvas.tool = tool
     }
 
@@ -119,6 +128,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            container?.centerPages()
             container?.syncPaper()
         }
 
@@ -161,6 +171,55 @@ final class CanvasContainerView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        centerPages()
+        syncPaper()
+    }
+
+    private(set) var pages: PaperPages?
+
+    /// Switches between an endless canvas and a column of pages, and grows
+    /// the scrollable area as pages are added.
+    func apply(_ pages: PaperPages?) {
+        guard pages != self.pages else { return }
+        self.pages = pages
+        paperView.pages = pages
+        if let pages {
+            let size = pages.layout.contentSize(pageCount: pages.count)
+            canvas.minimumZoomScale = 0.3
+            canvas.maximumZoomScale = 6
+            canvas.contentSize = CGSize(width: size.width * canvas.zoomScale, height: size.height * canvas.zoomScale)
+            centerPages()
+        } else {
+            canvas.minimumZoomScale = 0.1
+            canvas.maximumZoomScale = 8
+            canvas.contentSize = InfiniteCanvasView.canvasSize
+        }
+        syncPaper()
+    }
+
+    /// Keeps a page column narrower than the screen in the middle, and the
+    /// first page clear of the navigation bar the editor extends under.
+    func centerPages() {
+        guard pages != nil else { return }
+        let side = max((bounds.width - canvas.contentSize.width) / 2, 0)
+        let inset = UIEdgeInsets(top: safeAreaInsets.top, left: side, bottom: safeAreaInsets.bottom, right: side)
+        if canvas.contentInset != inset {
+            canvas.contentInset = inset
+        }
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        centerPages()
+    }
+
+    /// Zooms so a page fills the width (up to 125%), showing the first page.
+    func fitPageWidth() {
+        guard let pages, bounds.width > 0 else { return }
+        let width = pages.layout.contentSize(pageCount: pages.count).width
+        canvas.zoomScale = min(bounds.width / width, 1.25)
+        centerPages()
+        canvas.contentOffset = CGPoint(x: -canvas.contentInset.left, y: -canvas.contentInset.top + DebugLaunch.scrollY)
         syncPaper()
     }
 

@@ -16,6 +16,8 @@ enum DebugLaunch {
     static let openFirstNote = arguments.contains("-openFirstNote")
     /// Open the note with this title on launch.
     static let openTitle = value(for: "debugOpen")
+    /// Extra vertical scroll when a page note opens, in screen points.
+    static let scrollY = value(for: "debugScrollY").flatMap(Double.init).map { CGFloat($0) } ?? 0
     /// A piece of UI to show once the editor appears:
     /// `colorPicker`, `colorAdd`, `penTypes`, `placement`, `paper`.
     static let ui = value(for: "debugUI")
@@ -31,6 +33,7 @@ enum DebugLaunch {
     static let search: String? = nil
     static let openFirstNote = false
     static let openTitle: String? = nil
+    static let scrollY: CGFloat = 0
     static let ui: String? = nil
     #endif
 }

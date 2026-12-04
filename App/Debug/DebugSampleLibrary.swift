@@ -46,12 +46,23 @@ enum DebugSampleLibrary {
             try? note.insert(Block(placement: .canvas(origin: .zero), content: .ink(InkContent(drawing))))
             try? store.save(note, thumbnail: .replace(Thumbnail.png(for: drawing, paper: note.paper)))
         }
+
+        // A page note with ink on two pages (plus the trailing blank page).
+        var pageNote = Note(title: "강의 필기 (페이지)", kind: .page, paper: PaperStyle(color: .white, pattern: .lines, spacing: .medium),
+                            folderID: classes.id)
+        pageNote.updatedAt = .now.addingTimeInterval(60)
+        let layout = PageLayout()
+        let page1 = InkContent(scribble(seed: 1, at: CGPoint(x: 80, y: 120))).strokes
+        let page2 = InkContent(scribble(seed: 2, at: CGPoint(x: 80, y: 80))).strokes
+        try? pageNote.setPages([page1, page2, []], size: layout.pageSize)
+        let pageDrawing = PKDrawing(InkContent(strokes: layout.join(pageNote.pageInk)))
+        try? store.save(pageNote, thumbnail: .replace(Thumbnail.png(for: pageDrawing, paper: pageNote.paper,
+                                                                    pages: PaperPages(layout: layout, count: 3))))
         return Library(store: store)
     }
 
-    private static func scribble(seed: Int) -> PKDrawing {
+    private static func scribble(seed: Int, at origin: CGPoint = CGPoint(x: 10_000, y: 10_000)) -> PKDrawing {
         let colors: [UIColor] = [.black, .systemBlue, .systemRed]
-        let origin = CGPoint(x: 10_000, y: 10_000)
         return PKDrawing(strokes: (0..<6).map { line in
             let points = (0..<60).map { j in
                 let x = CGFloat(j) * 8

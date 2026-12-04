@@ -5,6 +5,8 @@ import UIKit
 /// Something that draws the sheet behind the canvas and follows its scroll/zoom.
 protocol PaperBackground: UIView {
     var paper: PaperStyle { get set }
+    /// Pages to draw for a page note; `nil` draws one endless sheet.
+    var pages: PaperPages? { get set }
     func follow(contentOffset: CGPoint, zoomScale: CGFloat)
 }
 
@@ -17,6 +19,9 @@ extension PaperView: PaperBackground {}
 final class PaperMetalView: MTKView, MTKViewDelegate, PaperBackground {
     var paper: PaperStyle = .default {
         didSet { if paper != oldValue { render() } }
+    }
+    var pages: PaperPages? {
+        didSet { if pages != oldValue { render() } }
     }
 
     private var contentOffset: CGPoint = .zero
@@ -87,6 +92,31 @@ final class PaperMetalView: MTKView, MTKViewDelegate, PaperBackground {
     private func render() {
         guard bounds.width > 0, bounds.height > 0, window != nil else { return }
         draw()
+        // Several presents in one Core Animation transaction (e.g. zoom and
+        // offset set back to back) can leave an earlier frame on screen, so
+        // when that happens draw the final state once more next turn.
+        rendersThisTurn += 1
+        if rendersThisTurn == 1 {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let repeated = self.rendersThisTurn > 1
+                self.rendersThisTurn = 0
+                if repeated { self.retryRender() }
+            }
+        }
+    }
+
+    private var rendersThisTurn = 0
+
+    private var retryScheduled = false
+
+    private func retryRender() {
+        guard !retryScheduled else { return }
+        retryScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            self?.retryScheduled = false
+            self?.render()
+        }
     }
 
     // MARK: MTKViewDelegate
@@ -99,7 +129,14 @@ final class PaperMetalView: MTKView, MTKViewDelegate, PaperBackground {
               let drawable = currentDrawable,
               let commands = commandQueue.makeCommandBuffer(),
               let encoder = commands.makeRenderCommandEncoder(descriptor: pass)
-        else { return }
+        else {
+            // No drawable right now (e.g. several jumps in one run loop turn).
+            // Try again next turn, or the screen keeps a stale frame until the
+            // next scroll, since repeated `follow` calls with the same values
+            // don't render.
+            retryRender()
+            return
+        }
 
         var step = CGFloat(paper.spacing.points)
         while step * zoomScale < PaperRenderer.minimumScreenSpacing { step *= 2 }
@@ -113,7 +150,12 @@ final class PaperMetalView: MTKView, MTKViewDelegate, PaperBackground {
             pattern: paper.pattern.shaderIndex,
             background: paper.uiColor.rgba,
             // Dots read lighter than lines at the same alpha; match the CPU renderer.
-            ink: paper.pattern == .dots ? SIMD4(ink.x, ink.y, ink.z, min(ink.w * 1.6, 1)) : ink
+            ink: paper.pattern == .dots ? SIMD4(ink.x, ink.y, ink.z, min(ink.w * 1.6, 1)) : ink,
+            pageOrigin: SIMD2(Float(pages?.layout.margin ?? 0), Float(pages?.layout.margin ?? 0)),
+            pageSize: SIMD2(Float(pages?.layout.pageSize.width ?? 0), Float(pages?.layout.pageSize.height ?? 0)),
+            pageStride: Float(pages?.layout.stride ?? 1),
+            pageCount: Int32(pages?.count ?? 0),
+            desk: PaperRenderer.deskColor(for: paper).rgba
         )
 
         encoder.setRenderPipelineState(pipeline)
@@ -142,6 +184,11 @@ private struct PaperUniforms {
     var pattern: Int32
     var background: SIMD4<Float>
     var ink: SIMD4<Float>
+    var pageOrigin: SIMD2<Float>
+    var pageSize: SIMD2<Float>
+    var pageStride: Float
+    var pageCount: Int32
+    var desk: SIMD4<Float>
 }
 
 private extension PaperPattern {

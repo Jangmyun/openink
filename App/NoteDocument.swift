@@ -29,6 +29,17 @@ final class NoteDocument {
     /// Drawing to show when the canvas first appears.
     let initialDrawing: PKDrawing
 
+    /// Page layout for a page note; `nil` for an infinite note.
+    let pageLayout: PageLayout?
+    /// Pages in a page note. There is always one blank page after the last
+    /// page with ink, so writing can simply continue onto it.
+    private(set) var pageCount: Int
+
+    /// What the canvas and paper need to lay out pages.
+    var pages: PaperPages? {
+        pageLayout.map { PaperPages(layout: $0, count: pageCount) }
+    }
+
     @ObservationIgnored private let store: NoteStore
     @ObservationIgnored private let onSaved: @MainActor (NoteMetadata) -> Void
     @ObservationIgnored private var drawing: PKDrawing
@@ -50,16 +61,30 @@ final class NoteDocument {
             if case .ink = block.content { return true } else { return false }
         }
         inkBlockID = inkBlock?.id ?? BlockID()
-        if case .ink(let content)? = inkBlock?.content {
-            drawing = PKDrawing(content)
+
+        if note.kind == .page {
+            let layout = PageLayout()
+            pageLayout = layout
+            pageCount = max(note.pages.count, 1)
+            drawing = PKDrawing(InkContent(strokes: layout.join(note.pageInk)))
         } else {
-            drawing = PKDrawing()
+            pageLayout = nil
+            pageCount = 0
+            if case .ink(let content)? = inkBlock?.content {
+                drawing = PKDrawing(content)
+            } else {
+                drawing = PKDrawing()
+            }
         }
         initialDrawing = drawing
     }
 
     func drawingChanged(_ newDrawing: PKDrawing) {
         drawing = newDrawing
+        if let pageLayout, let last = newDrawing.strokes.last?.renderBounds,
+           last.maxY >= pageLayout.frame(ofPage: pageCount - 1).minY {
+            pageCount += 1
+        }
         thumbnailIsStale = true
         scheduleSave()
     }
@@ -92,13 +117,19 @@ final class NoteDocument {
         let previous = lastWrite
         let drawing = drawing
         let inkBlockID = inkBlockID
+        let pages = pages
         lastWrite = Task {
             await previous?.value
             let result = await Task.detached(priority: .utility) {
                 var snapshot = snapshot
-                try Self.storeInk(drawing, in: &snapshot, blockID: inkBlockID)
+                if let pages {
+                    let strokes = InkContent(drawing).strokes
+                    try snapshot.setPages(pages.layout.split(strokes, pageCount: pages.count), size: pages.layout.pageSize)
+                } else {
+                    try Self.storeInk(drawing, in: &snapshot, blockID: inkBlockID)
+                }
                 let thumbnail: NoteStore.ThumbnailUpdate =
-                    renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper)) : .keep
+                    renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages)) : .keep
                 try store.save(snapshot, thumbnail: thumbnail)
             }.result
             if case .success = result {

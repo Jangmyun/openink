@@ -7,6 +7,9 @@ final class PaperView: UIView {
     var paper: PaperStyle = .default {
         didSet { if paper != oldValue { setNeedsDisplay() } }
     }
+    var pages: PaperPages? {
+        didSet { if pages != oldValue { setNeedsDisplay() } }
+    }
 
     private var contentOffset: CGPoint = .zero
     private var zoomScale: CGFloat = 1
@@ -35,6 +38,6 @@ final class PaperView: UIView {
             width: bounds.width / zoomScale,
             height: bounds.height / zoomScale
         )
-        PaperRenderer.draw(paper, visible: visible, scale: zoomScale, size: bounds.size, in: context)
+        PaperRenderer.draw(paper, pages: pages, visible: visible, scale: zoomScale, size: bounds.size, in: context)
     }
 }

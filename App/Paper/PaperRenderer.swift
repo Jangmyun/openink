@@ -3,6 +3,12 @@ import UIKit
 
 /// Draws a sheet (background + pattern) for any region of the canvas.
 /// Shared by the live canvas, thumbnails and the paper picker swatches.
+/// The pages of a page note, for drawing the desk and sheets.
+struct PaperPages: Equatable {
+    var layout: PageLayout
+    var count: Int
+}
+
 enum PaperRenderer {
     /// Patterns never get denser than this on screen; the spacing doubles instead.
     static let minimumScreenSpacing: CGFloat = 14
@@ -11,6 +17,36 @@ enum PaperRenderer {
     ///   - visible: the region to draw, in canvas coordinates.
     ///   - scale: screen points per canvas point (the zoom scale).
     ///   - size: size of the target context, in points.
+    /// Draws a page note: the desk, then each visible page with its pattern
+    /// starting at the page's corner.
+    static func draw(_ paper: PaperStyle, pages: PaperPages?, visible: CGRect, scale: CGFloat, size: CGSize, in context: CGContext) {
+        guard let pages else {
+            draw(paper, visible: visible, scale: scale, size: size, in: context)
+            return
+        }
+        context.setFillColor(deskColor(for: paper).cgColor)
+        context.fill(CGRect(origin: .zero, size: size))
+        for index in 0..<pages.count {
+            let page = CGRect(pages.layout.frame(ofPage: index))
+            guard page.intersects(visible) else { continue }
+            let screen = CGRect(x: (page.minX - visible.minX) * scale, y: (page.minY - visible.minY) * scale,
+                                width: page.width * scale, height: page.height * scale)
+            context.saveGState()
+            context.clip(to: screen)
+            context.translateBy(x: screen.minX, y: screen.minY)
+            let pageVisible = visible.offsetBy(dx: -page.minX, dy: -page.minY).intersection(CGRect(origin: .zero, size: page.size))
+            // Draw in page coordinates; the clip keeps it on the sheet.
+            context.translateBy(x: (pageVisible.minX) * scale, y: (pageVisible.minY) * scale)
+            draw(paper, visible: pageVisible, scale: scale,
+                 size: CGSize(width: pageVisible.width * scale, height: pageVisible.height * scale), in: context)
+            context.restoreGState()
+        }
+    }
+
+    static func deskColor(for paper: PaperStyle) -> UIColor {
+        paper.isDark ? UIColor(white: 0.05, alpha: 1) : UIColor(red: 0.84, green: 0.85, blue: 0.88, alpha: 1)
+    }
+
     static func draw(_ paper: PaperStyle, visible: CGRect, scale: CGFloat, size: CGSize, in context: CGContext) {
         context.setFillColor(paper.uiColor.cgColor)
         context.fill(CGRect(origin: .zero, size: size))
@@ -78,4 +114,10 @@ extension PaperStyle {
 
     /// Appearance PencilKit should render ink in on this sheet.
     var inkStyle: UIUserInterfaceStyle { isDark ? .dark : .light }
+}
+
+extension CGRect {
+    init(_ rect: Rect) {
+        self.init(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
+    }
 }
