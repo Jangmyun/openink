@@ -316,13 +316,24 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
 
         @objc private func twoFingerTap(_ recognizer: UITapGestureRecognizer) {
-            guard AppSettings.shared.fingerTapUndo else { return }
+            guard AppSettings.shared.fingerTapUndo, !viewportJustMoved else { return }
             tools.undoFromGesture()
         }
 
         @objc private func threeFingerTap(_ recognizer: UITapGestureRecognizer) {
-            guard AppSettings.shared.fingerTapUndo else { return }
+            guard AppSettings.shared.fingerTapUndo, !viewportJustMoved else { return }
             tools.redoFromGesture()
+        }
+
+        /// When the note last scrolled or zoomed.
+        private var lastViewportChange: CFTimeInterval = 0
+
+        /// A short pinch or two-finger drag can still pass as a tap (the
+        /// fingers barely move), which would undo the last change, such as
+        /// resizing a picture. A real tap never moves the note, so a tap
+        /// while the note is moving, or right after, is ignored.
+        private var viewportJustMoved: Bool {
+            CACurrentMediaTime() - lastViewportChange < 0.5
         }
 
         /// Let taps be recognized alongside the canvas's pan and pinch; a
@@ -333,6 +344,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            if scrollView.isTracking || scrollView.isDecelerating || scrollView.isZooming {
+                lastViewportChange = CACurrentMediaTime()
+            }
             container?.syncPaper()
             reportViewport()
             reportVisiblePage(scrollView)
@@ -349,6 +363,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            lastViewportChange = CACurrentMediaTime()
             container?.centerPages()
             container?.syncPaper()
             if scrollView.isZooming { onZoom?(scrollView.zoomScale) }
