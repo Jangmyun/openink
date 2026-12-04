@@ -241,4 +241,22 @@ import Testing
         #expect(try store.listFolders().map(\.name) == ["백업 폴더"])
         #expect(try store.restore(from: backupDir) == 0)
     }
+
+    @Test func trashRestoreAndEmpty() throws {
+        let kept = try sampleNote(title: "kept")
+        let old = try sampleNote(title: "old")
+        try store.save(kept)
+        try store.save(old)
+
+        try store.trash(kept.id)
+        try store.trash(old.id, at: Date(timeIntervalSinceNow: -40 * 86_400))
+        #expect(try store.list().isEmpty)
+        #expect(try store.listTrash().map(\.note.title) == ["kept", "old"])
+
+        #expect(try store.emptyTrash(before: Date(timeIntervalSinceNow: -30 * 86_400)) == 1)
+        try store.restoreFromTrash(kept.id)
+        #expect(try store.list().map(\.title) == ["kept"])
+        #expect(try store.load(kept.id) == kept)
+        #expect(try store.listTrash().isEmpty)
+    }
 }

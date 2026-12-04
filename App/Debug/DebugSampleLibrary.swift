@@ -73,6 +73,7 @@ enum DebugSampleLibrary {
         try? store.save(shapes, thumbnail: .replace(Thumbnail.png(for: shapeDrawing, paper: shapes.paper)))
 
         let library = Library(store: store)
+        if let shopping = library.notes.first(where: { $0.title == "장보기" }) { library.delete(shopping.id) }
         _ = library.importPDF(samplePDF(), in: classes.id)
         if let id = library.createPageNote(size: PageLayout.a4, paper: PaperStyle(color: .ivory, pattern: .cornell, spacing: .medium),
                                            in: classes.id) {

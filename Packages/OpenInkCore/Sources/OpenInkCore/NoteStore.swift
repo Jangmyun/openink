@@ -122,6 +122,66 @@ public struct NoteStore: Sendable {
         try encoder.encode(folders).write(to: directory.appending(path: Self.foldersFile), options: .atomic)
     }
 
+    // MARK: Trash
+
+    static let trashFolder = "Trash"
+    static let deletedAtFile = "deleted-at"
+
+    var trashDirectory: URL { directory.appending(path: Self.trashFolder, directoryHint: .isDirectory) }
+
+    /// Moves a note to the trash, remembering when.
+    public func trash(_ id: UUID, at date: Date = Date()) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: trashDirectory, withIntermediateDirectories: true)
+        let target = trashDirectory.appending(path: folder(for: id).lastPathComponent, directoryHint: .isDirectory)
+        if manager.fileExists(atPath: target.path()) { try manager.removeItem(at: target) }
+        try manager.moveItem(at: folder(for: id), to: target)
+        try Data(ISO8601DateFormatter().string(from: date).utf8).write(to: target.appending(path: Self.deletedAtFile))
+    }
+
+    /// Notes in the trash with when they were deleted, most recent first.
+    public func listTrash() throws -> [(note: NoteMetadata, deletedAt: Date)] {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: trashDirectory.path()) else { return [] }
+        let decoder = JSONDecoder()
+        let parser = ISO8601DateFormatter()
+        return try manager.contentsOfDirectory(at: trashDirectory, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == Self.folderExtension }
+            .compactMap { folder in
+                guard let data = try? Data(contentsOf: folder.appending(path: Self.metaFile)),
+                      let meta = try? decoder.decode(NoteMetadata.self, from: data) else { return nil }
+                let stamp = (try? String(contentsOf: folder.appending(path: Self.deletedAtFile), encoding: .utf8)).flatMap(parser.date(from:))
+                return (meta, stamp ?? meta.updatedAt)
+            }
+            .sorted { $0.deletedAt > $1.deletedAt }
+    }
+
+    public func trashedThumbnailURL(for id: UUID) -> URL {
+        trashDirectory.appending(path: folder(for: id).lastPathComponent).appending(path: Self.thumbnailFile)
+    }
+
+    /// Puts a trashed note back in the library.
+    public func restoreFromTrash(_ id: UUID) throws {
+        let source = trashDirectory.appending(path: folder(for: id).lastPathComponent, directoryHint: .isDirectory)
+        try? FileManager.default.removeItem(at: source.appending(path: Self.deletedAtFile))
+        try FileManager.default.moveItem(at: source, to: folder(for: id))
+    }
+
+    public func deleteFromTrash(_ id: UUID) throws {
+        try FileManager.default.removeItem(at: trashDirectory.appending(path: folder(for: id).lastPathComponent))
+    }
+
+    /// Permanently deletes notes trashed before `date`. Returns how many.
+    @discardableResult
+    public func emptyTrash(before date: Date) throws -> Int {
+        var count = 0
+        for item in try listTrash() where item.deletedAt < date {
+            try deleteFromTrash(item.note.id)
+            count += 1
+        }
+        return count
+    }
+
     public func delete(_ id: UUID) throws {
         try FileManager.default.removeItem(at: folder(for: id))
     }

@@ -9,6 +9,9 @@ final class Library {
     let store: NoteStore
     private(set) var notes: [NoteMetadata] = []
     private(set) var folders: [Folder] = []
+    /// Deleted notes, kept for `trashDays` days.
+    private(set) var trash: [(note: NoteMetadata, deletedAt: Date)] = []
+    static let trashDays = 30
     var errorMessage: String?
 
     /// How note grids are ordered. Persisted in user defaults.
@@ -60,8 +63,10 @@ final class Library {
 
     func reload() {
         perform {
+            try store.emptyTrash(before: Date.now.addingTimeInterval(-Double(Self.trashDays) * 86_400))
             notes = try store.list()
             folders = try store.listFolders()
+            trash = try store.listTrash()
         }
     }
 
@@ -78,6 +83,8 @@ final class Library {
             result = notes
         case .favorites:
             result = notes.filter(\.isFavorite)
+        case .trash:
+            result = trash.map(\.note)
         case .tag(let tag):
             result = notes.filter { $0.tags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame } }
         case .folder(let id):
@@ -312,10 +319,27 @@ final class Library {
         perform { didSave(try store.duplicate(id, title: "\(original.title) 사본")) }
     }
 
+    /// Moves a note to Recently Deleted.
     func delete(_ id: UUID) {
         perform {
-            try store.delete(id)
+            try store.trash(id)
             notes.removeAll { $0.id == id }
+            trash = try store.listTrash()
+        }
+    }
+
+    func restoreFromTrash(_ id: UUID) {
+        perform {
+            try store.restoreFromTrash(id)
+            notes = try store.list()
+            trash = try store.listTrash()
+        }
+    }
+
+    func deleteForever(_ id: UUID) {
+        perform {
+            try store.deleteFromTrash(id)
+            trash = try store.listTrash()
         }
     }
 
@@ -351,6 +375,7 @@ enum LibrarySelection: Hashable {
     case all, favorites
     case folder(UUID)
     case tag(String)
+    case trash
 }
 
 enum NoteSort: String, CaseIterable, Identifiable {

@@ -77,6 +77,9 @@ struct LibraryView: View {
             if isEmpty { withAnimation { columns = .all } }
         }
         .onChange(of: selection) { search = "" }
+        .onChange(of: library.trash.isEmpty) { _, isEmpty in
+            if isEmpty && selection == .trash { selection = .all }
+        }
         .alert(prompt?.title ?? "", isPresented: isPresent($prompt)) {
             TextField(prompt?.placeholder ?? "", text: $promptText)
             Button("취소", role: .cancel) {}
@@ -91,7 +94,7 @@ struct LibraryView: View {
                 if let note = deletingNote { library.delete(note.id) }
             }
         } message: {
-            Text("삭제한 노트는 되돌릴 수 없습니다.")
+            Text("최근 삭제됨에 \(Library.trashDays)일 동안 보관된 뒤 영구 삭제됩니다.")
         }
         .confirmationDialog(
             "'\(deletingFolder?.name ?? "")' 폴더를 삭제할까요?",
@@ -119,6 +122,7 @@ struct LibraryView: View {
             switch DebugLaunch.select {
             case "favorites": selection = .favorites
             case let name? where name.hasPrefix("#"): selection = .tag(String(name.dropFirst()))
+            case "trash": selection = .trash
             case let name?: if let folder = library.folders.first(where: { $0.name == name }) { selection = .folder(folder.id) }
             case nil: break
             }
@@ -257,6 +261,13 @@ private struct LibrarySidebar: View {
                 }
             }
 
+            if !library.trash.isEmpty {
+                Section {
+                    row("최근 삭제됨", systemImage: "trash", count: library.trash.count)
+                        .tag(LibrarySelection.trash)
+                }
+            }
+
             let tags = library.tagCounts
             if !tags.isEmpty {
                 Section("태그") {
@@ -323,6 +334,9 @@ private struct NoteGrid: View {
                             }
                         }
                         ForEach(notes) { note in
+                            if selection == .trash {
+                                trashCard(note)
+                            } else {
                             Button { onOpen(note.id) } label: {
                                 NoteCard(note: note, thumbnailURL: library.store.thumbnailURL(for: note.id),
                                          match: handwritingMatch(in: note))
@@ -333,6 +347,7 @@ private struct NoteGrid: View {
                                     .frame(width: 180)
                             }
                             .contextMenu { menu(for: note) }
+                            }
                         }
                     }
                     .padding(32)
@@ -368,6 +383,7 @@ private struct NoteGrid: View {
         case .favorites: "즐겨찾기"
         case .folder(let id): library.folder(id)?.name ?? "폴더"
         case .tag(let tag): "#\(tag)"
+        case .trash: "최근 삭제됨"
         }
     }
 
@@ -379,6 +395,8 @@ private struct NoteGrid: View {
     private var emptyState: some View {
         if !search.isEmpty {
             ContentUnavailableView.search(text: search)
+        } else if selection == .trash {
+            ContentUnavailableView("최근 삭제된 노트가 없습니다", systemImage: "trash")
         } else if selection == .favorites {
             ContentUnavailableView(
                 "즐겨찾기한 노트가 없습니다",
@@ -395,6 +413,29 @@ private struct NoteGrid: View {
                     .buttonStyle(.borderedProminent)
             }
         }
+    }
+
+    /// A deleted note: restore or delete for good, no opening.
+    private func trashCard(_ note: NoteMetadata) -> some View {
+        let deletedAt = library.trash.first { $0.note.id == note.id }?.deletedAt ?? .now
+        let daysLeft = max(Library.trashDays - (Calendar.current.dateComponents([.day], from: deletedAt, to: .now).day ?? 0), 0)
+        return Menu {
+            Button { library.restoreFromTrash(note.id) } label: {
+                Label("복원", systemImage: "arrow.uturn.backward")
+            }
+            Button(role: .destructive) { library.deleteForever(note.id) } label: {
+                Label("영구 삭제", systemImage: "trash")
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                NoteCard(note: note, thumbnailURL: library.store.trashedThumbnailURL(for: note.id))
+                    .opacity(0.75)
+                Text("\(daysLeft)일 후 영구 삭제")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
