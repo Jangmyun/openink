@@ -98,6 +98,7 @@ enum DebugSelfTest {
         await runImages()
         runUndo()
         runResize()
+        runVectorInk()
         await runPDFPages()
     }
 
@@ -169,6 +170,42 @@ enum DebugSelfTest {
         } catch {
             print("[OpenInk] selftest pdf pages FAIL: \(error)")
         }
+    }
+
+    /// Vector ink: a highlighter stroke crossing itself is no darker where it
+    /// overlaps, and a masked (pixel-erased) part stays erased.
+    private static func runVectorInk() {
+        func stroke(_ points: [CGPoint], ink: PKInk, width: CGFloat) -> PKStroke {
+            let path = PKStrokePath(controlPoints: points.enumerated().map { i, p in
+                PKStrokePoint(location: p, timeOffset: Double(i) * 0.01, size: CGSize(width: width, height: width),
+                              opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }, creationDate: Date())
+            return PKStroke(ink: ink, path: path)
+        }
+        let marker = PKInk(.marker, color: UIColor(red: 1, green: 0.8, blue: 0, alpha: 0.5))
+        // An X: two passes of one stroke crossing at (100, 100).
+        let cross = stroke([CGPoint(x: 20, y: 20), CGPoint(x: 180, y: 180), CGPoint(x: 180, y: 20), CGPoint(x: 20, y: 180)],
+                           ink: marker, width: 20)
+        var erased = stroke([CGPoint(x: 20, y: 300), CGPoint(x: 180, y: 300)], ink: PKInk(.pen, color: .black), width: 10)
+        // Keep only the left half of the pen line.
+        erased.mask = UIBezierPath(rect: CGRect(x: 0, y: 280, width: 100, height: 40))
+        let drawing = PKDrawing(strokes: [cross, erased])
+        let region = CGRect(x: 0, y: 0, width: 200, height: 400)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: region.size, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: region.size))
+            VectorInk.draw(drawing, in: region, scale: 1, context: context.cgContext, dark: false)
+        }
+        guard let cg = image.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else {
+            print("[OpenInk] selftest vector ink FAIL: no image")
+            return
+        }
+        func blue(_ x: Int, _ y: Int) -> Int { Int(bytes[y * cg.bytesPerRow + x * (cg.bitsPerPixel / 8) + 2]) }
+        let overlap = blue(100, 100), single = blue(60, 60), kept = blue(50, 300), cut = blue(150, 300)
+        let ok = abs(overlap - single) <= 3 && single < 200 && kept < 60 && cut > 240
+        print("[OpenInk] selftest vector ink \(ok ? "PASS" : "FAIL"): highlighter overlap \(overlap) vs single \(single), mask kept \(kept) cut \(cut)")
     }
 
     /// Each corner handle resizes with the opposite corner fixed.
