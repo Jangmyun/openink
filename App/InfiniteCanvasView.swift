@@ -24,6 +24,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         let container = CanvasContainerView()
         let canvas = container.canvas
         canvas.drawing = initialDrawing
+        context.coordinator.strokeCount = initialDrawing.strokes.count
         canvas.delegate = context.coordinator
         canvas.tool = tool
         context.coordinator.container = container
@@ -70,7 +71,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             onChange(canvasView.drawing)
             tools.refreshUndoState()
+            // A new stroke (not undo/erase) makes its color a recent color.
+            let count = canvasView.drawing.strokes.count
+            if count > strokeCount { tools.noteColorUsed() }
+            strokeCount = count
         }
+
+        var strokeCount = 0
 
         // MARK: Finger taps: two fingers = undo, three fingers = redo
 

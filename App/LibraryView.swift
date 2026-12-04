@@ -28,6 +28,11 @@ struct LibraryView: View {
                 NoteEditorView(id: id, library: library)
             }
         }
+        .task {
+            if DebugLaunch.openFirstNote, path.isEmpty, let first = library.notes.first {
+                path = [first.id]
+            }
+        }
         .alert("이름 변경", isPresented: isPresent($renaming)) {
             TextField("제목", text: $renameText)
             Button("취소", role: .cancel) {}

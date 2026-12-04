@@ -18,6 +18,13 @@ struct ToolBarView: View {
     var onDragEnded: (CGPoint) -> Void = { _ in }
 
     @State private var showsPlacementMenu = false
+    @State private var showsPenTypes = false
+
+    enum ColorEdit: Equatable { case slot(Int), add }
+    /// Which color slot's picker is open.
+    @State private var colorEdit: ColorEdit?
+    /// Slot created by the "+" picker that is still open.
+    @State private var addedSlot: Int?
 
     private var isVertical: Bool { axis == .vertical }
     private var stack: AnyLayout {
@@ -63,6 +70,28 @@ struct ToolBarView: View {
         .padding(isVertical ? .vertical : .horizontal, style == .floating ? 12 : 16)
         .padding(isVertical ? .horizontal : .vertical, style == .floating ? 6 : 0)
         .modifier(BarChrome(style: style, axis: axis))
+        .task { await showDebugUI() }
+    }
+
+    private func showDebugUI() async {
+        guard let ui = DebugLaunch.ui else { return }
+        try? await Task.sleep(for: .milliseconds(600))
+        switch ui {
+        case "colorPicker":
+            if tools.current != .pen && tools.current != .highlighter { tools.select(.pen) }
+            let ink = tools.currentInk
+            colorEdit = .slot(ink?.swatches.firstIndex(of: ink?.color ?? "") ?? 0)
+        case "colorAdd":
+            if tools.current != .pen && tools.current != .highlighter { tools.select(.pen) }
+            colorEdit = .add
+        case "penTypes":
+            tools.select(.pen)
+            showsPenTypes = true
+        case "placement":
+            showsPlacementMenu = true
+        default:
+            break
+        }
     }
 
     // MARK: Handle
@@ -141,13 +170,14 @@ struct ToolBarView: View {
         case .pen:
             stack {
                 penTypeMenu
-                colorSwatches(ToolPalette.pen)
+                separator
+                colorSwatches
                 separator
                 widthChips
             }
         case .highlighter:
             stack {
-                colorSwatches(ToolPalette.highlighter)
+                colorSwatches
                 separator
                 widthChips
             }
@@ -198,63 +228,140 @@ struct ToolBarView: View {
         }
     }
 
+    /// The selected pen type as an icon; tapping it opens a picker with all four.
     private var penTypeMenu: some View {
-        Menu {
-            Picker("펜 종류", selection: Binding(get: { tools.settings.pen.inkType }, set: tools.setPenType)) {
-                ForEach(ToolPalette.penTypes, id: \.self) { Text($0.penLabel).tag($0) }
-            }
+        Button {
+            showsPenTypes = true
         } label: {
-            Group {
-                if isVertical {
-                    Text(tools.settings.pen.inkType.penLabel)
-                        .font(.caption2.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: 44, height: 28)
-                } else {
-                    HStack(spacing: 4) {
-                        Text(tools.settings.pen.inkType.penLabel)
-                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 10)
-                    .frame(height: 32)
+            PenIcon(type: tools.settings.pen.inkType)
+                .frame(width: 16, height: 28)
+                .frame(width: 36, height: 36)
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .padding(2)
                 }
-            }
-            .background(.quaternary, in: .capsule)
+                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 8))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("펜 종류: \(tools.settings.pen.inkType.penLabel)")
+        .popover(isPresented: $showsPenTypes) { penTypePicker }
     }
 
-    private func colorSwatches(_ palette: [String]) -> some View {
-        let selected = tools.currentInk?.color
-        return group {
-            ForEach(palette, id: \.self) { hex in
+    private var penTypePicker: some View {
+        HStack(spacing: 8) {
+            ForEach(ToolPalette.penTypes, id: \.self) { type in
+                let selected = tools.settings.pen.inkType == type
                 Button {
-                    tools.setColor(hex)
+                    tools.setPenType(type)
+                    showsPenTypes = false
+                } label: {
+                    VStack(spacing: 8) {
+                        PenIcon(type: type)
+                            .frame(width: 22, height: 40)
+                        Text(type.penLabel)
+                            .font(.caption)
+                    }
+                    .foregroundStyle(selected ? Color.accentColor : .primary)
+                    .frame(width: 68, height: 84)
+                    .background(selected ? Color.accentColor.opacity(0.15) : .clear, in: .rect(cornerRadius: 12))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(12)
+    }
+
+    /// The tool's color slots, then a "+" to add one. Tapping a slot draws
+    /// with it; tapping the slot already in use opens the color picker.
+    private var colorSwatches: some View {
+        let ink = tools.currentInk
+        let swatches = ink?.swatches ?? []
+        let selected = ink?.color
+        return group {
+            ForEach(swatches.indices, id: \.self) { index in
+                let hex = swatches[index]
+                Button {
+                    if selected == hex {
+                        colorEdit = .slot(index)
+                    } else {
+                        tools.setColor(hex)
+                    }
                 } label: {
                     swatch(displayColor(hex), selected: selected == hex)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("색 \(hex)")
+                .accessibilityLabel("색 \(index + 1)")
+                .accessibilityHint(selected == hex ? "다시 누르면 색을 바꿉니다" : "")
                 .accessibilityAddTraits(selected == hex ? .isSelected : [])
+                .popover(isPresented: editBinding(.slot(index))) {
+                    colorEditor(for: .slot(index))
+                }
             }
 
-            // Custom color: ringed when the current color is not a preset.
-            ColorPicker(
-                "직접 고르기",
-                selection: Binding(
-                    get: { Color(uiColor: UIColor(hexRGBA: selected ?? "") ?? .black) },
-                    set: { tools.setColor(UIColor($0).hexRGBA) }
-                ),
-                supportsOpacity: false
-            )
-            .labelsHidden()
-            .padding(4)
-            .overlay {
-                if let selected, !palette.contains(selected) {
-                    Circle().strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false)
+            if swatches.count < InkToolSettings.maxSwatches {
+                Button {
+                    addedSlot = nil
+                    colorEdit = .add
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26, height: 26)
+                        .overlay(Circle().strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5])))
+                        .padding(4)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("색 추가")
+                .popover(isPresented: editBinding(.add)) {
+                    colorEditor(for: .add)
+                }
+            }
+        }
+    }
+
+    private func editBinding(_ target: ColorEdit) -> Binding<Bool> {
+        Binding(
+            get: { colorEdit == target },
+            set: { if !$0, colorEdit == target { colorEdit = nil } }
+        )
+    }
+
+    private func colorEditor(for target: ColorEdit) -> some View {
+        let ink = tools.currentInk
+        let slot: Int? = switch target {
+        case .slot(let index): index
+        case .add: addedSlot
+        }
+        let current = slot.flatMap { ink?.swatches.indices.contains($0) == true ? ink?.swatches[$0] : nil }
+            ?? ink?.color ?? "#000000FF"
+        return ColorEditorView(
+            hex: current,
+            recent: ink?.recent ?? [],
+            displayColor: displayColor,
+            canDelete: target != .add && (ink?.swatches.count ?? 0) > 1,
+            onChange: { hex in apply(hex, to: target) },
+            onDelete: {
+                if case .slot(let index) = target { tools.removeSwatch(index) }
+                colorEdit = nil
+            },
+            onDone: { colorEdit = nil }
+        )
+    }
+
+    /// "+" adds a slot on the first pick, then keeps recoloring that slot.
+    private func apply(_ hex: String, to target: ColorEdit) {
+        switch target {
+        case .slot(let index):
+            tools.setSwatch(index, to: hex)
+        case .add:
+            if let addedSlot {
+                tools.setSwatch(addedSlot, to: hex)
+            } else {
+                addedSlot = tools.addSwatch(hex)
             }
         }
     }

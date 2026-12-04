@@ -55,6 +55,50 @@ final class ToolController {
         }
     }
 
+    // MARK: Color slots
+
+    private func updateCurrentInk(_ change: (inout InkToolSettings) -> Void) {
+        switch settings.current {
+        case .pen: change(&settings.pen)
+        case .highlighter: change(&settings.highlighter)
+        case .eraser, .lasso: break
+        }
+    }
+
+    /// Recolors slot `index` and draws with the new color.
+    func setSwatch(_ index: Int, to hex: String) {
+        updateCurrentInk { ink in
+            guard ink.swatches.indices.contains(index) else { return }
+            ink.swatches[index] = hex
+            ink.color = hex
+        }
+    }
+
+    /// Appends a slot and selects it. Returns its index, or nil when full.
+    @discardableResult
+    func addSwatch(_ hex: String) -> Int? {
+        var added: Int?
+        updateCurrentInk { ink in
+            guard ink.swatches.count < InkToolSettings.maxSwatches else { return }
+            ink.swatches.append(hex)
+            ink.color = hex
+            added = ink.swatches.count - 1
+        }
+        return added
+    }
+
+    func removeSwatch(_ index: Int) {
+        updateCurrentInk { ink in
+            guard ink.swatches.count > 1, ink.swatches.indices.contains(index) else { return }
+            ink.swatches.remove(at: index)
+        }
+    }
+
+    /// Called when the canvas changes, so drawn-with colors become recents.
+    func noteColorUsed() {
+        updateCurrentInk { ink in ink.noteUsed(ink.color) }
+    }
+
     func setWidthIndex(_ index: Int) {
         switch settings.current {
         case .pen: settings.pen.widthIndex = index

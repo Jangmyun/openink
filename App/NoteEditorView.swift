@@ -82,6 +82,12 @@ private struct NoteEditorContent: View {
                 }
             }
         }
+        .task {
+            if DebugLaunch.ui == "paper" {
+                try? await Task.sleep(for: .milliseconds(600))
+                showsPaperSettings = true
+            }
+        }
         .onDisappear { document.saveNow() }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { document.saveNow() }

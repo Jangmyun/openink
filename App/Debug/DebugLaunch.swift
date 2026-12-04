@@ -1,0 +1,24 @@
+import Foundation
+
+/// Launch arguments for checking UI on a device without touching it, e.g.
+/// `devicectl device process launch … -- -openFirstNote -debugUI colorPicker`.
+/// Debug builds only.
+enum DebugLaunch {
+    #if DEBUG
+    private static let arguments = ProcessInfo.processInfo.arguments
+
+    private static func value(for key: String) -> String? {
+        guard let index = arguments.firstIndex(of: "-\(key)"), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+    }
+
+    /// Open the most recent note on launch.
+    static let openFirstNote = arguments.contains("-openFirstNote")
+    /// A piece of UI to show once the editor appears:
+    /// `colorPicker`, `colorAdd`, `penTypes`, `placement`, `paper`.
+    static let ui = value(for: "debugUI")
+    #else
+    static let openFirstNote = false
+    static let ui: String? = nil
+    #endif
+}

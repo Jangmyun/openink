@@ -49,6 +49,41 @@ struct InkToolSettings: Codable, Equatable {
     var color: String
     /// Index into the tool's width presets.
     var widthIndex: Int
+    /// The user's color slots shown in the bar.
+    var swatches: [String]
+    /// Colors recently drawn with, newest first.
+    var recent: [String] = []
+
+    static let maxSwatches = 8
+    static let maxRecent = 10
+
+    init(inkType: InkTool, color: String, widthIndex: Int, swatches: [String]) {
+        self.inkType = inkType
+        self.color = color
+        self.widthIndex = widthIndex
+        self.swatches = swatches
+    }
+
+    private enum CodingKeys: String, CodingKey { case inkType, color, widthIndex, swatches, recent }
+
+    // Older settings have no swatches or recents; default them per tool.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        inkType = try c.decode(InkTool.self, forKey: .inkType)
+        color = try c.decode(String.self, forKey: .color)
+        widthIndex = try c.decode(Int.self, forKey: .widthIndex)
+        let defaults = inkType == .marker ? ToolPalette.highlighterDefaults : ToolPalette.penDefaults
+        swatches = try c.decodeIfPresent([String].self, forKey: .swatches) ?? defaults
+        recent = try c.decodeIfPresent([String].self, forKey: .recent) ?? []
+    }
+
+    /// Moves `hex` to the front of the recent colors.
+    mutating func noteUsed(_ hex: String) {
+        guard recent.first != hex else { return }
+        recent.removeAll { $0 == hex }
+        recent.insert(hex, at: 0)
+        if recent.count > Self.maxRecent { recent.removeLast(recent.count - Self.maxRecent) }
+    }
 }
 
 struct EraserSettings: Codable, Equatable {
@@ -61,8 +96,8 @@ struct ToolSettings: Codable, Equatable {
     var current: ToolKind = .pen
     /// Tool to return to for "switch to previous" and eraser toggles.
     var previous: ToolKind = .eraser
-    var pen = InkToolSettings(inkType: .pen, color: ToolPalette.pen[0], widthIndex: 1)
-    var highlighter = InkToolSettings(inkType: .marker, color: ToolPalette.highlighter[0], widthIndex: 1)
+    var pen = InkToolSettings(inkType: .pen, color: ToolPalette.penDefaults[0], widthIndex: 1, swatches: ToolPalette.penDefaults)
+    var highlighter = InkToolSettings(inkType: .marker, color: ToolPalette.highlighterDefaults[0], widthIndex: 1, swatches: ToolPalette.highlighterDefaults)
     var eraser = EraserSettings(mode: .stroke, widthIndex: 1)
 }
 
@@ -103,8 +138,9 @@ struct ToolbarLayout: Codable, Equatable {
 }
 
 enum ToolPalette {
-    static let pen = ["#1C1C1EFF", "#1E5AD6FF", "#D7263DFF", "#1E8E3EFF", "#8E44ADFF"]
-    static let highlighter = ["#FFE066FF", "#8CE99AFF", "#FFA8C5FF", "#74C0FCFF", "#FFC078FF"]
+    /// Starting color slots; the user can edit, add and remove them.
+    static let penDefaults = ["#1C1C1EFF", "#1E5AD6FF", "#D7263DFF"]
+    static let highlighterDefaults = ["#FFE066FF", "#8CE99AFF", "#FFA8C5FF"]
 
     /// Three width presets (thin, medium, thick) per tool, in points.
     static func widths(for tool: ToolKind, inkType: InkTool = .pen) -> [CGFloat] {
