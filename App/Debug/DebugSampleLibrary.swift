@@ -38,6 +38,7 @@ enum DebugSampleLibrary {
             var note = Note(title: sample.0, kind: .infinite, paper: papers[index % papers.count], folderID: sample.1?.id,
                             createdAt: .now.addingTimeInterval(Double(-index) * 86_400))
             note.isFavorite = sample.2
+            note.tags = sample.1 == nil ? [] : (index % 2 == 0 ? ["시험", "중요"] : ["시험"])
             if sample.0 == "칠판 노트" {
                 note.paper = PaperStyle(color: .white, pattern: .grid, spacing: .medium, customColor: "#1F3A2EFF")
             }

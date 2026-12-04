@@ -59,6 +59,12 @@ struct NoteCard: View {
                     Text(note.updatedAt.formatted(date: .abbreviated, time: .shortened))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if !note.tags.isEmpty {
+                        Text(note.tags.map { "#\($0)" }.joined(separator: " "))
+                            .font(.caption)
+                            .foregroundStyle(.tint)
+                            .lineLimit(1)
+                    }
                 }
             }
         }

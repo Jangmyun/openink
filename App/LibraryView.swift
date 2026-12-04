@@ -47,6 +47,7 @@ struct LibraryView: View {
                     onNewPageNote: { showsNewPageNote = true },
                     onSelectFolder: { selection = .folder($0) },
                     onRename: { note in ask(.renameNote(note), text: note.title) },
+                    onEditTags: { note in ask(.tags(note), text: note.tags.joined(separator: ", ")) },
                     onDelete: { deletingNote = $0 }
                 )
                 .navigationDestination(for: UUID.self) { id in
@@ -117,6 +118,7 @@ struct LibraryView: View {
             library.indexHandwriting()
             switch DebugLaunch.select {
             case "favorites": selection = .favorites
+            case let name? where name.hasPrefix("#"): selection = .tag(String(name.dropFirst()))
             case let name?: if let folder = library.folders.first(where: { $0.name == name }) { selection = .folder(folder.id) }
             case nil: break
             }
@@ -156,12 +158,14 @@ struct LibraryView: View {
         case newFolder(parent: UUID?)
         case renameFolder(Folder)
         case renameNote(NoteMetadata)
+        case tags(NoteMetadata)
 
         var title: String {
             switch self {
             case .newFolder: "새 폴더"
             case .renameFolder: "폴더 이름 변경"
             case .renameNote: "이름 변경"
+            case .tags: "태그"
             }
         }
 
@@ -169,6 +173,7 @@ struct LibraryView: View {
             switch self {
             case .newFolder, .renameFolder: "폴더 이름"
             case .renameNote: "제목"
+            case .tags: "수업, 중요"
             }
         }
 
@@ -176,6 +181,7 @@ struct LibraryView: View {
             switch self {
             case .newFolder: "만들기"
             case .renameFolder, .renameNote: "변경"
+            case .tags: "저장"
             }
         }
     }
@@ -195,6 +201,8 @@ struct LibraryView: View {
             library.renameFolder(folder.id, to: promptText)
         case .renameNote(let note):
             library.rename(note.id, to: promptText)
+        case .tags(let note):
+            library.setTags(note.id, to: Tags.parse(promptText))
         case nil:
             break
         }
@@ -248,6 +256,16 @@ private struct LibrarySidebar: View {
                         .foregroundStyle(.tint)
                 }
             }
+
+            let tags = library.tagCounts
+            if !tags.isEmpty {
+                Section("태그") {
+                    ForEach(tags, id: \.tag) { item in
+                        row(item.tag, systemImage: "number", count: item.count)
+                            .tag(LibrarySelection.tag(item.tag))
+                    }
+                }
+            }
         }
         .navigationTitle("OpenInk")
     }
@@ -277,6 +295,7 @@ private struct NoteGrid: View {
     let onNewPageNote: () -> Void
     let onSelectFolder: (UUID) -> Void
     let onRename: (NoteMetadata) -> Void
+    let onEditTags: (NoteMetadata) -> Void
     let onDelete: (NoteMetadata) -> Void
 
     private let columns = [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 28)]
@@ -346,6 +365,7 @@ private struct NoteGrid: View {
         case .all: "모든 노트"
         case .favorites: "즐겨찾기"
         case .folder(let id): library.folder(id)?.name ?? "폴더"
+        case .tag(let tag): "#\(tag)"
         }
     }
 
@@ -386,6 +406,9 @@ private struct NoteGrid: View {
         }
         Button { onRename(note) } label: {
             Label("이름 변경", systemImage: "pencil")
+        }
+        Button { onEditTags(note) } label: {
+            Label("태그…", systemImage: "number")
         }
         Menu {
             Button { library.move(note.id, to: nil) } label: {

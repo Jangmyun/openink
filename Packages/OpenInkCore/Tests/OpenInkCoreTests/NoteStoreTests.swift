@@ -211,4 +211,13 @@ import Testing
         try store.save(note)
         #expect(try store.load(note.id) == note)
     }
+
+    @Test func tagsRoundTripAndNormalize() throws {
+        var note = try sampleNote()
+        note.tags = Tags.parse("수업, #중요  시험 #수업")
+        #expect(note.tags == ["수업", "중요", "시험"])
+        try store.save(note)
+        #expect(try store.list().first?.tags == ["수업", "중요", "시험"])
+        #expect(try store.load(note.id).tags == note.tags)
+    }
 }

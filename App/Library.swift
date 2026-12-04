@@ -68,6 +68,8 @@ final class Library {
             result = notes
         case .favorites:
             result = notes.filter(\.isFavorite)
+        case .tag(let tag):
+            result = notes.filter { $0.tags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame } }
         case .folder(let id):
             if query.isEmpty {
                 result = notes.filter { $0.folderID == id }
@@ -76,9 +78,14 @@ final class Library {
                 result = notes.filter { $0.folderID.map(scope.contains) ?? false }
             }
         }
-        if !query.isEmpty {
+        if query.hasPrefix("#") {
+            // "#tag" searches tags only.
+            let tag = String(query.dropFirst())
+            result = result.filter { note in note.tags.contains { $0.localizedStandardContains(tag) } }
+        } else if !query.isEmpty {
             result = result.filter { note in
                 note.title.localizedStandardContains(query)
+                    || note.tags.contains { $0.localizedStandardContains(query) }
                     || (note.recognizedText?.localizedStandardContains(query) ?? false)
                     || (note.pdfText?.localizedStandardContains(query) ?? false)
             }
@@ -207,6 +214,25 @@ final class Library {
         perform { didSave(try store.update(noteID) { $0.folderID = folderID }, keepOrder: true) }
     }
 
+    /// Every tag in use with its note count, by name.
+    var tagCounts: [(tag: String, count: Int)] {
+        var counts: [String: (name: String, count: Int)] = [:]
+        for note in notes {
+            for tag in note.tags {
+                let key = tag.lowercased()
+                counts[key] = (counts[key]?.name ?? tag, (counts[key]?.count ?? 0) + 1)
+            }
+        }
+        return counts.values.map { (tag: $0.name, count: $0.count) }
+            .sorted { $0.tag.localizedStandardCompare($1.tag) == .orderedAscending }
+    }
+
+    func setTags(_ noteID: UUID, to tags: [String]) {
+        let tags = Tags.normalize(tags)
+        guard notes.first(where: { $0.id == noteID })?.tags != tags else { return }
+        perform { didSave(try store.update(noteID) { $0.tags = tags }, keepOrder: true) }
+    }
+
     func toggleFavorite(_ noteID: UUID) {
         perform { didSave(try store.update(noteID) { $0.isFavorite.toggle() }, keepOrder: true) }
     }
@@ -314,6 +340,7 @@ final class Library {
 enum LibrarySelection: Hashable {
     case all, favorites
     case folder(UUID)
+    case tag(String)
 }
 
 enum NoteSort: String, CaseIterable, Identifiable {

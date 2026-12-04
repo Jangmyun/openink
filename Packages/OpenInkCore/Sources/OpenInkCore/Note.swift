@@ -28,6 +28,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     public var pdfFile: String?
     /// The PDF's own text, for search.
     public var pdfText: String?
+    /// Library tags, without the leading "#".
+    public var tags: [String]
     public var createdAt: Date
     public var updatedAt: Date
     public let rootID: BlockID
@@ -51,6 +53,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         self.pageSize = nil
         self.pdfFile = nil
         self.pdfText = nil
+        self.tags = []
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.rootID = rootID
@@ -58,7 +61,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, kind, paper, folderID, isFavorite, recognizedText, pageSize, pdfFile, pdfText, createdAt, updatedAt, rootID, blocks
+        case id, title, kind, paper, folderID, isFavorite, recognizedText, pageSize, pdfFile, pdfText, tags, createdAt, updatedAt, rootID, blocks
     }
 
     /// Fields added after format version 1 shipped are decoded with defaults.
@@ -80,6 +83,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         pageSize = try c.decodeIfPresent(Size.self, forKey: .pageSize)
         pdfFile = try c.decodeIfPresent(String.self, forKey: .pdfFile)
         pdfText = try c.decodeIfPresent(String.self, forKey: .pdfText)
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
     }
 
     /// How this page note's pages are laid out for editing.
@@ -93,6 +97,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         copy.pageSize = pageSize
         copy.pdfFile = pdfFile
         copy.pdfText = pdfText
+        copy.tags = tags
         return copy
     }
 
@@ -147,12 +152,13 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     public var isFavorite: Bool
     public var recognizedText: String?
     public var pdfText: String?
+    public var tags: [String]
     public var createdAt: Date
     public var updatedAt: Date
 
     public init(formatVersion: Int, id: UUID, title: String, kind: NoteKind, paper: PaperStyle?,
                 folderID: UUID?, isFavorite: Bool, recognizedText: String? = nil, pdfText: String? = nil,
-                createdAt: Date, updatedAt: Date) {
+                tags: [String] = [], createdAt: Date, updatedAt: Date) {
         self.formatVersion = formatVersion
         self.id = id
         self.title = title
@@ -162,12 +168,13 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
         self.isFavorite = isFavorite
         self.recognizedText = recognizedText
         self.pdfText = pdfText
+        self.tags = tags
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, id, title, kind, paper, folderID, isFavorite, recognizedText, pdfText, createdAt, updatedAt
+        case formatVersion, id, title, kind, paper, folderID, isFavorite, recognizedText, pdfText, tags, createdAt, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -182,6 +189,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
             isFavorite: try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false,
             recognizedText: try c.decodeIfPresent(String.self, forKey: .recognizedText),
             pdfText: try c.decodeIfPresent(String.self, forKey: .pdfText),
+            tags: try c.decodeIfPresent([String].self, forKey: .tags) ?? [],
             createdAt: try c.decode(Date.self, forKey: .createdAt),
             updatedAt: try c.decode(Date.self, forKey: .updatedAt)
         )
@@ -192,7 +200,7 @@ extension Note {
     public var metadata: NoteMetadata {
         NoteMetadata(formatVersion: NoteMetadata.currentFormatVersion, id: id, title: title, kind: kind, paper: paper,
                      folderID: folderID, isFavorite: isFavorite, recognizedText: recognizedText, pdfText: pdfText,
-                     createdAt: createdAt, updatedAt: updatedAt)
+                     tags: tags, createdAt: createdAt, updatedAt: updatedAt)
     }
 }
 
@@ -202,5 +210,27 @@ extension Note {
         blocks.values.compactMap { block in
             if case .image(let file, _) = block.content { file } else { nil }
         }
+    }
+}
+
+public enum Tags {
+    /// Tags typed by a person: "#" and surrounding spaces removed, empty and
+    /// repeated tags (ignoring case) dropped, order kept.
+    public static func normalize<S: Sequence>(_ tags: S) -> [String] where S.Element == String {
+        var seen: Set<String> = []
+        var result: [String] = []
+        for tag in tags {
+            let clean = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+                .trimmingCharacters(in: .whitespaces)
+            guard !clean.isEmpty, seen.insert(clean.lowercased()).inserted else { continue }
+            result.append(clean)
+        }
+        return result
+    }
+
+    /// Splits "수업, #중요 시험" into tags (commas, spaces and "#" separate).
+    public static func parse(_ text: String) -> [String] {
+        normalize(text.components(separatedBy: CharacterSet(charactersIn: ", #\n")))
     }
 }
