@@ -15,6 +15,7 @@ struct LibraryView: View {
     @State private var deletingNote: NoteMetadata?
     @State private var deletingFolder: Folder?
     @State private var importsPDF = false
+    @State private var showsSettings = false
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -26,6 +27,13 @@ struct LibraryView: View {
                 onDeleteFolder: { deletingFolder = $0 }
             )
             .toolbar(removing: path.isEmpty ? nil : .sidebarToggle)
+            .toolbar {
+                ToolbarItem(placement: .bottomBar) {
+                    Button { showsSettings = true } label: {
+                        Label("설정", systemImage: "gearshape")
+                    }
+                }
+            }
         } detail: {
             NavigationStack(path: $path) {
                 NoteGrid(
@@ -43,6 +51,9 @@ struct LibraryView: View {
                     NoteEditorView(id: id, library: library)
                 }
             }
+        }
+        .sheet(isPresented: $showsSettings) {
+            SettingsView(library: library)
         }
         .fileImporter(isPresented: $importsPDF, allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result, let id = library.importPDF(url, in: currentFolder) {
@@ -100,6 +111,7 @@ struct LibraryView: View {
             case nil: break
             }
             if let text = DebugLaunch.search { search = text }
+            if DebugLaunch.ui == "settings" { showsSettings = true }
             if let title = DebugLaunch.openTitle, let note = library.notes.first(where: { $0.title == title }) {
                 try? await Task.sleep(for: .milliseconds(800))
                 open(note.id)

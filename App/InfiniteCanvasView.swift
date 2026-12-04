@@ -74,6 +74,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.apply(pages)
         container.pdfView.show(pdf, pages: pages)
         container.canvas.tool = tool
+        container.canvas.drawingPolicy = AppSettings.shared.fingerDrawing ? .anyInput : .default
         if let replacement, replacement.id != context.coordinator.appliedReplacement {
             context.coordinator.appliedReplacement = replacement.id
             context.coordinator.strokeCount = replacement.drawing.strokes.count
@@ -121,12 +122,12 @@ struct InfiniteCanvasView: UIViewRepresentable {
             let hold = HoldToSnapRecognizer(target: nil, action: nil)
             hold.delegate = self
             hold.onHoldReached = { [weak self, weak canvas] location in
-                guard let self, let canvas, self.tools.currentInk != nil else { return }
+                guard let self, let canvas, self.tools.currentInk != nil, AppSettings.shared.shapeSnapping else { return }
                 self.feedback.alignmentOccurred(at: location)
                 _ = canvas
             }
             hold.onHoldEnded = { [weak self, weak canvas] in
-                guard let self, let canvas, self.tools.currentInk != nil else { return }
+                guard let self, let canvas, self.tools.currentInk != nil, AppSettings.shared.shapeSnapping else { return }
                 // The stroke may land just before or just after the touch ends.
                 if Date.now.timeIntervalSince(self.lastStrokeAdded) < 0.3 {
                     self.snapLastStroke(in: canvas)
@@ -180,10 +181,12 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
 
         @objc private func twoFingerTap(_ recognizer: UITapGestureRecognizer) {
+            guard AppSettings.shared.fingerTapUndo else { return }
             tools.undoFromGesture()
         }
 
         @objc private func threeFingerTap(_ recognizer: UITapGestureRecognizer) {
+            guard AppSettings.shared.fingerTapUndo else { return }
             tools.redoFromGesture()
         }
 

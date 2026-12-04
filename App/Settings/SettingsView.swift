@@ -1,0 +1,72 @@
+import OpenInkCore
+import SwiftUI
+
+/// App settings: writing behavior, new-note defaults, and about.
+struct SettingsView: View {
+    @Bindable var library: Library
+    @Bindable private var settings = AppSettings.shared
+    @Environment(\.dismiss) private var dismiss
+
+    private let repository = URL(string: "https://github.com/Jangmyun/openink")!
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle(isOn: $settings.fingerDrawing) {
+                        Label("손가락으로 그리기", systemImage: "hand.point.up.left")
+                    }
+                    Toggle(isOn: $settings.shapeSnapping) {
+                        Label("그리고 멈추면 도형으로 보정", systemImage: "triangle")
+                    }
+                    Toggle(isOn: $settings.fingerTapUndo) {
+                        Label("두 손가락 탭 실행 취소 · 세 손가락 탭 다시 실행", systemImage: "hand.tap")
+                    }
+                } header: {
+                    Text("필기")
+                } footer: {
+                    Text("손가락으로 그리기를 끄면 Apple Pencil로만 쓰고 손가락으로는 화면을 움직입니다.")
+                }
+
+                Section("새 노트") {
+                    NavigationLink {
+                        PaperSettingsView(paper: $library.defaultPaper, isDefault: true, makeDefault: {}, showsDefaultButton: false)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            .padding(.top, 12)
+                            .navigationTitle("기본 종이")
+                    } label: {
+                        HStack {
+                            Label("기본 종이", systemImage: "doc.plaintext")
+                            Spacer()
+                            Image(uiImage: PaperRenderer.swatch(library.defaultPaper, size: CGSize(width: 44, height: 32), scale: 0.6))
+                                .clipShape(.rect(cornerRadius: 4))
+                                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.separator, lineWidth: 0.5))
+                        }
+                    }
+                }
+
+                Section("정보") {
+                    LabeledContent("버전", value: version)
+                    LabeledContent("라이선스", value: "MIT")
+                    Link(destination: repository) {
+                        Label("GitHub에서 소스 보기", systemImage: "chevron.left.forwardslash.chevron.right")
+                    }
+                }
+            }
+            .navigationTitle("설정")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("완료") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(short) (\(build))"
+    }
+}

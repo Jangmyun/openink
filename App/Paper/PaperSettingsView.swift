@@ -6,6 +6,8 @@ struct PaperSettingsView: View {
     @Binding var paper: PaperStyle
     var isDefault: Bool
     var makeDefault: () -> Void
+    /// Hidden when this view edits the default itself.
+    var showsDefaultButton = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -80,13 +82,15 @@ struct PaperSettingsView: View {
                 .disabled(paper.pattern == .blank)
             }
 
-            Divider()
+            if showsDefaultButton {
+                Divider()
 
-            Button(action: makeDefault) {
-                Label(isDefault ? "새 노트 기본값과 같음" : "새 노트 기본값으로 지정",
-                      systemImage: isDefault ? "checkmark.circle" : "star")
+                Button(action: makeDefault) {
+                    Label(isDefault ? "새 노트 기본값과 같음" : "새 노트 기본값으로 지정",
+                          systemImage: isDefault ? "checkmark.circle" : "star")
+                }
+                .disabled(isDefault)
             }
-            .disabled(isDefault)
         }
         .padding(20)
         .frame(width: 320)
