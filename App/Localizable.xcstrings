@@ -581,6 +581,26 @@
         }
       }
     },
+    "발췌한 영역을 복사했습니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied the excerpt"
+          }
+        }
+      }
+    },
+    "발췌할 영역을 끌어서 고르세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag over the area to excerpt"
+          }
+        }
+      }
+    },
     "방향": {
       "localizations": {
         "en": {
@@ -1121,6 +1141,16 @@
         }
       }
     },
+    "영역 발췌 (이미지로 복사)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excerpt Area (Copy as Image)"
+          }
+        }
+      }
+    },
     "오류": {
       "localizations": {
         "en": {
@@ -1297,6 +1327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rename"
+          }
+        }
+      }
+    },
+    "이미지 붙여넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste Image"
           }
         }
       }

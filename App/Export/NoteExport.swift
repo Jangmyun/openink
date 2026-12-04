@@ -146,3 +146,37 @@ struct NoteImageExport: Transferable {
         }
     }
 }
+
+extension NoteSnapshot {
+    /// Everything in `region` (canvas points) as an image: paper, PDF pages,
+    /// pictures, text and ink. Used for excerpts.
+    nonisolated func image(of region: CGRect, scale: CGFloat = 2) -> UIImage {
+        let size = CGSize(width: region.width * scale, height: region.height * scale)
+        var ink = UIImage()
+        UITraitCollection(userInterfaceStyle: paper.inkStyle).performAsCurrent {
+            ink = drawing.image(from: region, scale: scale)
+        }
+        let document = pdf.flatMap { CGPDFDocument($0 as CFURL) }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let cg = context.cgContext
+            PaperRenderer.draw(paper, pages: pages, visible: region, scale: scale, size: size, in: cg)
+            if let pages, let document {
+                for index in 0..<pages.count {
+                    let frame = CGRect(pages.layout.frame(ofPage: index))
+                    guard frame.intersects(region), let pdfIndex = pages.pdfPage(index),
+                          let page = document.page(at: pdfIndex + 1) else { continue }
+                    let onImage = CGRect(x: (frame.minX - region.minX) * scale, y: (frame.minY - region.minY) * scale,
+                                         width: frame.width * scale, height: frame.height * scale)
+                    cg.saveGState()
+                    cg.clip(to: CGRect(origin: .zero, size: size))
+                    PDFPageRenderer.draw(page, in: onImage, context: cg)
+                    cg.restoreGState()
+                }
+            }
+            drawImages(in: region, scale: scale)
+            ink.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}

@@ -64,6 +64,7 @@ private struct NoteEditorContent: View {
     @State private var viewCommand: CanvasViewCommand?
     @State private var photo: PhotosPickerItem?
     @State private var picksPhoto = false
+    @State private var excerpting = false
     @State private var showsZoomWindow = false
     @State private var minimap = MinimapModel()
     @AppStorage("showsMinimap") private var storedShowsMinimap = false
@@ -130,6 +131,25 @@ private struct NoteEditorContent: View {
         }
     }
 
+    /// Copies what's inside `rect` (screen points over the canvas) as an image.
+    private func excerpt(_ rect: CGRect) {
+        guard let canvas = tools.canvas else { return }
+        let zoom = canvas.zoomScale
+        let region = CGRect(x: (rect.minX + canvas.contentOffset.x) / zoom, y: (rect.minY + canvas.contentOffset.y) / zoom,
+                            width: rect.width / zoom, height: rect.height / zoom)
+        let snapshot = document.snapshot
+        Task {
+            let image = await Task.detached(priority: .userInitiated) { snapshot.image(of: region) }.value
+            UIPasteboard.general.image = image
+            tools.notify(String(localized: "발췌한 영역을 복사했습니다"), symbol: "crop")
+        }
+    }
+
+    private func pasteImage() {
+        guard let image = UIPasteboard.general.image else { return }
+        document.addImage(image, at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000))
+    }
+
     var body: some View {
         EditorToolbarHost(tools: tools, paper: document.paper) {
             InfiniteCanvasView(
@@ -184,6 +204,16 @@ private struct NoteEditorContent: View {
                         viewCommand = CanvasViewCommand(kind: .center(point))
                     }
                     .padding(16)
+                }
+            }
+            .overlay {
+                if excerpting {
+                    ExcerptOverlay { rect in
+                        excerpt(rect)
+                        excerpting = false
+                    } onCancel: {
+                        excerpting = false
+                    }
                 }
             }
             .overlay(alignment: .bottom) {
@@ -247,6 +277,14 @@ private struct NoteEditorContent: View {
                     Button { picksPhoto = true } label: {
                         Label("사진", systemImage: "photo")
                     }
+                    Divider()
+                    Button { excerpting = true } label: {
+                        Label("영역 발췌 (이미지로 복사)", systemImage: "crop")
+                    }
+                    Button { pasteImage() } label: {
+                        Label("이미지 붙여넣기", systemImage: "doc.on.clipboard")
+                    }
+                    .disabled(!UIPasteboard.general.hasImages)
                 } label: {
                     Label("넣기", systemImage: "plus")
                 }
@@ -377,6 +415,20 @@ private struct NoteEditorContent: View {
             if DebugLaunch.ui == "pages" {
                 try? await Task.sleep(for: .milliseconds(700))
                 showsPages = true
+            }
+            if DebugLaunch.ui == "excerpt" {
+                // Excerpt the middle of the screen, then paste it.
+                try? await Task.sleep(for: .milliseconds(900))
+                if let canvas = tools.canvas {
+                    let b = canvas.bounds
+                    excerpt(CGRect(x: b.midX - 250, y: b.midY - 150, width: 500, height: 300))
+                    try? await Task.sleep(for: .milliseconds(800))
+                    pasteImage()
+                }
+            }
+            if DebugLaunch.ui == "excerptOverlay" {
+                try? await Task.sleep(for: .milliseconds(700))
+                excerpting = true
             }
             if DebugLaunch.ui == "bookmark" {
                 try? await Task.sleep(for: .milliseconds(700))

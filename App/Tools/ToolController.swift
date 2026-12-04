@@ -271,6 +271,11 @@ final class ToolController {
         }
     }
 
+    /// A brief on-screen message, like gesture feedback.
+    func notify(_ text: String, symbol: String) {
+        show(Feedback(text: text, symbol: symbol))
+    }
+
     private func show(_ new: Feedback) {
         feedback = new
         feedbackTask?.cancel()
