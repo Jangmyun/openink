@@ -88,10 +88,14 @@ final class TextEditingView: UIView, UITextViewDelegate {
     var onEnd: ((BlockID) -> Void)?
     /// The box moved or grew on screen.
     var onLayout: (() -> Void)?
+    var onFontSize: ((BlockID, CGFloat) -> Void)?
+
+    static let fontSizes: [(name: String, size: CGFloat)] = [("작게", 16), ("보통", 22), ("크게", 30), ("제목", 40)]
 
     private(set) var editing: CanvasText?
     private let textView = UITextView()
     private let grip = UIView()
+    private let styleButton = UIButton(type: .system)
     private var contentOffset: CGPoint = .zero
     private var zoomScale: CGFloat = 1
     private var dragStart: (origin: CGPoint, point: CGPoint)?
@@ -121,6 +125,48 @@ final class TextEditingView: UIView, UITextViewDelegate {
         grip.addSubview(icon)
         grip.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(drag(_:))))
         addSubview(grip)
+
+        var configuration = UIButton.Configuration.filled()
+        configuration.image = UIImage(systemName: "textformat.size", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .bold))
+        configuration.cornerStyle = .capsule
+        configuration.contentInsets = .zero
+        styleButton.configuration = configuration
+        styleButton.accessibilityLabel = "텍스트 상자 옵션"
+        styleButton.showsMenuAsPrimaryAction = true
+        styleButton.isHidden = true
+        addSubview(styleButton)
+    }
+
+    private func updateMenu() {
+        guard let editing else { return }
+        let sizes = Self.fontSizes.map { option in
+            UIAction(title: option.name, state: editing.fontSize == option.size ? .on : .off) { [weak self] _ in
+                self?.setFontSize(option.size)
+            }
+        }
+        styleButton.menu = UIMenu(children: [
+            UIMenu(title: "글자 크기", options: .displayInline, children: sizes),
+            UIAction(title: "상자 삭제", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+                self?.deleteBox()
+            },
+        ])
+    }
+
+    private func setFontSize(_ size: CGFloat) {
+        guard let id = editing?.id else { return }
+        editing?.fontSize = size
+        layout()
+        updateMenu()
+        onFontSize?(id, size)
+        onLayout?()
+    }
+
+    /// An emptied box is removed when editing ends.
+    private func deleteBox() {
+        guard let id = editing?.id else { return }
+        textView.text = ""
+        onChange?(id, "")
+        endEditing()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -130,6 +176,7 @@ final class TextEditingView: UIView, UITextViewDelegate {
         editing = text
         textView.isHidden = text == nil
         grip.isHidden = text == nil
+        styleButton.isHidden = text == nil
         guard let text else {
             textView.resignFirstResponder()
             return
@@ -137,6 +184,7 @@ final class TextEditingView: UIView, UITextViewDelegate {
         if started || textView.text != text.text { textView.text = text.text }
         textView.textColor = color
         layout()
+        updateMenu()
         if started {
             DispatchQueue.main.async {
                 self.textView.becomeFirstResponder()
@@ -160,6 +208,7 @@ final class TextEditingView: UIView, UITextViewDelegate {
         textView.frame = CGRect(x: editing.origin.x * zoomScale - contentOffset.x, y: editing.origin.y * zoomScale - contentOffset.y,
                                 width: width, height: height)
         grip.frame = CGRect(x: textView.frame.minX - 11, y: textView.frame.minY - 26, width: 22, height: 22)
+        styleButton.frame = CGRect(x: grip.frame.maxX + 8, y: grip.frame.minY, width: 22, height: 22)
     }
 
     /// The box being edited, in screen coordinates.
@@ -168,12 +217,14 @@ final class TextEditingView: UIView, UITextViewDelegate {
     /// Only the text view and grip take touches.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard editing != nil else { return nil }
+        if styleButton.frame.insetBy(dx: -8, dy: -8).contains(point) { return styleButton }
         if grip.frame.insetBy(dx: -10, dy: -10).contains(point) { return grip }
         return textView.frame.contains(point) ? textView.hitTest(convert(point, to: textView), with: event) : nil
     }
 
     func contains(screenPoint point: CGPoint) -> Bool {
-        editing != nil && (textView.frame.contains(point) || grip.frame.insetBy(dx: -10, dy: -10).contains(point))
+        editing != nil && (textView.frame.contains(point) || grip.frame.insetBy(dx: -10, dy: -10).contains(point)
+                           || styleButton.frame.insetBy(dx: -8, dy: -8).contains(point))
     }
 
     func endEditing() {

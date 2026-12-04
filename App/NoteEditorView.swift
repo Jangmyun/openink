@@ -120,6 +120,7 @@ private struct NoteEditorContent: View {
                 onEditText: { document.editText($0) },
                 onChangeText: { document.changeText($0, to: $1) },
                 onMoveText: { document.moveText($0, to: $1) },
+                onTextFontSize: { document.setTextFontSize($0, $1) },
                 onEndText: { document.endText($0) },
                 onVisiblePage: { document.visiblePageChanged($0) },
                 zoomWindow: showsZoomWindow,
@@ -306,6 +307,7 @@ private struct NoteEditorContent: View {
                 let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
                 document.addText(at: CGPoint(x: center.x, y: center.y - 200))
                 if let id = document.editingText { document.changeText(id, to: "회의 메모\n· 다음 주 금요일까지 시안 공유\n· OpenInk 텍스트 상자 테스트") }
+                if let id = document.editingText { document.setTextFontSize(id, 30) }
                 document.addText(at: CGPoint(x: center.x, y: center.y + 150))
                 if let id = document.editingText { document.changeText(id, to: "편집 중인 상자") }
             }

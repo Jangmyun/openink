@@ -158,6 +158,12 @@ final class NoteDocument {
         textsChanged()
     }
 
+    func setTextFontSize(_ id: BlockID, _ size: CGFloat) {
+        guard let index = texts.firstIndex(where: { $0.id == id }) else { return }
+        texts[index].fontSize = size
+        textsChanged()
+    }
+
     /// Stops editing; a box left empty is removed.
     func endText(_ id: BlockID) {
         guard editingText == id else { return }
