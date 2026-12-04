@@ -184,8 +184,8 @@ extension ImageSelectionView: @preconcurrency UIEditMenuInteractionDelegate {
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let id = selection?.id else { return nil }
         return UIMenu(children: [
-            UIAction(title: "완료", image: UIImage(systemName: "checkmark")) { [weak self] _ in self?.onDeselect?() },
-            UIAction(title: "삭제", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+            UIAction(title: String(localized: "완료"), image: UIImage(systemName: "checkmark")) { [weak self] _ in self?.onDeselect?() },
+            UIAction(title: String(localized: "삭제"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                 self?.onDelete?(id)
             },
         ])

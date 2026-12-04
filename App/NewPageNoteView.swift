@@ -9,7 +9,7 @@ struct NewPageNoteView: View {
     enum PageFormat: String, CaseIterable, Identifiable {
         case a4, letter
         var id: Self { self }
-        var label: String { self == .a4 ? "A4" : "레터" }
+        var label: String { self == .a4 ? "A4" : String(localized: "레터") }
         /// Portrait size at the editor's page width.
         var portrait: Size { self == .a4 ? PageLayout.a4 : Size(width: 820, height: 1061) }
     }

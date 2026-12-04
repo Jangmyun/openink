@@ -39,8 +39,8 @@ struct ToolBarView: View {
             handle
 
             group {
-                iconButton("실행 취소", "arrow.uturn.backward", enabled: tools.canUndo) { tools.undo() }
-                iconButton("다시 실행", "arrow.uturn.forward", enabled: tools.canRedo) { tools.redo() }
+                iconButton(String(localized: "실행 취소"), "arrow.uturn.backward", enabled: tools.canUndo) { tools.undo() }
+                iconButton(String(localized: "다시 실행"), "arrow.uturn.forward", enabled: tools.canRedo) { tools.redo() }
             }
 
             separator
@@ -103,7 +103,7 @@ struct ToolBarView: View {
                                      selected: tools.isCurrent(favorite))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("즐겨찾기 \(favorite.tool == .highlighter ? "형광펜" : favorite.inkType.penLabel)")
+                    .accessibilityLabel(String(localized: "즐겨찾기 \(favorite.tool == .highlighter ? ToolKind.highlighter.label : favorite.inkType.penLabel)"))
                     .contextMenu {
                         Button(role: .destructive) { tools.removeFavorite(favorite.id) } label: {
                             Label("즐겨찾기에서 제거", systemImage: "star.slash")
@@ -278,7 +278,7 @@ struct ToolBarView: View {
                     Button {
                         mode.wrappedValue = option
                     } label: {
-                        Text(option == .stroke ? "획" : "부분")
+                        Text(option == .stroke ? String(localized: "획") : String(localized: "부분"))
                             .font(.caption.weight(.semibold))
                             .frame(width: 40, height: 30)
                             .background(mode.wrappedValue == option ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
@@ -365,7 +365,7 @@ struct ToolBarView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("색 \(index + 1)")
-                .accessibilityHint(selected == hex ? "다시 누르면 색을 바꿉니다" : "")
+                .accessibilityHint(selected == hex ? String(localized: "다시 누르면 색을 바꿉니다") : "")
                 .accessibilityAddTraits(selected == hex ? .isSelected : [])
                 .popover(isPresented: editBinding(.slot(index))) {
                     colorEditor(for: .slot(index))
@@ -462,7 +462,7 @@ struct ToolBarView: View {
                         .background(tools.currentWidthIndex == index ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(["가늘게", "보통", "굵게"][min(index, 2)])
+                .accessibilityLabel([String(localized: "가늘게"), String(localized: "보통"), String(localized: "굵게")][min(index, 2)])
                 .accessibilityAddTraits(tools.currentWidthIndex == index ? .isSelected : [])
             }
         }

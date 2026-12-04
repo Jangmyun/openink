@@ -70,7 +70,8 @@
 - [x] 앱이 백그라운드에서 종료됐다 다시 열리면 보던 노트로 복귀 (SceneStorage, 앱 전환기에서 직접 끄면 라이브러리부터) — 실기기 손 확인 필요
 - [x] 페이지 북마크: 페이지 메뉴에서 북마크·이동, 페이지 목록·페이지 표시에 리본, 페이지를 옮기거나 지워도 그 페이지를 따라감
 - [ ] PDF: 필기를 벡터로 내보내기
-- [ ] UI 문자열 String Catalog로 옮기기 (영어 기본 + 한국어)
+- [x] UI 문자열 String Catalog (App/Localizable.xcstrings): 한국어 원문 + 영어 번역 201개, UIKit·String 값은 String(localized:)
+- [ ] 새 문자열 추가 시: `xcodebuild -exportLocalizations`로 키 확인 후 카탈로그에 영어 추가
 - [ ] 획 묶음 → 잉크 블록 분할 규칙 정하기 (시간 간격? 거리?)
 - [ ] y-octo iOS 빌드 시제품: 수천 개 잉크 블록에서 문서 크기·속도 측정
 - [ ] 무한 캔버스 렌더러 방향 결정 (PencilKit 유지 vs Metal 타일)

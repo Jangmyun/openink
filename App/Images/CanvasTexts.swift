@@ -90,7 +90,7 @@ final class TextEditingView: UIView, UITextViewDelegate {
     var onLayout: (() -> Void)?
     var onFontSize: ((BlockID, CGFloat) -> Void)?
 
-    static let fontSizes: [(name: String, size: CGFloat)] = [("작게", 16), ("보통", 22), ("크게", 30), ("제목", 40)]
+    static let fontSizes: [(name: String, size: CGFloat)] = [(String(localized: "작게"), 16), (String(localized: "보통"), 22), (String(localized: "크게"), 30), (String(localized: "제목"), 40)]
 
     private(set) var editing: CanvasText?
     private let textView = UITextView()
@@ -131,7 +131,7 @@ final class TextEditingView: UIView, UITextViewDelegate {
         configuration.cornerStyle = .capsule
         configuration.contentInsets = .zero
         styleButton.configuration = configuration
-        styleButton.accessibilityLabel = "텍스트 상자 옵션"
+        styleButton.accessibilityLabel = String(localized: "텍스트 상자 옵션")
         styleButton.showsMenuAsPrimaryAction = true
         styleButton.isHidden = true
         addSubview(styleButton)
@@ -145,8 +145,8 @@ final class TextEditingView: UIView, UITextViewDelegate {
             }
         }
         styleButton.menu = UIMenu(children: [
-            UIMenu(title: "글자 크기", options: .displayInline, children: sizes),
-            UIAction(title: "상자 삭제", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+            UIMenu(title: String(localized: "글자 크기"), options: .displayInline, children: sizes),
+            UIAction(title: String(localized: "상자 삭제"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                 self?.deleteBox()
             },
         ])

@@ -27,15 +27,15 @@ struct NoteEditorView: View {
             guard document == nil else { return }
             // Two editors on one note would overwrite each other's saves.
             if library.openNotes.contains(id) {
-                loadError = "이 노트는 다른 창에서 열려 있습니다."
+                loadError = String(localized: "이 노트는 다른 창에서 열려 있습니다.")
                 return
             }
             // A window restored by the system may outlive its note.
             guard library.notes.contains(where: { $0.id == id }) else {
                 if library.trash.contains(where: { $0.note.id == id }) {
-                    loadError = "이 노트는 최근 삭제됨에 있습니다. 라이브러리에서 복원할 수 있습니다."
+                    loadError = String(localized: "이 노트는 최근 삭제됨에 있습니다. 라이브러리에서 복원할 수 있습니다.")
                 } else {
-                    loadError = "이 노트는 삭제되었거나 찾을 수 없습니다."
+                    loadError = String(localized: "이 노트는 삭제되었거나 찾을 수 없습니다.")
                     onMissing?()
                 }
                 return
@@ -88,7 +88,7 @@ private struct NoteEditorContent: View {
             }
             let bookmarked = document.bookmarks.contains(document.visiblePage)
             Button { document.toggleBookmark(document.visiblePage) } label: {
-                Label(bookmarked ? "북마크 해제" : "이 페이지 북마크", systemImage: bookmarked ? "bookmark.slash" : "bookmark")
+                Label(bookmarked ? String(localized: "북마크 해제") : String(localized: "이 페이지 북마크"), systemImage: bookmarked ? "bookmark.slash" : "bookmark")
             }
             if !document.bookmarks.isEmpty {
                 Menu {
@@ -274,7 +274,7 @@ private struct NoteEditorContent: View {
                         Label("PDF로 내보내기", systemImage: "doc.richtext")
                     }
                     ShareLink(item: document.imageExport, preview: SharePreview(document.title, image: Image(systemName: "photo"))) {
-                        Label(document.pages == nil ? "이미지로 내보내기" : "이 페이지를 이미지로", systemImage: "photo")
+                        Label(document.pages == nil ? String(localized: "이미지로 내보내기") : String(localized: "이 페이지를 이미지로"), systemImage: "photo")
                     }
                 } label: {
                     Label("내보내기", systemImage: "square.and.arrow.up")

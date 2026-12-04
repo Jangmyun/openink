@@ -9,10 +9,10 @@ enum ToolKind: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .pen: "펜"
-        case .highlighter: "형광펜"
-        case .eraser: "지우개"
-        case .lasso: "올가미"
+        case .pen: String(localized: "펜")
+        case .highlighter: String(localized: "형광펜")
+        case .eraser: String(localized: "지우개")
+        case .lasso: String(localized: "올가미")
         }
     }
 
@@ -36,8 +36,8 @@ enum EraserMode: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .stroke: "획 지우개"
-        case .pixel: "부분 지우개"
+        case .stroke: String(localized: "획 지우개")
+        case .pixel: String(localized: "부분 지우개")
         }
     }
 }
@@ -142,11 +142,11 @@ enum ToolbarPlacement: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .top: "위쪽"
-        case .bottom: "아래쪽"
-        case .leading: "왼쪽"
-        case .trailing: "오른쪽"
-        case .floating: "플로팅"
+        case .top: String(localized: "위쪽")
+        case .bottom: String(localized: "아래쪽")
+        case .leading: String(localized: "왼쪽")
+        case .trailing: String(localized: "오른쪽")
+        case .floating: String(localized: "플로팅")
         }
     }
 
@@ -208,13 +208,13 @@ enum ToolPalette {
 extension InkTool {
     var penLabel: String {
         switch self {
-        case .pen: "볼펜"
-        case .fountainPen: "만년필"
-        case .pencil: "연필"
-        case .monoline: "모노라인"
-        case .marker: "형광펜"
-        case .watercolor: "수채화"
-        case .crayon: "크레용"
+        case .pen: String(localized: "볼펜")
+        case .fountainPen: String(localized: "만년필")
+        case .pencil: String(localized: "연필")
+        case .monoline: String(localized: "모노라인")
+        case .marker: String(localized: "형광펜")
+        case .watercolor: String(localized: "수채화")
+        case .crayon: String(localized: "크레용")
         }
     }
 }

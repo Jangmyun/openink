@@ -18,6 +18,6 @@ struct LibraryBackup: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { wrapper }
 
     static var defaultName: String {
-        "OpenInk 백업 \(Date.now.formatted(.iso8601.year().month().day()))"
+        String(localized: "OpenInk 백업 \(Date.now.formatted(.iso8601.year().month().day()))")
     }
 }

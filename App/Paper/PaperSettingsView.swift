@@ -17,7 +17,7 @@ struct PaperSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            section("종이 색") {
+            section(String(localized: "종이 색")) {
                 HStack(spacing: 8) {
                     ForEach(PaperColor.allCases) { color in
                         let selected = paper.customColor == nil && paper.color == color
@@ -53,7 +53,7 @@ struct PaperSettingsView: View {
                 }
             }
 
-            section("패턴") {
+            section(String(localized: "패턴")) {
                 HStack(spacing: patterns.count > 4 ? 6 : 12) {
                     ForEach(patterns) { pattern in
                         Button {
@@ -80,7 +80,7 @@ struct PaperSettingsView: View {
                 }
             }
 
-            section("간격") {
+            section(String(localized: "간격")) {
                 Picker("간격", selection: $paper.spacing) {
                     ForEach(PaperSpacing.allCases) { Text($0.label).tag($0) }
                 }
@@ -92,7 +92,7 @@ struct PaperSettingsView: View {
                 Divider()
 
                 Button(action: makeDefault) {
-                    Label(isDefault ? "새 노트 기본값과 같음" : "새 노트 기본값으로 지정",
+                    Label(isDefault ? String(localized: "새 노트 기본값과 같음") : String(localized: "새 노트 기본값으로 지정"),
                           systemImage: isDefault ? "checkmark.circle" : "star")
                 }
                 .disabled(isDefault)
@@ -124,11 +124,11 @@ struct PaperSettingsView: View {
 extension PaperColor {
     var label: String {
         switch self {
-        case .white: "흰색"
-        case .ivory: "아이보리"
-        case .mist: "연회색"
-        case .slate: "슬레이트"
-        case .black: "검정"
+        case .white: String(localized: "흰색")
+        case .ivory: String(localized: "아이보리")
+        case .mist: String(localized: "연회색")
+        case .slate: String(localized: "슬레이트")
+        case .black: String(localized: "검정")
         }
     }
 }
@@ -136,11 +136,11 @@ extension PaperColor {
 extension PaperPattern {
     var label: String {
         switch self {
-        case .blank: "없음"
-        case .dots: "점"
-        case .grid: "모눈"
-        case .lines: "줄"
-        case .cornell: "코넬"
+        case .blank: String(localized: "없음")
+        case .dots: String(localized: "점")
+        case .grid: String(localized: "모눈")
+        case .lines: String(localized: "줄")
+        case .cornell: String(localized: "코넬")
         }
     }
 }
@@ -148,9 +148,9 @@ extension PaperPattern {
 extension PaperSpacing {
     var label: String {
         switch self {
-        case .narrow: "좁게"
-        case .medium: "보통"
-        case .wide: "넓게"
+        case .narrow: String(localized: "좁게")
+        case .medium: String(localized: "보통")
+        case .wide: String(localized: "넓게")
         }
     }
 }

@@ -254,9 +254,9 @@ final class ToolController {
         refreshUndoState()
         if canUndo {
             undo()
-            show(Feedback(text: "실행 취소", symbol: "arrow.uturn.backward"))
+            show(Feedback(text: String(localized: "실행 취소"), symbol: "arrow.uturn.backward"))
         } else {
-            show(Feedback(text: "실행 취소할 항목 없음", symbol: "arrow.uturn.backward"))
+            show(Feedback(text: String(localized: "실행 취소할 항목 없음"), symbol: "arrow.uturn.backward"))
         }
     }
 
@@ -265,9 +265,9 @@ final class ToolController {
         refreshUndoState()
         if canRedo {
             redo()
-            show(Feedback(text: "다시 실행", symbol: "arrow.uturn.forward"))
+            show(Feedback(text: String(localized: "다시 실행"), symbol: "arrow.uturn.forward"))
         } else {
-            show(Feedback(text: "다시 실행할 항목 없음", symbol: "arrow.uturn.forward"))
+            show(Feedback(text: String(localized: "다시 실행할 항목 없음"), symbol: "arrow.uturn.forward"))
         }
     }
 

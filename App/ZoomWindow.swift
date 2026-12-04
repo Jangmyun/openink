@@ -56,9 +56,9 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
         panel.addSubview(canvas)
 
         controls = UIStackView(arrangedSubviews: [
-            button("chevron.left", label: "왼쪽으로") { [weak self] in self?.step(-1) },
-            button("chevron.right", label: "오른쪽으로") { [weak self] in self?.step(1) },
-            button("return", label: "다음 줄") { [weak self] in self?.newLine() },
+            button("chevron.left", label: String(localized: "왼쪽으로")) { [weak self] in self?.step(-1) },
+            button("chevron.right", label: String(localized: "오른쪽으로")) { [weak self] in self?.step(1) },
+            button("return", label: String(localized: "다음 줄")) { [weak self] in self?.newLine() },
         ])
         controls.axis = .vertical
         controls.spacing = 8

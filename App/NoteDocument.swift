@@ -61,7 +61,7 @@ final class NoteDocument {
         let height = width * image.size.height / max(image.size.width, 1)
         let item = CanvasImage(id: BlockID(), file: file,
                                frame: CGRect(x: center.x - width / 2, y: center.y - height / 2, width: width, height: height))
-        insertImage(item, at: images.endIndex, name: "사진 넣기")
+        insertImage(item, at: images.endIndex, name: String(localized: "사진 넣기"))
         selectedImage = item.id
     }
 
@@ -74,12 +74,12 @@ final class NoteDocument {
 
     func imageMoved(_ id: BlockID, from start: CGRect) {
         guard let frame = images.first(where: { $0.id == id })?.frame else { return }
-        registerUndo("사진 이동") { $0.setImageFrame(id, start, redo: frame) }
+        registerUndo(String(localized: "사진 이동")) { $0.setImageFrame(id, start, redo: frame) }
     }
 
     private func setImageFrame(_ id: BlockID, _ frame: CGRect, redo: CGRect) {
         moveImage(id, to: frame)
-        registerUndo("사진 이동") { $0.setImageFrame(id, redo, redo: frame) }
+        registerUndo(String(localized: "사진 이동")) { $0.setImageFrame(id, redo, redo: frame) }
     }
 
     /// Removes a picture. Its file stays until the note closes, so undo can bring it back.
@@ -89,7 +89,7 @@ final class NoteDocument {
         if selectedImage == id { selectedImage = nil }
         removedImageFiles.insert(removed.file)
         imagesChanged()
-        registerUndo("사진 삭제") { $0.insertImage(removed, at: index, name: "사진 삭제") }
+        registerUndo(String(localized: "사진 삭제")) { $0.insertImage(removed, at: index, name: String(localized: "사진 삭제")) }
     }
 
     private func insertImage(_ image: CanvasImage, at index: Int, name: String) {
@@ -177,7 +177,7 @@ final class NoteDocument {
         let before = textBeforeEditing, after = texts.first { $0.id == id }
         textBeforeEditing = nil
         if before != after {
-            registerUndo(before == nil ? "텍스트 상자 추가" : "텍스트 편집") { $0.setText(id, to: before, redo: after) }
+            registerUndo(before == nil ? String(localized: "텍스트 상자 추가") : String(localized: "텍스트 편집")) { $0.setText(id, to: before, redo: after) }
         }
     }
 
@@ -191,7 +191,7 @@ final class NoteDocument {
         case (nil, nil): break
         }
         textsChanged()
-        registerUndo("텍스트 편집") { $0.setText(id, to: redo, redo: value) }
+        registerUndo(String(localized: "텍스트 편집")) { $0.setText(id, to: redo, redo: value) }
     }
 
     private func textsChanged() {

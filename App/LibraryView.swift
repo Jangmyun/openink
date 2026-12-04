@@ -88,7 +88,7 @@ struct LibraryView: View {
         .alert(prompt?.title ?? "", isPresented: isPresent($prompt)) {
             TextField(prompt?.placeholder ?? "", text: $promptText)
             Button("취소", role: .cancel) {}
-            Button(prompt?.confirm ?? "확인") { commitPrompt() }
+            Button(prompt?.confirm ?? String(localized: "확인")) { commitPrompt() }
         }
         .confirmationDialog(
             "'\(deletingNote?.title ?? "")'을(를) 삭제할까요?",
@@ -179,26 +179,26 @@ struct LibraryView: View {
 
         var title: String {
             switch self {
-            case .newFolder: "새 폴더"
-            case .renameFolder: "폴더 이름 변경"
-            case .renameNote: "이름 변경"
-            case .tags: "태그"
+            case .newFolder: String(localized: "새 폴더")
+            case .renameFolder: String(localized: "폴더 이름 변경")
+            case .renameNote: String(localized: "이름 변경")
+            case .tags: String(localized: "태그")
             }
         }
 
         var placeholder: String {
             switch self {
-            case .newFolder, .renameFolder: "폴더 이름"
-            case .renameNote: "제목"
-            case .tags: "수업, 중요"
+            case .newFolder, .renameFolder: String(localized: "폴더 이름")
+            case .renameNote: String(localized: "제목")
+            case .tags: String(localized: "수업, 중요")
             }
         }
 
         var confirm: String {
             switch self {
-            case .newFolder: "만들기"
-            case .renameFolder, .renameNote: "변경"
-            case .tags: "저장"
+            case .newFolder: String(localized: "만들기")
+            case .renameFolder, .renameNote: String(localized: "변경")
+            case .tags: String(localized: "저장")
             }
         }
     }
@@ -242,10 +242,10 @@ private struct LibrarySidebar: View {
     var body: some View {
         List(selection: $selection) {
             Section {
-                row("모든 노트", systemImage: "note.text", count: library.notes.count)
+                row(String(localized: "모든 노트"), systemImage: "note.text", count: library.notes.count)
                     .tag(LibrarySelection.all)
                     .dropDestination(for: String.self) { ids, _ in drop(ids, into: nil) }
-                row("즐겨찾기", systemImage: "star", count: library.notes.count(where: \.isFavorite))
+                row(String(localized: "즐겨찾기"), systemImage: "star", count: library.notes.count(where: \.isFavorite))
                     .tag(LibrarySelection.favorites)
             }
 
@@ -276,7 +276,7 @@ private struct LibrarySidebar: View {
 
             if !library.trash.isEmpty {
                 Section {
-                    row("최근 삭제됨", systemImage: "trash", count: library.trash.count)
+                    row(String(localized: "최근 삭제됨"), systemImage: "trash", count: library.trash.count)
                         .tag(LibrarySelection.trash)
                 }
             }
@@ -392,11 +392,11 @@ private struct NoteGrid: View {
 
     private var title: String {
         switch selection {
-        case .all: "모든 노트"
-        case .favorites: "즐겨찾기"
-        case .folder(let id): library.folder(id)?.name ?? "폴더"
+        case .all: String(localized: "모든 노트")
+        case .favorites: String(localized: "즐겨찾기")
+        case .folder(let id): library.folder(id)?.name ?? String(localized: "폴더")
         case .tag(let tag): "#\(tag)"
-        case .trash: "최근 삭제됨"
+        case .trash: String(localized: "최근 삭제됨")
         }
     }
 

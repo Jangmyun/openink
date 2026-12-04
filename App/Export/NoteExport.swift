@@ -142,7 +142,7 @@ struct NoteImageExport: Transferable {
             return data
         }
         .suggestedFileName { export in
-            export.page.map { "\(export.title) \($0 + 1)페이지.png" } ?? "\(export.title).png"
+            export.page.map { String(localized: "\(export.title) \($0 + 1)페이지.png") } ?? "\(export.title).png"
         }
     }
 }

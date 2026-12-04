@@ -55,7 +55,7 @@ struct SettingsView: View {
                             backup = try LibraryBackup(directory: library.store.directory)
                             exportsBackup = true
                         } catch {
-                            backupMessage = "백업을 만들 수 없습니다: \(error.localizedDescription)"
+                            backupMessage = String(localized: "백업을 만들 수 없습니다: \(error.localizedDescription)")
                         }
                     } label: {
                         Label("백업 내보내기", systemImage: "externaldrive.badge.icloud")
@@ -79,13 +79,13 @@ struct SettingsView: View {
             }
             .fileExporter(isPresented: $exportsBackup, document: backup, contentType: .folder,
                           defaultFilename: LibraryBackup.defaultName) { result in
-                if case .success = result { backupMessage = "백업을 저장했습니다." }
+                if case .success = result { backupMessage = String(localized: "백업을 저장했습니다.") }
                 backup = nil
             }
             .fileImporter(isPresented: $importsBackup, allowedContentTypes: [.folder]) { result in
                 guard case .success(let url) = result else { return }
                 if let added = library.restore(from: url) {
-                    backupMessage = added == 0 ? "새로 추가할 노트가 없습니다." : "노트 \(added)개를 복원했습니다."
+                    backupMessage = added == 0 ? String(localized: "새로 추가할 노트가 없습니다.") : String(localized: "노트 \(added)개를 복원했습니다.")
                 }
             }
             .alert(backupMessage ?? "", isPresented: isPresent($backupMessage)) {

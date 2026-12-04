@@ -282,7 +282,7 @@ final class Library {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         guard let document = CGPDFDocument(url as CFURL), document.numberOfPages > 0 else {
-            errorMessage = "PDF를 열 수 없습니다."
+            errorMessage = String(localized: "PDF를 열 수 없습니다.")
             return nil
         }
         var note = Note(title: url.deletingPathExtension().lastPathComponent, kind: .page,
@@ -316,7 +316,7 @@ final class Library {
 
     func duplicate(_ id: UUID) {
         guard let original = notes.first(where: { $0.id == id }) else { return }
-        perform { didSave(try store.duplicate(id, title: "\(original.title) 사본")) }
+        perform { didSave(try store.duplicate(id, title: String(localized: "\(original.title) 사본"))) }
     }
 
     /// Moves a note to Recently Deleted.
@@ -357,7 +357,7 @@ final class Library {
     }
 
     private func defaultTitle() -> String {
-        "노트 \(Date.now.formatted(.dateTime.month().day().hour().minute()))"
+        String(localized: "노트 \(Date.now.formatted(.dateTime.month().day().hour().minute()))")
     }
 
     @discardableResult
@@ -385,9 +385,9 @@ enum NoteSort: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .updated: "수정한 날짜"
-        case .created: "만든 날짜"
-        case .title: "이름"
+        case .updated: String(localized: "수정한 날짜")
+        case .created: String(localized: "만든 날짜")
+        case .title: String(localized: "이름")
         }
     }
 
