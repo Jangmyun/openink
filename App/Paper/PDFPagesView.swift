@@ -1,4 +1,5 @@
 import OpenInkCore
+import PDFKit
 import UIKit
 
 /// PDF pages drawn behind the ink of a page note. Each page is a tiled layer
@@ -107,6 +108,13 @@ enum PDFPageRenderer {
         context.concatenate(page.getDrawingTransform(.cropBox, rect: CGRect(origin: .zero, size: pageSize), rotate: 0, preserveAspectRatio: true))
         context.drawPDFPage(page)
         context.restoreGState()
+    }
+
+    /// All text in the PDF, one line per line, for search.
+    nonisolated static func text(of url: URL) -> String? {
+        guard let document = PDFDocument(url: url), let text = document.string else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     /// Page size for a page note built from this PDF: 820pt wide, the first

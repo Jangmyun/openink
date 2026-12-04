@@ -26,6 +26,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     /// File name of a PDF stored in the note's folder whose pages are the
     /// note's page backgrounds.
     public var pdfFile: String?
+    /// The PDF's own text, for search.
+    public var pdfText: String?
     public var createdAt: Date
     public var updatedAt: Date
     public let rootID: BlockID
@@ -48,6 +50,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         self.recognizedText = nil
         self.pageSize = nil
         self.pdfFile = nil
+        self.pdfText = nil
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.rootID = rootID
@@ -55,7 +58,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, kind, paper, folderID, isFavorite, recognizedText, pageSize, pdfFile, createdAt, updatedAt, rootID, blocks
+        case id, title, kind, paper, folderID, isFavorite, recognizedText, pageSize, pdfFile, pdfText, createdAt, updatedAt, rootID, blocks
     }
 
     /// Fields added after format version 1 shipped are decoded with defaults.
@@ -76,6 +79,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         recognizedText = try c.decodeIfPresent(String.self, forKey: .recognizedText)
         pageSize = try c.decodeIfPresent(Size.self, forKey: .pageSize)
         pdfFile = try c.decodeIfPresent(String.self, forKey: .pdfFile)
+        pdfText = try c.decodeIfPresent(String.self, forKey: .pdfText)
     }
 
     /// How this page note's pages are laid out for editing.
@@ -88,6 +92,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         copy.recognizedText = recognizedText
         copy.pageSize = pageSize
         copy.pdfFile = pdfFile
+        copy.pdfText = pdfText
         return copy
     }
 
@@ -141,11 +146,13 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     public var folderID: UUID?
     public var isFavorite: Bool
     public var recognizedText: String?
+    public var pdfText: String?
     public var createdAt: Date
     public var updatedAt: Date
 
     public init(formatVersion: Int, id: UUID, title: String, kind: NoteKind, paper: PaperStyle?,
-                folderID: UUID?, isFavorite: Bool, recognizedText: String? = nil, createdAt: Date, updatedAt: Date) {
+                folderID: UUID?, isFavorite: Bool, recognizedText: String? = nil, pdfText: String? = nil,
+                createdAt: Date, updatedAt: Date) {
         self.formatVersion = formatVersion
         self.id = id
         self.title = title
@@ -154,12 +161,13 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
         self.folderID = folderID
         self.isFavorite = isFavorite
         self.recognizedText = recognizedText
+        self.pdfText = pdfText
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, id, title, kind, paper, folderID, isFavorite, recognizedText, createdAt, updatedAt
+        case formatVersion, id, title, kind, paper, folderID, isFavorite, recognizedText, pdfText, createdAt, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -173,6 +181,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
             folderID: try c.decodeIfPresent(UUID.self, forKey: .folderID),
             isFavorite: try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false,
             recognizedText: try c.decodeIfPresent(String.self, forKey: .recognizedText),
+            pdfText: try c.decodeIfPresent(String.self, forKey: .pdfText),
             createdAt: try c.decode(Date.self, forKey: .createdAt),
             updatedAt: try c.decode(Date.self, forKey: .updatedAt)
         )
@@ -182,7 +191,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
 extension Note {
     public var metadata: NoteMetadata {
         NoteMetadata(formatVersion: NoteMetadata.currentFormatVersion, id: id, title: title, kind: kind, paper: paper,
-                     folderID: folderID, isFavorite: isFavorite, recognizedText: recognizedText,
+                     folderID: folderID, isFavorite: isFavorite, recognizedText: recognizedText, pdfText: pdfText,
                      createdAt: createdAt, updatedAt: updatedAt)
     }
 }

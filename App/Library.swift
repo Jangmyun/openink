@@ -80,6 +80,7 @@ final class Library {
             result = result.filter { note in
                 note.title.localizedStandardContains(query)
                     || (note.recognizedText?.localizedStandardContains(query) ?? false)
+                    || (note.pdfText?.localizedStandardContains(query) ?? false)
             }
         }
         return sort.apply(to: result)
@@ -232,6 +233,7 @@ final class Library {
                         paper: PaperStyle(color: .white, pattern: .blank, spacing: .medium), folderID: folderID)
         note.pageSize = PDFPageRenderer.pageSize(for: document)
         note.pdfFile = "document.pdf"
+        note.pdfText = PDFPageRenderer.text(of: url)
         let pages = PaperPages(layout: note.pageLayout, count: document.numberOfPages)
         return perform {
             try note.setPages(Array(repeating: [], count: pages.count), size: note.pageLayout.pageSize)

@@ -295,7 +295,7 @@ private struct NoteGrid: View {
             }
         }
         .navigationTitle(title)
-        .searchable(text: $search, placement: .toolbar, prompt: "제목·손글씨 검색")
+        .searchable(text: $search, placement: .toolbar, prompt: "제목·손글씨·PDF 검색")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 sortMenu
@@ -304,14 +304,17 @@ private struct NoteGrid: View {
         }
     }
 
-    /// The recognized line that matched the search, when the title didn't.
-    private func handwritingMatch(in note: NoteMetadata) -> String? {
+    /// The handwriting or PDF line that matched the search, when the title didn't.
+    private func handwritingMatch(in note: NoteMetadata) -> NoteCard.Match? {
         let query = search.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty, !note.title.localizedStandardContains(query) else { return nil }
-        return note.recognizedText?
-            .split(separator: "\n")
-            .first { $0.localizedStandardContains(query) }
-            .map(String.init)
+        let sources: [(String?, String)] = [(note.recognizedText, "scribble"), (note.pdfText, "doc.text")]
+        for (text, symbol) in sources {
+            if let line = text?.split(separator: "\n").first(where: { $0.localizedStandardContains(query) }) {
+                return NoteCard.Match(text: line.trimmingCharacters(in: .whitespaces), symbol: symbol)
+            }
+        }
+        return nil
     }
 
     private var title: String {

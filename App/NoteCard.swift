@@ -4,8 +4,13 @@ import SwiftUI
 struct NoteCard: View {
     let note: NoteMetadata
     let thumbnailURL: URL
-    /// Handwriting that matched a search, shown under the title.
-    var match: String? = nil
+    /// Handwriting or PDF text that matched a search, shown under the title.
+    var match: Match? = nil
+
+    struct Match {
+        let text: String
+        let symbol: String
+    }
 
     @State private var thumbnail: UIImage?
 
@@ -46,7 +51,7 @@ struct NoteCard: View {
                     .font(.headline)
                     .lineLimit(1)
                 if let match {
-                    Label(match, systemImage: "scribble")
+                    Label(match.text, systemImage: match.symbol)
                         .font(.caption)
                         .foregroundStyle(.tint)
                         .lineLimit(1)
