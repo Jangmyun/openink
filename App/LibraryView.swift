@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// selected notes. Opening a note hides the sidebar.
 struct LibraryView: View {
     @State var library: Library
+    @Environment(\.openWindow) private var openWindow
     @State private var selection: LibrarySelection? = .all
     @State private var path: [UUID] = []
     /// The open note, so the app comes back to it after the system ends it.
@@ -133,7 +134,11 @@ struct LibraryView: View {
             if let text = DebugLaunch.search { search = text }
             if DebugLaunch.ui == "settings" { showsSettings = true }
             if DebugLaunch.ui == "newPageNote" { showsNewPageNote = true }
-            if let title = DebugLaunch.openTitle, let note = library.notes.first(where: { $0.title == title }) {
+            if DebugLaunch.ui == "newWindow", let title = DebugLaunch.openTitle,
+               let note = library.notes.first(where: { $0.title == title }) {
+                try? await Task.sleep(for: .milliseconds(800))
+                openWindow(id: "note", value: note.id)
+            } else if let title = DebugLaunch.openTitle, let note = library.notes.first(where: { $0.title == title }) {
                 try? await Task.sleep(for: .milliseconds(800))
                 open(note.id)
             } else if DebugLaunch.openFirstNote, path.isEmpty, let first = library.notes.first {

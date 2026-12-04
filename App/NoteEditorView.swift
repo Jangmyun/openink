@@ -7,6 +7,8 @@ import SwiftUI
 struct NoteEditorView: View {
     let id: UUID
     let library: Library
+    /// Called when the note no longer exists (not even in Recently Deleted).
+    var onMissing: (() -> Void)? = nil
 
     @State private var document: NoteDocument?
     @State private var loadError: String?
@@ -26,6 +28,16 @@ struct NoteEditorView: View {
             // Two editors on one note would overwrite each other's saves.
             if library.openNotes.contains(id) {
                 loadError = "이 노트는 다른 창에서 열려 있습니다."
+                return
+            }
+            // A window restored by the system may outlive its note.
+            guard library.notes.contains(where: { $0.id == id }) else {
+                if library.trash.contains(where: { $0.note.id == id }) {
+                    loadError = "이 노트는 최근 삭제됨에 있습니다. 라이브러리에서 복원할 수 있습니다."
+                } else {
+                    loadError = "이 노트는 삭제되었거나 찾을 수 없습니다."
+                    onMissing?()
+                }
                 return
             }
             do {
