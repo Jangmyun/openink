@@ -123,3 +123,21 @@ extension UIColor {
         )
     }
 }
+
+extension Note {
+    /// All of the note's ink on one editing canvas: an infinite note's ink as
+    /// stored, a page note's pages laid out in a column.
+    var canvasDrawing: PKDrawing {
+        if kind == .page {
+            return PKDrawing(InkContent(strokes: PageLayout().join(pageInk)))
+        }
+        let ink = children(of: rootID).flatMap { block -> [InkStroke] in
+            if case .ink(let content) = block.content { content.strokes } else { [] }
+        }
+        return PKDrawing(InkContent(strokes: ink))
+    }
+
+    var paperPages: PaperPages? {
+        kind == .page ? PaperPages(layout: PageLayout(), count: max(pages.count, 1)) : nil
+    }
+}

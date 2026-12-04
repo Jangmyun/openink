@@ -166,4 +166,14 @@ import Testing
         try store.save(note)
         #expect(try store.load(note.id).paper.customColor == "#334455FF")
     }
+
+    @Test func recognizedTextIsListed() throws {
+        var note = try sampleNote()
+        try store.save(note)
+        #expect(try store.list().first?.recognizedText == nil)
+        note.recognizedText = "테스트 필기"
+        try store.save(note)
+        #expect(try store.list().first?.recognizedText == "테스트 필기")
+        #expect(try store.load(note.id).recognizedText == "테스트 필기")
+    }
 }

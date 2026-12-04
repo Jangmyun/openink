@@ -19,6 +19,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     /// Library folder, `nil` for the top level.
     public var folderID: UUID?
     public var isFavorite: Bool
+    /// Handwriting read from the note's ink, for search. `nil` until recognized.
+    public var recognizedText: String?
     public var createdAt: Date
     public var updatedAt: Date
     public let rootID: BlockID
@@ -38,6 +40,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         self.paper = paper
         self.folderID = folderID
         self.isFavorite = isFavorite
+        self.recognizedText = nil
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.rootID = rootID
@@ -45,7 +48,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, kind, paper, folderID, isFavorite, createdAt, updatedAt, rootID, blocks
+        case id, title, kind, paper, folderID, isFavorite, recognizedText, createdAt, updatedAt, rootID, blocks
     }
 
     /// Fields added after format version 1 shipped are decoded with defaults.
@@ -63,12 +66,15 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
             rootID: try c.decode(BlockID.self, forKey: .rootID),
             blocks: try c.decode([BlockID: Block].self, forKey: .blocks)
         )
+        recognizedText = try c.decodeIfPresent(String.self, forKey: .recognizedText)
     }
 
     /// A copy with a new identity and the same block tree.
     public func duplicated(title: String, at date: Date = Date()) -> Note {
-        Note(id: UUID(), title: title, kind: kind, paper: paper, folderID: folderID, isFavorite: false,
-             createdAt: date, updatedAt: date, rootID: rootID, blocks: blocks)
+        var copy = Note(id: UUID(), title: title, kind: kind, paper: paper, folderID: folderID, isFavorite: false,
+                        createdAt: date, updatedAt: date, rootID: rootID, blocks: blocks)
+        copy.recognizedText = recognizedText
+        return copy
     }
 
     public var root: Block { blocks[rootID]! }
@@ -120,11 +126,12 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     public var paper: PaperStyle?
     public var folderID: UUID?
     public var isFavorite: Bool
+    public var recognizedText: String?
     public var createdAt: Date
     public var updatedAt: Date
 
     public init(formatVersion: Int, id: UUID, title: String, kind: NoteKind, paper: PaperStyle?,
-                folderID: UUID?, isFavorite: Bool, createdAt: Date, updatedAt: Date) {
+                folderID: UUID?, isFavorite: Bool, recognizedText: String? = nil, createdAt: Date, updatedAt: Date) {
         self.formatVersion = formatVersion
         self.id = id
         self.title = title
@@ -132,12 +139,13 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
         self.paper = paper
         self.folderID = folderID
         self.isFavorite = isFavorite
+        self.recognizedText = recognizedText
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, id, title, kind, paper, folderID, isFavorite, createdAt, updatedAt
+        case formatVersion, id, title, kind, paper, folderID, isFavorite, recognizedText, createdAt, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -150,6 +158,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
             paper: try c.decodeIfPresent(PaperStyle.self, forKey: .paper),
             folderID: try c.decodeIfPresent(UUID.self, forKey: .folderID),
             isFavorite: try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false,
+            recognizedText: try c.decodeIfPresent(String.self, forKey: .recognizedText),
             createdAt: try c.decode(Date.self, forKey: .createdAt),
             updatedAt: try c.decode(Date.self, forKey: .updatedAt)
         )
@@ -159,6 +168,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
 extension Note {
     public var metadata: NoteMetadata {
         NoteMetadata(formatVersion: NoteMetadata.currentFormatVersion, id: id, title: title, kind: kind, paper: paper,
-                     folderID: folderID, isFavorite: isFavorite, createdAt: createdAt, updatedAt: updatedAt)
+                     folderID: folderID, isFavorite: isFavorite, recognizedText: recognizedText,
+                     createdAt: createdAt, updatedAt: updatedAt)
     }
 }

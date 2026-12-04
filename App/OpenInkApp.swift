@@ -8,7 +8,7 @@ struct OpenInkApp: App {
         WindowGroup {
             LibraryView(library: library)
                 #if DEBUG
-                .task { DebugSelfTest.runIfRequested() }
+                .task { DebugSelfTest.runIfRequested(library: library) }
                 #endif
         }
     }

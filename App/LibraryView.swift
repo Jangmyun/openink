@@ -85,6 +85,7 @@ struct LibraryView: View {
             Text(library.errorMessage ?? "")
         }
         .task {
+            library.indexHandwriting()
             switch DebugLaunch.select {
             case "favorites": selection = .favorites
             case let name?: if let folder = library.folders.first(where: { $0.name == name }) { selection = .folder(folder.id) }
@@ -269,7 +270,8 @@ private struct NoteGrid: View {
                         }
                         ForEach(notes) { note in
                             Button { onOpen(note.id) } label: {
-                                NoteCard(note: note, thumbnailURL: library.store.thumbnailURL(for: note.id))
+                                NoteCard(note: note, thumbnailURL: library.store.thumbnailURL(for: note.id),
+                                         match: handwritingMatch(in: note))
                             }
                             .buttonStyle(.plain)
                             .draggable(note.id.uuidString) {
@@ -284,13 +286,23 @@ private struct NoteGrid: View {
             }
         }
         .navigationTitle(title)
-        .searchable(text: $search, placement: .toolbar, prompt: "노트 제목 검색")
+        .searchable(text: $search, placement: .toolbar, prompt: "제목·손글씨 검색")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 sortMenu
                 newNoteMenu
             }
         }
+    }
+
+    /// The recognized line that matched the search, when the title didn't.
+    private func handwritingMatch(in note: NoteMetadata) -> String? {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty, !note.title.localizedStandardContains(query) else { return nil }
+        return note.recognizedText?
+            .split(separator: "\n")
+            .first { $0.localizedStandardContains(query) }
+            .map(String.init)
     }
 
     private var title: String {

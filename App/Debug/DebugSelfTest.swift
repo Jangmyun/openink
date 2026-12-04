@@ -8,9 +8,25 @@ import PencilKit
 /// the user's notes.
 @MainActor
 enum DebugSelfTest {
-    static func runIfRequested() {
-        guard ProcessInfo.processInfo.arguments.contains("-debugSelfTest") else { return }
-        Task { await run() }
+    static func runIfRequested(library: Library) {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-debugSelfTest") { Task { await run() } }
+        if arguments.contains("-debugOCR") { Task { await recognizeLibrary(library) } }
+    }
+
+    /// Prints what handwriting recognition reads in each note. Read-only.
+    private static func recognizeLibrary(_ library: Library) async {
+        for meta in library.notes {
+            guard let note = try? library.store.load(meta.id) else { continue }
+            let pages = note.paperPages
+            let drawing = note.canvasDrawing
+            let (text, elapsed) = await Task.detached {
+                let start = ContinuousClock.now
+                let text = HandwritingRecognizer.recognize(drawing, pages: pages)
+                return (text, ContinuousClock.now - start)
+            }.value
+            print("[OpenInk] ocr '\(meta.title)' (\(drawing.strokes.count) strokes, \(elapsed)): \(text.replacingOccurrences(of: "\n", with: " / "))")
+        }
     }
 
     private static func run() async {

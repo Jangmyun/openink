@@ -47,6 +47,10 @@ final class NoteDocument {
     @ObservationIgnored private var isDirty = false
     @ObservationIgnored private var thumbnailIsStale = false
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    /// Handwriting recognition, run a few seconds after writing stops.
+    @ObservationIgnored private var pendingRecognition: Task<Void, Never>?
+    @ObservationIgnored private var recognitionIsStale = false
+    private static let recognitionDelay: Duration = .seconds(4)
     @ObservationIgnored private var lastWrite: Task<Void, Never>?
 
     init(note: Note, store: NoteStore, onSaved: @escaping @MainActor (NoteMetadata) -> Void) {
@@ -86,7 +90,59 @@ final class NoteDocument {
             pageCount += 1
         }
         thumbnailIsStale = true
+        scheduleRecognition()
         scheduleSave()
+    }
+
+    // MARK: Handwriting recognition
+
+    private func scheduleRecognition() {
+        recognitionIsStale = true
+        pendingRecognition?.cancel()
+        pendingRecognition = Task { [weak self] in
+            try? await Task.sleep(for: Self.recognitionDelay)
+            guard !Task.isCancelled else { return }
+            await self?.recognizeNow()
+        }
+    }
+
+    /// Reads the current ink and stores the text with the next save.
+    private func recognizeNow() async {
+        guard recognitionIsStale else { return }
+        recognitionIsStale = false
+        let drawing = drawing
+        let pages = pages
+        let text = await Task.detached(priority: .utility) {
+            HandwritingRecognizer.recognize(drawing, pages: pages)
+        }.value
+        // Newer ink arrived while recognizing: that run will store its own text.
+        guard !recognitionIsStale, note.recognizedText != text else { return }
+        note.recognizedText = text
+        scheduleSave()
+    }
+
+    /// Saves now and, if the ink changed since the last recognition, finishes
+    /// recognizing it in the background even after the editor has closed.
+    func close() {
+        pendingRecognition?.cancel()
+        pendingRecognition = nil
+        saveNow()
+        guard recognitionIsStale else { return }
+        recognitionIsStale = false
+        let drawing = drawing
+        let pages = pages
+        let store = store
+        let id = note.id
+        let onSaved = onSaved
+        let previous = lastWrite
+        Task {
+            await previous?.value
+            let result = await Task.detached(priority: .utility) {
+                let text = HandwritingRecognizer.recognize(drawing, pages: pages)
+                return try store.update(id) { $0.recognizedText = text }
+            }.result
+            if case .success(let meta) = result { onSaved(meta) }
+        }
     }
 
     private func scheduleSave() {

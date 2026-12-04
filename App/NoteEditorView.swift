@@ -88,7 +88,11 @@ private struct NoteEditorContent: View {
                 showsPaperSettings = true
             }
         }
-        .onDisappear { document.saveNow() }
+        .onAppear { library.didOpen(document.note.id) }
+        .onDisappear {
+            document.close()
+            library.didClose(document.note.id)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { document.saveNow() }
         }

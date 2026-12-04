@@ -76,9 +76,46 @@ final class Library {
             }
         }
         if !query.isEmpty {
-            result = result.filter { $0.title.localizedStandardContains(query) }
+            result = result.filter { note in
+                note.title.localizedStandardContains(query)
+                    || (note.recognizedText?.localizedStandardContains(query) ?? false)
+            }
         }
         return sort.apply(to: result)
+    }
+
+    // MARK: Handwriting index
+
+    /// Notes open in an editor; the indexer leaves them to their document.
+    private(set) var openNotes: Set<UUID> = []
+    private var indexing: Task<Void, Never>?
+
+    func didOpen(_ id: UUID) { openNotes.insert(id) }
+    func didClose(_ id: UUID) { openNotes.remove(id) }
+
+    /// Recognizes handwriting in notes saved before search existed, one at a
+    /// time in the background.
+    func indexHandwriting() {
+        guard indexing == nil else { return }
+        let pending = notes.filter { $0.recognizedText == nil }.map(\.id)
+        guard !pending.isEmpty else { return }
+        let store = store
+        indexing = Task { [weak self] in
+            for id in pending {
+                guard let self, !Task.isCancelled else { return }
+                if self.openNotes.contains(id) { continue }
+                let text = await Task.detached(priority: .background) { () -> String? in
+                    guard let note = try? store.load(id) else { return nil }
+                    return HandwritingRecognizer.recognize(note.canvasDrawing, pages: note.paperPages)
+                }.value
+                guard let text, !self.openNotes.contains(id) else { continue }
+                // Reload just before writing so only the text changes.
+                if let meta = try? store.update(id, { $0.recognizedText = text }) {
+                    self.didSave(meta, keepOrder: true)
+                }
+            }
+            self?.indexing = nil
+        }
     }
 
     func subfolders(of parent: UUID?) -> [Folder] {
