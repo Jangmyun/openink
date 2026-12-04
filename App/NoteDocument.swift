@@ -38,7 +38,7 @@ final class NoteDocument {
 
     /// PDF behind the pages, for a note made from a PDF.
     @ObservationIgnored let pdf: CGPDFDocument?
-    @ObservationIgnored private let pdfURL: URL?
+    @ObservationIgnored let pdfURL: URL?
 
     /// Pictures on the canvas, and the one being edited.
     private(set) var images: [CanvasImage] = []

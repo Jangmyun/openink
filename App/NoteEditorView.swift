@@ -43,6 +43,7 @@ private struct NoteEditorContent: View {
     @State private var tools = ToolController()
     @State private var confirmsPageDelete = false
     @State private var showsPages = false
+    @State private var showsFind = false
     @State private var viewCommand: CanvasViewCommand?
     @State private var photo: PhotosPickerItem?
     @State private var picksPhoto = false
@@ -60,6 +61,9 @@ private struct NoteEditorContent: View {
         Menu {
             Button { showsPages = true } label: {
                 Label("페이지 목록", systemImage: "square.grid.2x2")
+            }
+            Button { showsFind = true } label: {
+                Label("노트에서 찾기", systemImage: "magnifyingglass")
             }
             // PDF pages can't be added or removed yet.
             if document.pdf == nil {
@@ -237,6 +241,9 @@ private struct NoteEditorContent: View {
         .sheet(isPresented: $showsPages) {
             PageOverviewView(document: document)
         }
+        .sheet(isPresented: $showsFind) {
+            FindInNoteView(document: document)
+        }
         .task {
             if DebugLaunch.ui == "zoomWindow" {
                 try? await Task.sleep(for: .milliseconds(1000))
@@ -266,6 +273,10 @@ private struct NoteEditorContent: View {
             if DebugLaunch.ui == "jump" {
                 try? await Task.sleep(for: .milliseconds(1200))
                 document.jump(toPage: document.pageCount - 1)
+            }
+            if DebugLaunch.ui == "find" {
+                try? await Task.sleep(for: .milliseconds(700))
+                showsFind = true
             }
             if DebugLaunch.ui == "pages" {
                 try? await Task.sleep(for: .milliseconds(700))
