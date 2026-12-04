@@ -35,6 +35,48 @@ final class NoteDocument {
     /// page with ink, so writing can simply continue onto it.
     private(set) var pageCount: Int
 
+    /// The page in the middle of the screen (page notes).
+    private(set) var visiblePage = 0
+    /// Set when the document rewrites the drawing (page insert/delete).
+    private(set) var replacement: DrawingReplacement?
+
+    func visiblePageChanged(_ page: Int) { visiblePage = page }
+
+    /// Inserts a blank page after `page`, moving later ink down.
+    func insertPage(after page: Int) {
+        guard pageLayout != nil else { return }
+        rearrangePages { index in index > page ? index + 1 : index }
+        pageCount += 1
+    }
+
+    /// Deletes `page` and its ink, moving later ink up. One page always remains.
+    func deletePage(_ page: Int) {
+        guard pageCount > 1 else { return }
+        rearrangePages { index in index == page ? nil : (index > page ? index - 1 : index) }
+        pageCount -= 1
+        visiblePage = min(visiblePage, pageCount - 1)
+    }
+
+    /// Moves each stroke from its page to `newIndex(page)`, dropping it for `nil`.
+    private func rearrangePages(_ newIndex: (Int) -> Int?) {
+        guard let pageLayout else { return }
+        var strokes: [PKStroke] = []
+        for stroke in drawing.strokes {
+            let page = pageLayout.pageIndex(atY: stroke.renderBounds.midY, pageCount: pageCount)
+            guard let target = newIndex(page) else { continue }
+            var moved = stroke
+            let dy = CGFloat(Double(target - page) * pageLayout.stride)
+            moved.transform = stroke.transform.concatenating(CGAffineTransform(translationX: 0, y: dy))
+            strokes.append(moved)
+        }
+        let rearranged = PKDrawing(strokes: strokes)
+        drawing = rearranged
+        replacement = DrawingReplacement(drawing: rearranged)
+        thumbnailIsStale = true
+        scheduleRecognition()
+        scheduleSave()
+    }
+
     /// What the canvas and paper need to lay out pages.
     var pages: PaperPages? {
         pageLayout.map { PaperPages(layout: $0, count: pageCount) }

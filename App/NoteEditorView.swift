@@ -39,11 +39,43 @@ private struct NoteEditorContent: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsPaperSettings = false
     @State private var tools = ToolController()
+    @State private var confirmsPageDelete = false
+
+    private var pageMenu: some View {
+        Menu {
+            Button { document.insertPage(after: document.visiblePage) } label: {
+                Label("이 페이지 뒤에 빈 페이지 추가", systemImage: "doc.badge.plus")
+            }
+            Button(role: .destructive) { confirmsPageDelete = true } label: {
+                Label("이 페이지 삭제", systemImage: "trash")
+            }
+            .disabled(document.pageCount <= 1)
+        } label: {
+            Label("페이지", systemImage: "doc.on.doc")
+        }
+    }
 
     var body: some View {
         EditorToolbarHost(tools: tools, paper: document.paper) {
-            InfiniteCanvasView(initialDrawing: document.initialDrawing, paper: document.paper, pages: document.pages, tool: tools.pkTool, tools: tools) { drawing in
+            InfiniteCanvasView(
+                initialDrawing: document.initialDrawing, paper: document.paper, pages: document.pages,
+                tool: tools.pkTool, tools: tools, replacement: document.replacement,
+                onVisiblePage: { document.visiblePageChanged($0) }
+            ) { drawing in
                 document.drawingChanged(drawing)
+            }
+            .overlay(alignment: .bottom) {
+                if document.pages != nil {
+                    Text("\(document.visiblePage + 1) / \(document.pageCount)")
+                        .font(.footnote.monospacedDigit().weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.regularMaterial, in: .capsule)
+                        .padding(.bottom, 16)
+                        .allowsHitTesting(false)
+                        .accessibilityLabel("\(document.pageCount)페이지 중 \(document.visiblePage + 1)페이지")
+                }
             }
             // Gesture feedback sits on the canvas, below the tool bar.
             .overlay(alignment: .top) {
@@ -67,6 +99,9 @@ private struct NoteEditorContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .toolbar {
+            if document.pages != nil {
+                ToolbarItem(placement: .primaryAction) { pageMenu }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     showsPaperSettings = true
@@ -87,6 +122,11 @@ private struct NoteEditorContent: View {
                 try? await Task.sleep(for: .milliseconds(600))
                 showsPaperSettings = true
             }
+        }
+        .confirmationDialog("\(document.visiblePage + 1)페이지를 삭제할까요?", isPresented: $confirmsPageDelete, titleVisibility: .visible) {
+            Button("페이지 삭제", role: .destructive) { document.deletePage(document.visiblePage) }
+        } message: {
+            Text("페이지의 필기도 함께 삭제됩니다.")
         }
         .onAppear { library.didOpen(document.note.id) }
         .onDisappear {

@@ -102,6 +102,21 @@ enum DebugSelfTest {
             let localY = loaded.pageInk[1].first?.points.first?.location.y ?? -1
             let ok = initialPages == 1 && afterFirst == 2 && afterSecond == 3 && counts == [1, 1, 0] && abs(localY - 200) < 1
             print("[OpenInk] selftest pages \(ok ? "PASS" : "FAIL"): pages \(initialPages)→\(afterFirst)→\(afterSecond), saved ink per page \(counts), page 2 local y \(localY)")
+
+            // Insert a page after page 1: page 2's ink moves to page 3.
+            func inkPerPage() -> [Int] {
+                (0..<document.pageCount).map { page in
+                    document.replacement?.drawing.strokes.filter {
+                        layout.pageIndex(atY: Double($0.renderBounds.midY), pageCount: document.pageCount) == page
+                    }.count ?? -1
+                }
+            }
+            document.insertPage(after: 0)
+            let inserted = inkPerPage()
+            document.deletePage(0)
+            let deleted = inkPerPage()
+            let editOK = inserted == [1, 0, 1, 0] && deleted == [0, 1, 0]
+            print("[OpenInk] selftest page edit \(editOK ? "PASS" : "FAIL"): insert → \(inserted), delete first → \(deleted)")
         } catch {
             print("[OpenInk] selftest pages FAIL: \(error)")
         }

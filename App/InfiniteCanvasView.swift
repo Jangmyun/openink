@@ -16,6 +16,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
     /// Read in the parent's body so SwiftUI re-runs `updateUIView` on tool changes.
     var tool: PKTool
     var tools: ToolController
+    /// A drawing to swap in (page insert/delete); applied once per id.
+    var replacement: DrawingReplacement? = nil
+    /// The page under the middle of the screen, for page notes.
+    var onVisiblePage: ((Int) -> Void)? = nil
     var onChange: (PKDrawing) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -61,9 +65,15 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
     func updateUIView(_ container: CanvasContainerView, context: Context) {
         context.coordinator.onChange = onChange
+        context.coordinator.onVisiblePage = onVisiblePage
         container.apply(paper)
         container.apply(pages)
         container.canvas.tool = tool
+        if let replacement, replacement.id != context.coordinator.appliedReplacement {
+            context.coordinator.appliedReplacement = replacement.id
+            context.coordinator.strokeCount = replacement.drawing.strokes.count
+            container.canvas.drawing = replacement.drawing
+        }
     }
 
     @MainActor
@@ -71,6 +81,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
         let tools: ToolController
         weak var container: CanvasContainerView?
         var onChange: (PKDrawing) -> Void
+        var onVisiblePage: ((Int) -> Void)?
+        var appliedReplacement: UUID?
+        private var visiblePage = -1
 
         init(tools: ToolController, onChange: @escaping (PKDrawing) -> Void) {
             self.tools = tools
@@ -125,6 +138,17 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             container?.syncPaper()
+            reportVisiblePage(scrollView)
+        }
+
+        private func reportVisiblePage(_ scrollView: UIScrollView) {
+            guard let pages = container?.pages, let onVisiblePage, scrollView.zoomScale > 0 else { return }
+            let middle = (scrollView.contentOffset.y + scrollView.bounds.height / 2) / scrollView.zoomScale
+            let page = pages.layout.pageIndex(atY: middle, pageCount: pages.count)
+            if page != visiblePage {
+                visiblePage = page
+                onVisiblePage(page)
+            }
         }
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
@@ -233,4 +257,9 @@ final class CanvasContainerView: UIView {
         paperView.paper = paper
         canvas.overrideUserInterfaceStyle = paper.inkStyle
     }
+}
+
+struct DrawingReplacement: Equatable {
+    let id = UUID()
+    let drawing: PKDrawing
 }
