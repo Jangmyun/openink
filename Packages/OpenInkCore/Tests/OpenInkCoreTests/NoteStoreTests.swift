@@ -100,4 +100,53 @@ import Testing
         #expect(try store.list().isEmpty)
         #expect(throws: (any Error).self) { try store.load(note.id) }
     }
+
+    @Test func folderAndFavoriteRoundTrip() throws {
+        var note = try sampleNote()
+        let folder = Folder(name: "수업")
+        note.folderID = folder.id
+        note.isFavorite = true
+        try store.save(note)
+        try store.saveFolders([folder])
+        let listed = try #require(try store.list().first)
+        #expect(listed.folderID == folder.id)
+        #expect(listed.isFavorite)
+        #expect(try store.listFolders() == [folder])
+    }
+
+    @Test func notesWithoutFolderFieldsDecode() throws {
+        let note = try sampleNote()
+        try store.save(note)
+        for file in ["note.json", "meta.json"] {
+            let url = store.folder(for: note.id).appending(path: file)
+            var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            json["folderID"] = nil
+            json["isFavorite"] = nil
+            try JSONSerialization.data(withJSONObject: json).write(to: url)
+        }
+        #expect(try store.load(note.id).isFavorite == false)
+        #expect(try store.list().first?.folderID == nil)
+    }
+
+    @Test func updateKeepsThumbnail() throws {
+        let note = try sampleNote()
+        try store.save(note, thumbnail: .replace(Data([1, 2, 3])))
+        let meta = try store.update(note.id) { $0.isFavorite = true }
+        #expect(meta.isFavorite)
+        #expect(try Data(contentsOf: store.thumbnailURL(for: note.id)) == Data([1, 2, 3]))
+    }
+
+    @Test func noFoldersFileMeansNoFolders() throws {
+        #expect(try store.listFolders().isEmpty)
+    }
+
+    @Test func folderSubtreeAndPath() {
+        let a = Folder(name: "a")
+        let b = Folder(name: "b", parentID: a.id)
+        let c = Folder(name: "c", parentID: b.id)
+        let d = Folder(name: "d")
+        let folders = [a, b, c, d]
+        #expect(folders.subtree(of: a.id) == [a.id, b.id, c.id])
+        #expect(folders.path(to: c.id).map(\.name) == ["a", "b", "c"])
+    }
 }

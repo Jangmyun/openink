@@ -27,6 +27,17 @@ struct NoteCard: View {
                 RoundedRectangle(cornerRadius: 12).strokeBorder(.separator, lineWidth: 0.5)
             }
             .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            .overlay(alignment: .topTrailing) {
+                if note.isFavorite {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.yellow)
+                        .padding(6)
+                        .background(.thinMaterial, in: .circle)
+                        .padding(8)
+                        .accessibilityLabel("즐겨찾기")
+                }
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(note.title)

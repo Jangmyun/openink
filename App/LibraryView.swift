@@ -1,112 +1,383 @@
 import OpenInkCore
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Home screen: a grid of notes, newest first.
+/// Home screen: a sidebar (all notes, favorites, folders) and a grid of the
+/// selected notes. Opening a note hides the sidebar.
 struct LibraryView: View {
     @State var library: Library
+    @State private var selection: LibrarySelection? = .all
     @State private var path: [UUID] = []
-    @State private var renaming: NoteMetadata?
-    @State private var renameText = ""
-    @State private var deleting: NoteMetadata?
-
-    private let columns = [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 28)]
+    @State private var columns: NavigationSplitViewVisibility = .all
+    @State private var search = ""
+    @State private var prompt: NamePrompt?
+    @State private var promptText = ""
+    @State private var deletingNote: NoteMetadata?
+    @State private var deletingFolder: Folder?
 
     var body: some View {
-        NavigationStack(path: $path) {
-            Group {
-                if library.notes.isEmpty {
-                    emptyState
-                } else {
-                    grid
+        NavigationSplitView(columnVisibility: $columns) {
+            LibrarySidebar(
+                library: library,
+                selection: $selection,
+                onNewFolder: { parent in ask(.newFolder(parent: parent)) },
+                onRenameFolder: { folder in ask(.renameFolder(folder), text: folder.name) },
+                onDeleteFolder: { deletingFolder = $0 }
+            )
+            .toolbar(removing: path.isEmpty ? nil : .sidebarToggle)
+        } detail: {
+            NavigationStack(path: $path) {
+                NoteGrid(
+                    library: library,
+                    selection: selection ?? .all,
+                    search: $search,
+                    onOpen: open,
+                    onCreate: create,
+                    onSelectFolder: { selection = .folder($0) },
+                    onRename: { note in ask(.renameNote(note), text: note.title) },
+                    onDelete: { deletingNote = $0 }
+                )
+                .navigationDestination(for: UUID.self) { id in
+                    NoteEditorView(id: id, library: library)
                 }
             }
-            .navigationTitle("노트")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) { newNoteMenu }
-            }
-            .navigationDestination(for: UUID.self) { id in
-                NoteEditorView(id: id, library: library)
-            }
         }
-        .task {
-            if DebugLaunch.openFirstNote, path.isEmpty, let first = library.notes.first {
-                path = [first.id]
-            }
+        // The sidebar comes back when leaving the editor.
+        .onChange(of: path.isEmpty) { _, isEmpty in
+            if isEmpty { withAnimation { columns = .all } }
         }
-        .alert("이름 변경", isPresented: isPresent($renaming)) {
-            TextField("제목", text: $renameText)
+        .onChange(of: selection) { search = "" }
+        .alert(prompt?.title ?? "", isPresented: isPresent($prompt)) {
+            TextField(prompt?.placeholder ?? "", text: $promptText)
             Button("취소", role: .cancel) {}
-            Button("변경") {
-                if let note = renaming { library.rename(note.id, to: renameText) }
-            }
+            Button(prompt?.confirm ?? "확인") { commitPrompt() }
         }
         .confirmationDialog(
-            "'\(deleting?.title ?? "")'을(를) 삭제할까요?",
-            isPresented: isPresent($deleting),
+            "'\(deletingNote?.title ?? "")'을(를) 삭제할까요?",
+            isPresented: isPresent($deletingNote),
             titleVisibility: .visible
         ) {
             Button("삭제", role: .destructive) {
-                if let note = deleting { library.delete(note.id) }
+                if let note = deletingNote { library.delete(note.id) }
             }
         } message: {
             Text("삭제한 노트는 되돌릴 수 없습니다.")
+        }
+        .confirmationDialog(
+            "'\(deletingFolder?.name ?? "")' 폴더를 삭제할까요?",
+            isPresented: isPresent($deletingFolder),
+            titleVisibility: .visible
+        ) {
+            Button("폴더 삭제", role: .destructive) {
+                if let folder = deletingFolder {
+                    if selection == .folder(folder.id) {
+                        selection = folder.parentID.map { .folder($0) } ?? .all
+                    }
+                    library.deleteFolder(folder.id)
+                }
+            }
+        } message: {
+            Text("폴더 안의 노트와 하위 폴더는 삭제되지 않고 상위 폴더로 옮겨집니다.")
         }
         .alert("오류", isPresented: isPresent($library.errorMessage)) {
             Button("확인", role: .cancel) {}
         } message: {
             Text(library.errorMessage ?? "")
         }
-    }
-
-    private var grid: some View {
-        ScrollView {
-            LazyVGrid(columns: columns, spacing: 32) {
-                ForEach(library.notes) { note in
-                    NavigationLink(value: note.id) {
-                        NoteCard(note: note, thumbnailURL: library.store.thumbnailURL(for: note.id))
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button {
-                            renameText = note.title
-                            renaming = note
-                        } label: {
-                            Label("이름 변경", systemImage: "pencil")
-                        }
-                        Button {
-                            library.duplicate(note.id)
-                        } label: {
-                            Label("복제", systemImage: "plus.square.on.square")
-                        }
-                        Divider()
-                        Button(role: .destructive) {
-                            deleting = note
-                        } label: {
-                            Label("삭제", systemImage: "trash")
-                        }
-                    }
-                }
+        .task {
+            switch DebugLaunch.select {
+            case "favorites": selection = .favorites
+            case let name?: if let folder = library.folders.first(where: { $0.name == name }) { selection = .folder(folder.id) }
+            case nil: break
             }
-            .padding(32)
+            if let text = DebugLaunch.search { search = text }
+            if DebugLaunch.openFirstNote, path.isEmpty, let first = library.notes.first {
+                try? await Task.sleep(for: .milliseconds(800))
+                open(first.id)
+            }
         }
     }
 
+    private var currentFolder: UUID? {
+        if case .folder(let id) = selection { id } else { nil }
+    }
+
+    /// The editor gets the whole screen.
+    private func open(_ id: UUID) {
+        withAnimation { columns = .detailOnly }
+        path.append(id)
+    }
+
+    private func create(_ kind: NoteKind) {
+        if let id = library.create(kind, in: currentFolder) {
+            if selection == .favorites { selection = .all }
+            open(id)
+        }
+    }
+
+    // MARK: Name prompts
+
+    enum NamePrompt {
+        case newFolder(parent: UUID?)
+        case renameFolder(Folder)
+        case renameNote(NoteMetadata)
+
+        var title: String {
+            switch self {
+            case .newFolder: "새 폴더"
+            case .renameFolder: "폴더 이름 변경"
+            case .renameNote: "이름 변경"
+            }
+        }
+
+        var placeholder: String {
+            switch self {
+            case .newFolder, .renameFolder: "폴더 이름"
+            case .renameNote: "제목"
+            }
+        }
+
+        var confirm: String {
+            switch self {
+            case .newFolder: "만들기"
+            case .renameFolder, .renameNote: "변경"
+            }
+        }
+    }
+
+    private func ask(_ new: NamePrompt, text: String = "") {
+        promptText = text
+        prompt = new
+    }
+
+    private func commitPrompt() {
+        switch prompt {
+        case .newFolder(let parent):
+            if let folder = library.createFolder(named: promptText, in: parent) {
+                selection = .folder(folder.id)
+            }
+        case .renameFolder(let folder):
+            library.renameFolder(folder.id, to: promptText)
+        case .renameNote(let note):
+            library.rename(note.id, to: promptText)
+        case nil:
+            break
+        }
+    }
+}
+
+func isPresent<T>(_ binding: Binding<T?>) -> Binding<Bool> {
+    Binding(get: { binding.wrappedValue != nil }, set: { if !$0 { binding.wrappedValue = nil } })
+}
+
+// MARK: - Sidebar
+
+private struct LibrarySidebar: View {
+    let library: Library
+    @Binding var selection: LibrarySelection?
+    let onNewFolder: (UUID?) -> Void
+    let onRenameFolder: (Folder) -> Void
+    let onDeleteFolder: (Folder) -> Void
+
+    var body: some View {
+        List(selection: $selection) {
+            Section {
+                row("모든 노트", systemImage: "note.text", count: library.notes.count)
+                    .tag(LibrarySelection.all)
+                    .dropDestination(for: String.self) { ids, _ in drop(ids, into: nil) }
+                row("즐겨찾기", systemImage: "star", count: library.notes.count(where: \.isFavorite))
+                    .tag(LibrarySelection.favorites)
+            }
+
+            Section("폴더") {
+                ForEach(library.folderTree(), id: \.folder.id) { item in
+                    row(item.folder.name, systemImage: "folder", count: library.noteCount(in: item.folder.id))
+                        .padding(.leading, CGFloat(item.depth) * 18)
+                        .tag(LibrarySelection.folder(item.folder.id))
+                        .dropDestination(for: String.self) { ids, _ in drop(ids, into: item.folder.id) }
+                        .contextMenu {
+                            Button { onNewFolder(item.folder.id) } label: {
+                                Label("하위 폴더 만들기", systemImage: "folder.badge.plus")
+                            }
+                            Button { onRenameFolder(item.folder) } label: {
+                                Label("이름 변경", systemImage: "pencil")
+                            }
+                            Divider()
+                            Button(role: .destructive) { onDeleteFolder(item.folder) } label: {
+                                Label("폴더 삭제", systemImage: "trash")
+                            }
+                        }
+                }
+                Button { onNewFolder(nil) } label: {
+                    Label("새 폴더", systemImage: "folder.badge.plus")
+                        .foregroundStyle(.tint)
+                }
+            }
+        }
+        .navigationTitle("OpenInk")
+    }
+
+    private func row(_ title: String, systemImage: String, count: Int) -> some View {
+        Label(title, systemImage: systemImage)
+            .badge(count)
+    }
+
+    /// Notes dragged from the grid carry their id as a string.
+    private func drop(_ ids: [String], into folder: UUID?) -> Bool {
+        let notes = ids.compactMap(UUID.init(uuidString:))
+        for id in notes { library.move(id, to: folder) }
+        return !notes.isEmpty
+    }
+}
+
+// MARK: - Grid
+
+private struct NoteGrid: View {
+    let library: Library
+    let selection: LibrarySelection
+    @Binding var search: String
+    let onOpen: (UUID) -> Void
+    let onCreate: (NoteKind) -> Void
+    let onSelectFolder: (UUID) -> Void
+    let onRename: (NoteMetadata) -> Void
+    let onDelete: (NoteMetadata) -> Void
+
+    private let columns = [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 28)]
+
+    var body: some View {
+        let notes = library.notes(for: selection, search: search)
+        let subfolders = search.isEmpty ? folderChildren : []
+        Group {
+            if notes.isEmpty && subfolders.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 32) {
+                        ForEach(subfolders) { folder in
+                            Button { onSelectFolder(folder.id) } label: {
+                                FolderCard(folder: folder, count: library.noteCount(in: folder.id))
+                            }
+                            .buttonStyle(.plain)
+                            .dropDestination(for: String.self) { ids, _ in
+                                let moved = ids.compactMap(UUID.init(uuidString:))
+                                moved.forEach { library.move($0, to: folder.id) }
+                                return !moved.isEmpty
+                            }
+                        }
+                        ForEach(notes) { note in
+                            Button { onOpen(note.id) } label: {
+                                NoteCard(note: note, thumbnailURL: library.store.thumbnailURL(for: note.id))
+                            }
+                            .buttonStyle(.plain)
+                            .draggable(note.id.uuidString) {
+                                NoteCard(note: note, thumbnailURL: library.store.thumbnailURL(for: note.id))
+                                    .frame(width: 180)
+                            }
+                            .contextMenu { menu(for: note) }
+                        }
+                    }
+                    .padding(32)
+                }
+            }
+        }
+        .navigationTitle(title)
+        .searchable(text: $search, placement: .toolbar, prompt: "노트 제목 검색")
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                sortMenu
+                newNoteMenu
+            }
+        }
+    }
+
+    private var title: String {
+        switch selection {
+        case .all: "모든 노트"
+        case .favorites: "즐겨찾기"
+        case .folder(let id): library.folder(id)?.name ?? "폴더"
+        }
+    }
+
+    private var folderChildren: [Folder] {
+        if case .folder(let id) = selection { library.subfolders(of: id) } else { [] }
+    }
+
+    @ViewBuilder
     private var emptyState: some View {
-        ContentUnavailableView {
-            Label("노트가 없습니다", systemImage: "scribble.variable")
-        } description: {
-            Text("새 노트를 만들어 필기를 시작하세요.")
-        } actions: {
-            Button("무한 노트 만들기") { create(.infinite) }
-                .buttonStyle(.borderedProminent)
+        if !search.isEmpty {
+            ContentUnavailableView.search(text: search)
+        } else if selection == .favorites {
+            ContentUnavailableView(
+                "즐겨찾기한 노트가 없습니다",
+                systemImage: "star",
+                description: Text("노트를 길게 눌러 즐겨찾기에 추가하세요.")
+            )
+        } else {
+            ContentUnavailableView {
+                Label("노트가 없습니다", systemImage: "scribble.variable")
+            } description: {
+                Text("새 노트를 만들어 필기를 시작하세요.")
+            } actions: {
+                Button("무한 노트 만들기") { onCreate(.infinite) }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func menu(for note: NoteMetadata) -> some View {
+        Button { library.toggleFavorite(note.id) } label: {
+            if note.isFavorite {
+                Label("즐겨찾기 해제", systemImage: "star.slash")
+            } else {
+                Label("즐겨찾기", systemImage: "star")
+            }
+        }
+        Button { onRename(note) } label: {
+            Label("이름 변경", systemImage: "pencil")
+        }
+        Menu {
+            Button { library.move(note.id, to: nil) } label: {
+                Label("폴더 밖으로", systemImage: note.folderID == nil ? "checkmark" : "tray")
+            }
+            .disabled(note.folderID == nil)
+            ForEach(library.folderTree(), id: \.folder.id) { item in
+                Button { library.move(note.id, to: item.folder.id) } label: {
+                    Label(
+                        String(repeating: "    ", count: item.depth) + item.folder.name,
+                        systemImage: note.folderID == item.folder.id ? "checkmark" : "folder"
+                    )
+                }
+                .disabled(note.folderID == item.folder.id)
+            }
+        } label: {
+            Label("폴더로 이동", systemImage: "folder")
+        }
+        .disabled(library.folders.isEmpty && note.folderID == nil)
+        Button { library.duplicate(note.id) } label: {
+            Label("복제", systemImage: "plus.square.on.square")
+        }
+        Divider()
+        Button(role: .destructive) { onDelete(note) } label: {
+            Label("삭제", systemImage: "trash")
+        }
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("정렬", selection: Binding(get: { library.sort }, set: { library.sort = $0 })) {
+                ForEach(NoteSort.allCases) { sort in
+                    Text(sort.label).tag(sort)
+                }
+            }
+        } label: {
+            Label("정렬", systemImage: "arrow.up.arrow.down")
         }
     }
 
     private var newNoteMenu: some View {
         Menu {
-            Button {
-                create(.infinite)
-            } label: {
+            Button { onCreate(.infinite) } label: {
                 Label("무한 노트", systemImage: "square.dashed")
             }
             Button {} label: {
@@ -117,14 +388,29 @@ struct LibraryView: View {
             Label("새 노트", systemImage: "plus")
         }
     }
+}
 
-    private func create(_ kind: NoteKind) {
-        if let id = library.create(kind) {
-            path.append(id)
+private struct FolderCard: View {
+    let folder: Folder
+    let count: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: "folder.fill")
+                .font(.system(size: 64))
+                .foregroundStyle(.tint)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .aspectRatio(4 / 3, contentMode: .fit)
+                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(folder.name)
+                    .font(.headline)
+                    .lineLimit(1)
+                Text("노트 \(count)개")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
-    }
-
-    private func isPresent<T>(_ binding: Binding<T?>) -> Binding<Bool> {
-        Binding(get: { binding.wrappedValue != nil }, set: { if !$0 { binding.wrappedValue = nil } })
+        .contentShape(.rect)
     }
 }

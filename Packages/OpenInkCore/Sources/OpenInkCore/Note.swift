@@ -16,21 +16,28 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     public var title: String
     public var kind: NoteKind
     public var paper: PaperStyle
+    /// Library folder, `nil` for the top level.
+    public var folderID: UUID?
+    public var isFavorite: Bool
     public var createdAt: Date
     public var updatedAt: Date
     public let rootID: BlockID
     public private(set) var blocks: [BlockID: Block]
 
-    public init(id: UUID = UUID(), title: String, kind: NoteKind, paper: PaperStyle = .default, createdAt: Date = Date()) {
+    public init(id: UUID = UUID(), title: String, kind: NoteKind, paper: PaperStyle = .default, folderID: UUID? = nil, createdAt: Date = Date()) {
         let root = Block(placement: .flow, content: .text(""))
-        self.init(id: id, title: title, kind: kind, paper: paper, createdAt: createdAt, updatedAt: createdAt, rootID: root.id, blocks: [root.id: root])
+        self.init(id: id, title: title, kind: kind, paper: paper, folderID: folderID, isFavorite: false,
+                  createdAt: createdAt, updatedAt: createdAt, rootID: root.id, blocks: [root.id: root])
     }
 
-    private init(id: UUID, title: String, kind: NoteKind, paper: PaperStyle, createdAt: Date, updatedAt: Date, rootID: BlockID, blocks: [BlockID: Block]) {
+    private init(id: UUID, title: String, kind: NoteKind, paper: PaperStyle, folderID: UUID?, isFavorite: Bool,
+                 createdAt: Date, updatedAt: Date, rootID: BlockID, blocks: [BlockID: Block]) {
         self.id = id
         self.title = title
         self.kind = kind
         self.paper = paper
+        self.folderID = folderID
+        self.isFavorite = isFavorite
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.rootID = rootID
@@ -38,7 +45,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, kind, paper, createdAt, updatedAt, rootID, blocks
+        case id, title, kind, paper, folderID, isFavorite, createdAt, updatedAt, rootID, blocks
     }
 
     /// Fields added after format version 1 shipped are decoded with defaults.
@@ -49,6 +56,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
             title: try c.decode(String.self, forKey: .title),
             kind: try c.decode(NoteKind.self, forKey: .kind),
             paper: try c.decodeIfPresent(PaperStyle.self, forKey: .paper) ?? .default,
+            folderID: try c.decodeIfPresent(UUID.self, forKey: .folderID),
+            isFavorite: try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false,
             createdAt: try c.decode(Date.self, forKey: .createdAt),
             updatedAt: try c.decode(Date.self, forKey: .updatedAt),
             rootID: try c.decode(BlockID.self, forKey: .rootID),
@@ -58,7 +67,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
 
     /// A copy with a new identity and the same block tree.
     public func duplicated(title: String, at date: Date = Date()) -> Note {
-        Note(id: UUID(), title: title, kind: kind, paper: paper, createdAt: date, updatedAt: date, rootID: rootID, blocks: blocks)
+        Note(id: UUID(), title: title, kind: kind, paper: paper, folderID: folderID, isFavorite: false,
+             createdAt: date, updatedAt: date, rootID: rootID, blocks: blocks)
     }
 
     public var root: Block { blocks[rootID]! }
@@ -108,12 +118,47 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     public var kind: NoteKind
     /// `nil` in metadata written before paper styles existed.
     public var paper: PaperStyle?
+    public var folderID: UUID?
+    public var isFavorite: Bool
     public var createdAt: Date
     public var updatedAt: Date
+
+    public init(formatVersion: Int, id: UUID, title: String, kind: NoteKind, paper: PaperStyle?,
+                folderID: UUID?, isFavorite: Bool, createdAt: Date, updatedAt: Date) {
+        self.formatVersion = formatVersion
+        self.id = id
+        self.title = title
+        self.kind = kind
+        self.paper = paper
+        self.folderID = folderID
+        self.isFavorite = isFavorite
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case formatVersion, id, title, kind, paper, folderID, isFavorite, createdAt, updatedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            formatVersion: try c.decode(Int.self, forKey: .formatVersion),
+            id: try c.decode(UUID.self, forKey: .id),
+            title: try c.decode(String.self, forKey: .title),
+            kind: try c.decode(NoteKind.self, forKey: .kind),
+            paper: try c.decodeIfPresent(PaperStyle.self, forKey: .paper),
+            folderID: try c.decodeIfPresent(UUID.self, forKey: .folderID),
+            isFavorite: try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false,
+            createdAt: try c.decode(Date.self, forKey: .createdAt),
+            updatedAt: try c.decode(Date.self, forKey: .updatedAt)
+        )
+    }
 }
 
 extension Note {
     public var metadata: NoteMetadata {
-        NoteMetadata(formatVersion: NoteMetadata.currentFormatVersion, id: id, title: title, kind: kind, paper: paper, createdAt: createdAt, updatedAt: updatedAt)
+        NoteMetadata(formatVersion: NoteMetadata.currentFormatVersion, id: id, title: title, kind: kind, paper: paper,
+                     folderID: folderID, isFavorite: isFavorite, createdAt: createdAt, updatedAt: updatedAt)
     }
 }

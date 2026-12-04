@@ -7,7 +7,13 @@ import OpenInkCore
 final class Library {
     let store: NoteStore
     private(set) var notes: [NoteMetadata] = []
+    private(set) var folders: [Folder] = []
     var errorMessage: String?
+
+    /// How note grids are ordered. Persisted in user defaults.
+    var sort: NoteSort {
+        didSet { UserDefaults.standard.set(sort.rawValue, forKey: Self.sortKey) }
+    }
 
     /// Paper used for new notes. Persisted in user defaults.
     var defaultPaper: PaperStyle {
@@ -19,15 +25,20 @@ final class Library {
     }
 
     private static let defaultPaperKey = "defaultPaper"
+    private static let sortKey = "librarySort"
 
     init(store: NoteStore) {
         self.store = store
         self.defaultPaper = UserDefaults.standard.data(forKey: Self.defaultPaperKey)
             .flatMap { try? JSONDecoder().decode(PaperStyle.self, from: $0) } ?? .default
+        self.sort = UserDefaults.standard.string(forKey: Self.sortKey).flatMap(NoteSort.init) ?? .updated
         reload()
     }
 
     static func live() -> Library {
+        #if DEBUG
+        if DebugLaunch.sampleLibrary { return DebugSampleLibrary.make() }
+        #endif
         let documents = URL.documentsDirectory.appending(path: "Notes", directoryHint: .isDirectory)
         do {
             return Library(store: try NoteStore(directory: documents))
@@ -37,11 +48,132 @@ final class Library {
     }
 
     func reload() {
-        perform { notes = try store.list() }
+        perform {
+            notes = try store.list()
+            folders = try store.listFolders()
+        }
     }
 
-    func create(_ kind: NoteKind) -> UUID? {
-        let note = Note(title: defaultTitle(), kind: kind, paper: defaultPaper)
+    // MARK: Queries
+
+    /// Notes to show for a sidebar selection, filtered by `search` and sorted.
+    /// "All notes" and searches include every nested folder; a folder on its
+    /// own shows only the notes directly in it.
+    func notes(for selection: LibrarySelection, search: String = "") -> [NoteMetadata] {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        var result: [NoteMetadata]
+        switch selection {
+        case .all:
+            result = notes
+        case .favorites:
+            result = notes.filter(\.isFavorite)
+        case .folder(let id):
+            if query.isEmpty {
+                result = notes.filter { $0.folderID == id }
+            } else {
+                let scope = folders.subtree(of: id)
+                result = notes.filter { $0.folderID.map(scope.contains) ?? false }
+            }
+        }
+        if !query.isEmpty {
+            result = result.filter { $0.title.localizedStandardContains(query) }
+        }
+        return sort.apply(to: result)
+    }
+
+    func subfolders(of parent: UUID?) -> [Folder] {
+        folders.filter { $0.parentID == parent }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    func folder(_ id: UUID) -> Folder? { folders.first { $0.id == id } }
+
+    /// Number of notes in a folder and everything under it.
+    func noteCount(in id: UUID) -> Int {
+        let scope = folders.subtree(of: id)
+        return notes.count { $0.folderID.map(scope.contains) ?? false }
+    }
+
+    /// Folders as a flat, indented list, for menus and the sidebar.
+    func folderTree() -> [(folder: Folder, depth: Int)] {
+        var result: [(Folder, Int)] = []
+        func walk(_ parent: UUID?, _ depth: Int) {
+            for folder in subfolders(of: parent) {
+                result.append((folder, depth))
+                walk(folder.id, depth + 1)
+            }
+        }
+        walk(nil, 0)
+        return result
+    }
+
+    // MARK: Folders
+
+    @discardableResult
+    func createFolder(named name: String, in parent: UUID?) -> Folder? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        let folder = Folder(name: name, parentID: parent)
+        return perform {
+            try store.saveFolders(folders + [folder])
+            folders.append(folder)
+            return folder
+        }
+    }
+
+    func renameFolder(_ id: UUID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let index = folders.firstIndex(where: { $0.id == id }) else { return }
+        var updated = folders
+        updated[index].name = name
+        perform {
+            try store.saveFolders(updated)
+            folders = updated
+        }
+    }
+
+    /// Deletes a folder. Its notes and subfolders move up to its parent, so
+    /// deleting a folder never deletes notes.
+    func deleteFolder(_ id: UUID) {
+        guard let folder = folder(id) else { return }
+        perform {
+            for note in notes where note.folderID == id {
+                didSave(try store.update(note.id) { $0.folderID = folder.parentID }, keepOrder: true)
+            }
+            var updated = folders.filter { $0.id != id }
+            for index in updated.indices where updated[index].parentID == id {
+                updated[index].parentID = folder.parentID
+            }
+            try store.saveFolders(updated)
+            folders = updated
+        }
+    }
+
+    /// Moves a folder under another one (or to the top level).
+    func moveFolder(_ id: UUID, to parent: UUID?) {
+        guard let index = folders.firstIndex(where: { $0.id == id }),
+              parent.map({ !folders.subtree(of: id).contains($0) }) ?? true else { return }
+        var updated = folders
+        updated[index].parentID = parent
+        perform {
+            try store.saveFolders(updated)
+            folders = updated
+        }
+    }
+
+    // MARK: Notes
+
+    func move(_ noteID: UUID, to folderID: UUID?) {
+        guard notes.first(where: { $0.id == noteID })?.folderID != folderID else { return }
+        perform { didSave(try store.update(noteID) { $0.folderID = folderID }, keepOrder: true) }
+    }
+
+    func toggleFavorite(_ noteID: UUID) {
+        perform { didSave(try store.update(noteID) { $0.isFavorite.toggle() }, keepOrder: true) }
+    }
+
+    func create(_ kind: NoteKind, in folderID: UUID? = nil) -> UUID? {
+        let note = Note(title: defaultTitle(), kind: kind, paper: defaultPaper, folderID: folderID)
         return perform {
             try store.save(note)
             didSave(note.metadata)
@@ -74,7 +206,13 @@ final class Library {
     }
 
     /// Called after any save so the list stays current without re-reading disk.
-    func didSave(_ meta: NoteMetadata) {
+    /// Organizing a note (moving, favoriting) doesn't count as editing it, so
+    /// those keep the stored edit date.
+    func didSave(_ meta: NoteMetadata, keepOrder: Bool = false) {
+        var meta = meta
+        if keepOrder, let old = notes.first(where: { $0.id == meta.id }) {
+            meta.updatedAt = old.updatedAt
+        }
         notes.removeAll { $0.id == meta.id }
         notes.append(meta)
         notes.sort { $0.updatedAt > $1.updatedAt }
@@ -91,6 +229,33 @@ final class Library {
         } catch {
             errorMessage = error.localizedDescription
             return nil
+        }
+    }
+}
+
+enum LibrarySelection: Hashable {
+    case all, favorites
+    case folder(UUID)
+}
+
+enum NoteSort: String, CaseIterable, Identifiable {
+    case updated, created, title
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .updated: "수정한 날짜"
+        case .created: "만든 날짜"
+        case .title: "이름"
+        }
+    }
+
+    func apply(to notes: [NoteMetadata]) -> [NoteMetadata] {
+        switch self {
+        case .updated: notes.sorted { $0.updatedAt > $1.updatedAt }
+        case .created: notes.sorted { $0.createdAt > $1.createdAt }
+        case .title: notes.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         }
     }
 }

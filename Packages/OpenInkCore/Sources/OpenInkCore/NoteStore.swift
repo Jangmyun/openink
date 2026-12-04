@@ -6,6 +6,7 @@ import Foundation
 ///       meta.json       NoteMetadata — read when listing
 ///       note.json       the full Note (block tree)
 ///       thumbnail.png   optional preview
+///     folders.json      library folders
 public struct NoteStore: Sendable {
     public enum ThumbnailUpdate: Sendable {
         case keep
@@ -17,6 +18,7 @@ public struct NoteStore: Sendable {
     static let metaFile = "meta.json"
     static let noteFile = "note.json"
     static let thumbnailFile = "thumbnail.png"
+    static let foldersFile = "folders.json"
 
     public let directory: URL
 
@@ -69,6 +71,29 @@ public struct NoteStore: Sendable {
         }
 
         try encoder.encode(note.metadata).write(to: folder.appending(path: Self.metaFile), options: .atomic)
+    }
+
+    /// Loads a note, applies `change`, and saves it, keeping its thumbnail.
+    @discardableResult
+    public func update(_ id: UUID, _ change: (inout Note) -> Void) throws -> NoteMetadata {
+        var note = try load(id)
+        change(&note)
+        try save(note)
+        return note.metadata
+    }
+
+    // MARK: Folders
+
+    public func listFolders() throws -> [Folder] {
+        let url = directory.appending(path: Self.foldersFile)
+        guard FileManager.default.fileExists(atPath: url.path()) else { return [] }
+        return try JSONDecoder().decode([Folder].self, from: Data(contentsOf: url))
+    }
+
+    public func saveFolders(_ folders: [Folder]) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try encoder.encode(folders).write(to: directory.appending(path: Self.foldersFile), options: .atomic)
     }
 
     public func delete(_ id: UUID) throws {

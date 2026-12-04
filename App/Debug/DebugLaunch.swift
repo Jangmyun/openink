@@ -17,7 +17,16 @@ enum DebugLaunch {
     /// A piece of UI to show once the editor appears:
     /// `colorPicker`, `colorAdd`, `penTypes`, `placement`, `paper`.
     static let ui = value(for: "debugUI")
+    /// Use a throwaway library with sample notes and folders.
+    static let sampleLibrary = arguments.contains("-sampleLibrary")
+    /// Sidebar selection on launch: `all`, `favorites`, or a folder name.
+    static let select = value(for: "debugSelect")
+    /// Library search text on launch.
+    static let search = value(for: "debugSearch")
     #else
+    static let sampleLibrary = false
+    static let select: String? = nil
+    static let search: String? = nil
     static let openFirstNote = false
     static let ui: String? = nil
     #endif

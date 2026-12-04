@@ -1,0 +1,63 @@
+#if DEBUG
+import Foundation
+import OpenInkCore
+import PencilKit
+
+/// A throwaway library (in the temporary folder, rebuilt each launch) with
+/// sample notes and folders, for checking library UI on a device.
+@MainActor
+enum DebugSampleLibrary {
+    static func make() -> Library {
+        let dir = URL.temporaryDirectory.appending(path: "SampleLibrary")
+        try? FileManager.default.removeItem(at: dir)
+        let store = try! NoteStore(directory: dir)
+
+        let classes = Folder(name: "수업")
+        let math = Folder(name: "수학", parentID: classes.id)
+        let physics = Folder(name: "물리", parentID: classes.id)
+        let ideas = Folder(name: "아이디어")
+        try! store.saveFolders([classes, math, physics, ideas])
+
+        let papers: [PaperStyle] = [
+            .default,
+            PaperStyle(color: .ivory, pattern: .lines, spacing: .medium),
+            PaperStyle(color: .slate, pattern: .grid, spacing: .narrow),
+            PaperStyle(color: .mist, pattern: .blank, spacing: .medium),
+        ]
+        let samples: [(String, Folder?, Bool)] = [
+            ("선형대수 3주차", math, true),
+            ("미적분 정리", math, false),
+            ("역학 문제 풀이", physics, false),
+            ("수업 공지", classes, false),
+            ("앱 아이디어 스케치", ideas, true),
+            ("회의 메모", nil, false),
+            ("장보기", nil, false),
+        ]
+        for (index, sample) in samples.enumerated() {
+            var note = Note(title: sample.0, kind: .infinite, paper: papers[index % papers.count], folderID: sample.1?.id,
+                            createdAt: .now.addingTimeInterval(Double(-index) * 86_400))
+            note.isFavorite = sample.2
+            note.updatedAt = .now.addingTimeInterval(Double(-index) * 3_600)
+            let drawing = scribble(seed: index)
+            try? note.insert(Block(placement: .canvas(origin: .zero), content: .ink(InkContent(drawing))))
+            try? store.save(note, thumbnail: .replace(Thumbnail.png(for: drawing, paper: note.paper)))
+        }
+        return Library(store: store)
+    }
+
+    private static func scribble(seed: Int) -> PKDrawing {
+        let colors: [UIColor] = [.black, .systemBlue, .systemRed]
+        let origin = CGPoint(x: 10_000, y: 10_000)
+        return PKDrawing(strokes: (0..<6).map { line in
+            let points = (0..<60).map { j in
+                let x = CGFloat(j) * 8
+                let y = CGFloat(line) * 50 + sin(CGFloat(j + seed * 7) / 3) * 12
+                return PKStrokePoint(location: CGPoint(x: origin.x + x, y: origin.y + y), timeOffset: Double(j) * 0.01,
+                                     size: CGSize(width: 4, height: 4), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.pen, color: colors[(line + seed) % colors.count]),
+                            path: PKStrokePath(controlPoints: points, creationDate: .now))
+        })
+    }
+}
+#endif
