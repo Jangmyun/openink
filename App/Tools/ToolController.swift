@@ -148,17 +148,57 @@ final class ToolController {
         }
     }
 
+    // MARK: Favorites
+
+    var canAddFavorite: Bool {
+        guard let ink = currentInk, settings.favorites.count < ToolSettings.maxFavorites else { return false }
+        return !settings.favorites.contains { $0.matches(settings.current, ink) }
+    }
+
+    func addFavorite() {
+        guard canAddFavorite, let ink = currentInk else { return }
+        settings.favorites.append(FavoritePen(tool: settings.current, inkType: ink.inkType, color: ink.color, widthIndex: ink.widthIndex))
+    }
+
+    func removeFavorite(_ id: UUID) {
+        settings.favorites.removeAll { $0.id == id }
+    }
+
+    func isCurrent(_ favorite: FavoritePen) -> Bool {
+        guard let ink = currentInk else { return false }
+        return favorite.matches(settings.current, ink)
+    }
+
+    func apply(_ favorite: FavoritePen) {
+        select(favorite.tool)
+        let apply = { (ink: inout InkToolSettings) in
+            ink.inkType = favorite.inkType
+            ink.color = favorite.color
+            ink.widthIndex = favorite.widthIndex
+        }
+        switch favorite.tool {
+        case .pen: apply(&settings.pen)
+        case .highlighter: apply(&settings.highlighter)
+        case .eraser, .lasso: break
+        }
+    }
+
     // MARK: Apple Pencil
 
+    /// Where to show the quick palette (squeeze), in canvas view coordinates.
+    var paletteLocation: CGPoint?
+
     /// Runs the action the user chose for double-tap / squeeze in Settings.
-    func perform(_ action: UIPencilPreferredAction) {
+    func perform(_ action: UIPencilPreferredAction, at location: CGPoint? = nil) {
         switch action {
         case .switchEraser:
             select(settings.current == .eraser ? settings.previous : .eraser)
         case .switchPrevious:
             select(settings.previous)
+        case .showColorPalette, .showInkAttributes, .showContextualPalette:
+            paletteLocation = paletteLocation == nil ? location : nil
         default:
-            // Palettes, shortcuts and "ignore" have no OpenInk equivalent yet.
+            // Shortcuts and "ignore" have no OpenInk equivalent.
             break
         }
     }

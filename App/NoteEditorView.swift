@@ -1,4 +1,5 @@
 import OpenInkCore
+import PencilKit
 import SwiftUI
 
 /// Loads a note from disk and shows its editor.
@@ -41,6 +42,12 @@ private struct NoteEditorContent: View {
     @State private var tools = ToolController()
     @State private var confirmsPageDelete = false
 
+    /// Ink colors as PencilKit shows them on this paper.
+    private func displayColor(_ hex: String) -> UIColor {
+        let color = UIColor(hexRGBA: hex) ?? .black
+        return document.paper.isDark ? PKInkingTool.convertColor(color, from: .light, to: .dark) : color
+    }
+
     private var pageMenu: some View {
         Menu {
             Button { document.insertPage(after: document.visiblePage) } label: {
@@ -64,6 +71,18 @@ private struct NoteEditorContent: View {
             ) { drawing in
                 document.drawingChanged(drawing)
             }
+            .overlay {
+                if let location = tools.paletteLocation {
+                    ZStack(alignment: .topLeading) {
+                        Color.black.opacity(0.001)
+                            .onTapGesture { tools.paletteLocation = nil }
+                        QuickPalette(tools: tools, displayColor: displayColor)
+                            .position(x: location.x, y: location.y - 70)
+                    }
+                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                }
+            }
+            .animation(.snappy(duration: 0.2), value: tools.paletteLocation)
             .overlay(alignment: .bottom) {
                 if document.pages != nil {
                     Text("\(document.visiblePage + 1) / \(document.pageCount)")

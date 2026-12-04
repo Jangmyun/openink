@@ -64,6 +64,8 @@ struct ToolBarView: View {
 
             separator
 
+            favorites
+
             options
         }
         .animation(.snappy(duration: 0.2), value: tools.current)
@@ -71,6 +73,48 @@ struct ToolBarView: View {
         .padding(isVertical ? .horizontal : .vertical, style == .floating ? 6 : 0)
         .modifier(BarChrome(style: style, axis: axis))
         .task { await showDebugUI() }
+    }
+
+    // MARK: Favorites
+
+    /// Saved pens, then a button that saves the current pen.
+    @ViewBuilder
+    private var favorites: some View {
+        let list = tools.settings.favorites
+        if !list.isEmpty || tools.canAddFavorite {
+            group {
+                ForEach(list) { favorite in
+                    Button { tools.apply(favorite) } label: {
+                        FavoriteChip(favorite: favorite, color: Color(uiColor: displayColor(favorite.color)),
+                                     selected: tools.isCurrent(favorite))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("즐겨찾기 \(favorite.tool == .highlighter ? "형광펜" : favorite.inkType.penLabel)")
+                    .contextMenu {
+                        Button(role: .destructive) { tools.removeFavorite(favorite.id) } label: {
+                            Label("즐겨찾기에서 제거", systemImage: "star.slash")
+                        }
+                    }
+                }
+                if tools.canAddFavorite {
+                    Button { tools.addFavorite() } label: {
+                        Image(systemName: "star")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 30, height: 36)
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 8, weight: .heavy))
+                                    .foregroundStyle(.secondary)
+                                    .padding(4)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("지금 펜을 즐겨찾기에 추가")
+                }
+            }
+            separator
+        }
     }
 
     private func showDebugUI() async {
@@ -87,6 +131,9 @@ struct ToolBarView: View {
         case "penTypes":
             tools.select(.pen)
             showsPenTypes = true
+        case "palette":
+            // Shows the palette only; never edits the saved tool settings.
+            tools.paletteLocation = CGPoint(x: 700, y: 500)
         case "placement":
             showsPlacementMenu = true
         default:

@@ -91,6 +91,19 @@ struct EraserSettings: Codable, Equatable {
     var widthIndex: Int
 }
 
+/// A saved pen or highlighter setup, one tap away in the tool bar.
+struct FavoritePen: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var tool: ToolKind
+    var inkType: InkTool
+    var color: String
+    var widthIndex: Int
+
+    func matches(_ tool: ToolKind, _ ink: InkToolSettings) -> Bool {
+        self.tool == tool && inkType == ink.inkType && color == ink.color && widthIndex == ink.widthIndex
+    }
+}
+
 /// Everything the tool bar remembers between notes and launches.
 struct ToolSettings: Codable, Equatable {
     var current: ToolKind = .pen
@@ -99,6 +112,26 @@ struct ToolSettings: Codable, Equatable {
     var pen = InkToolSettings(inkType: .pen, color: ToolPalette.penDefaults[0], widthIndex: 1, swatches: ToolPalette.penDefaults)
     var highlighter = InkToolSettings(inkType: .marker, color: ToolPalette.highlighterDefaults[0], widthIndex: 1, swatches: ToolPalette.highlighterDefaults)
     var eraser = EraserSettings(mode: .stroke, widthIndex: 1)
+    var favorites: [FavoritePen] = []
+
+    static let maxFavorites = 8
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey { case current, previous, pen, highlighter, eraser, favorites }
+
+    // Every field is optional on decode, so settings saved by older builds
+    // keep what they have and get defaults for the rest.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = ToolSettings()
+        current = try c.decodeIfPresent(ToolKind.self, forKey: .current) ?? defaults.current
+        previous = try c.decodeIfPresent(ToolKind.self, forKey: .previous) ?? defaults.previous
+        pen = try c.decodeIfPresent(InkToolSettings.self, forKey: .pen) ?? defaults.pen
+        highlighter = try c.decodeIfPresent(InkToolSettings.self, forKey: .highlighter) ?? defaults.highlighter
+        eraser = try c.decodeIfPresent(EraserSettings.self, forKey: .eraser) ?? defaults.eraser
+        favorites = try c.decodeIfPresent([FavoritePen].self, forKey: .favorites) ?? []
+    }
 }
 
 /// Where the tool bar sits in the editor.

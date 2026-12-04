@@ -162,12 +162,19 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
         // Apple Pencil double-tap and squeeze follow the user's system setting.
         func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
-            tools.perform(UIPencilInteraction.preferredTapAction)
+            tools.perform(UIPencilInteraction.preferredTapAction, at: paletteLocation(tap.hoverPose))
         }
 
         func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
             guard squeeze.phase == .ended else { return }
-            tools.perform(UIPencilInteraction.preferredSqueezeAction)
+            tools.perform(UIPencilInteraction.preferredSqueezeAction, at: paletteLocation(squeeze.hoverPose))
+        }
+
+        /// The pencil's hover point, or the middle of the canvas when it isn't hovering.
+        private func paletteLocation(_ pose: UIPencilHoverPose?) -> CGPoint? {
+            if let pose { return pose.location }
+            guard let container else { return nil }
+            return CGPoint(x: container.bounds.midX, y: container.bounds.midY)
         }
     }
 }
