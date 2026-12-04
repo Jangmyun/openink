@@ -81,6 +81,14 @@ final class NoteDocument {
         scheduleSave()
     }
 
+    /// The note as it looks now, for sharing as a PDF.
+    var export: NoteExport {
+        NoteExport(title: title) { [weak self] in
+            guard let self else { return nil }
+            return NoteSnapshot(title: title, drawing: drawing, paper: paper, pages: pages, pdf: pdfURL)
+        }
+    }
+
     /// What the canvas and paper need to lay out pages.
     var pages: PaperPages? {
         pageLayout.map { PaperPages(layout: $0, count: pageCount) }

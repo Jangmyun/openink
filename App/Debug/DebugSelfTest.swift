@@ -12,6 +12,28 @@ enum DebugSelfTest {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-debugSelfTest") { Task { await run() } }
         if arguments.contains("-debugOCR") { Task { await recognizeLibrary(library) } }
+        if arguments.contains("-debugExport") { Task { await exportLibrary(library) } }
+    }
+
+    /// Exports every note as a PDF into tmp/DebugExport for inspection.
+    private static func exportLibrary(_ library: Library) async {
+        let folder = URL.temporaryDirectory.appending(path: "DebugExport")
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for meta in library.notes {
+            guard let note = try? library.store.load(meta.id) else { continue }
+            let snapshot = NoteSnapshot(title: note.title, drawing: note.canvasDrawing, paper: note.paper, pages: note.paperPages,
+                                        pdf: note.pdfFile.map { library.store.attachmentURL($0, of: note.id) })
+            do {
+                let url = try await Task.detached { try snapshot.writePDF() }.value
+                let pages = CGPDFDocument(url as CFURL)?.numberOfPages ?? 0
+                let target = folder.appending(path: url.lastPathComponent)
+                try FileManager.default.moveItem(at: url, to: target)
+                print("[OpenInk] export '\(note.title)': \(pages) pages → tmp/DebugExport/\(target.lastPathComponent)")
+            } catch {
+                print("[OpenInk] export '\(note.title)' FAIL: \(error)")
+            }
+        }
     }
 
     /// Prints what handwriting recognition reads in each note. Read-only.

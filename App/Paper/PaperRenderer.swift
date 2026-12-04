@@ -4,7 +4,7 @@ import UIKit
 /// Draws a sheet (background + pattern) for any region of the canvas.
 /// Shared by the live canvas, thumbnails and the paper picker swatches.
 /// The pages of a page note, for drawing the desk and sheets.
-struct PaperPages: Equatable {
+struct PaperPages: Equatable, Sendable {
     var layout: PageLayout
     var count: Int
 }

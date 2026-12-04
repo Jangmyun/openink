@@ -99,6 +99,11 @@ private struct NoteEditorContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                ShareLink(item: document.export, preview: SharePreview(document.title, image: Image(systemName: "doc.richtext"))) {
+                    Label("PDF로 내보내기", systemImage: "square.and.arrow.up")
+                }
+            }
             if document.pages != nil && document.pdf == nil {
                 ToolbarItem(placement: .primaryAction) { pageMenu }
             }
