@@ -168,6 +168,19 @@ struct ToolbarLayout: Codable, Equatable {
     /// Center of the floating bar as a fraction of the editor size, so it
     /// keeps a sensible spot across rotation and window sizes.
     var floatingCenter = CGPoint(x: 0.5, y: 0.85)
+    /// The floating bar can stand upright too.
+    var floatingVertical = false
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey { case placement, floatingCenter, floatingVertical }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        placement = try c.decodeIfPresent(ToolbarPlacement.self, forKey: .placement) ?? .top
+        floatingCenter = try c.decodeIfPresent(CGPoint.self, forKey: .floatingCenter) ?? CGPoint(x: 0.5, y: 0.85)
+        floatingVertical = try c.decodeIfPresent(Bool.self, forKey: .floatingVertical) ?? false
+    }
 }
 
 enum ToolPalette {

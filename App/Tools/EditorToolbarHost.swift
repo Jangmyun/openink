@@ -71,16 +71,19 @@ struct EditorToolbarHost<Content: View>: View {
     @ViewBuilder
     private func floating(in size: CGSize) -> some View {
         if tools.layout.placement == .floating || dragLocation != nil {
-            bar(axis: .horizontal, style: .floating)
+            bar(axis: tools.layout.floatingVertical ? .vertical : .horizontal, style: .floating)
                 .onGeometryChange(for: CGSize.self, of: \.size) { floatingSize = $0 }
                 .position(clamped(barCenter(in: size), in: size))
         }
     }
 
-    /// While dragging, the handle (at the bar's leading end) stays under the finger.
+    /// While dragging, the handle (at the bar's leading or top end) stays under the finger.
     private func barCenter(in size: CGSize) -> CGPoint {
         if let dragLocation {
             let handleInset: CGFloat = 22
+            if tools.layout.floatingVertical {
+                return CGPoint(x: dragLocation.x, y: dragLocation.y + max(floatingSize.height / 2 - handleInset, 0))
+            }
             return CGPoint(x: dragLocation.x + max(floatingSize.width / 2 - handleInset, 0), y: dragLocation.y)
         }
         let unit = tools.layout.floatingCenter

@@ -33,6 +33,18 @@ final class ToolController {
             .flatMap { try? JSONDecoder().decode(ToolSettings.self, from: $0) } ?? ToolSettings()
         layout = UserDefaults.standard.data(forKey: Self.layoutKey)
             .flatMap { try? JSONDecoder().decode(ToolbarLayout.self, from: $0) } ?? ToolbarLayout()
+        // Assigned in init, so not saved.
+        if let override = DebugLaunch.toolbar {
+            var debugLayout = ToolbarLayout()
+            if override == "floatingVertical" {
+                debugLayout.placement = .floating
+                debugLayout.floatingVertical = true
+                debugLayout.floatingCenter = CGPoint(x: 0.9, y: 0.5)
+            } else if let placement = ToolbarPlacement(rawValue: override) {
+                debugLayout.placement = placement
+            }
+            layout = debugLayout
+        }
     }
 
     // MARK: Selection

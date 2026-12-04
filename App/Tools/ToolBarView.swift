@@ -199,6 +199,13 @@ struct ToolBarView: View {
                 }
                 .buttonStyle(.plain)
             }
+            if tools.layout.placement == .floating {
+                Toggle(isOn: $tools.layout.floatingVertical) {
+                    Label("세로로 세우기", systemImage: "rectangle.portrait")
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+            }
             Text("손잡이를 끌어서 옮길 수도 있습니다")
                 .font(.caption)
                 .foregroundStyle(.secondary)

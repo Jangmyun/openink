@@ -27,10 +27,14 @@ enum DebugLaunch {
     static let select = value(for: "debugSelect")
     /// Library search text on launch.
     static let search = value(for: "debugSearch")
+    /// Tool bar layout for this launch only (not saved): a placement name,
+    /// or `floatingVertical`.
+    static let toolbar = value(for: "debugToolbar")
     #else
     static let sampleLibrary = false
     static let select: String? = nil
     static let search: String? = nil
+    static let toolbar: String? = nil
     static let openFirstNote = false
     static let openTitle: String? = nil
     static let scrollY: CGFloat = 0
