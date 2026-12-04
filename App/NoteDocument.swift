@@ -141,6 +141,20 @@ final class NoteDocument {
             moved.transform = stroke.transform.concatenating(CGAffineTransform(translationX: 0, y: dy))
             strokes.append(moved)
         }
+        // Pictures travel with their page too.
+        var kept: [CanvasImage] = []
+        for var image in images {
+            let page = pageLayout.pageIndex(atY: image.frame.midY, pageCount: pageCount)
+            guard let target = newIndex(page) else {
+                store.removeAttachment(image.file, of: note.id)
+                continue
+            }
+            image.frame.origin.y += CGFloat(Double(target - page) * pageLayout.stride)
+            kept.append(image)
+        }
+        images = kept
+        if let selectedImage, !kept.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
+
         let rearranged = PKDrawing(strokes: strokes)
         drawing = rearranged
         replacement = DrawingReplacement(drawing: rearranged)

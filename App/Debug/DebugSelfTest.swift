@@ -120,8 +120,12 @@ enum DebugSelfTest {
             let reopened = NoteDocument(note: loaded, store: store) { _ in }
             let back = reopened.images.first?.frame ?? .zero
             let fileExists = reopened.images.first.map { FileManager.default.fileExists(atPath: reopened.imageURL($0.file).path()) } ?? false
-            let ok = onPage == 1 && abs(back.minX - frame.minX) < 0.01 && abs(back.minY - frame.minY) < 0.01 && fileExists
-            print("[OpenInk] selftest images \(ok ? "PASS" : "FAIL"): page \(onPage), frame \(frame) → \(back), file \(fileExists)")
+            // Deleting the first page brings the picture up a page.
+            reopened.deletePage(0)
+            let afterDelete = reopened.images.first?.frame.minY ?? -1
+            let movedUp = abs(afterDelete - (back.minY - note.pageLayout.stride)) < 0.01
+            let ok = onPage == 1 && abs(back.minX - frame.minX) < 0.01 && abs(back.minY - frame.minY) < 0.01 && fileExists && movedUp
+            print("[OpenInk] selftest images \(ok ? "PASS" : "FAIL"): page \(onPage), frame \(frame) → \(back), file \(fileExists), after page delete y \(afterDelete)")
         } catch {
             print("[OpenInk] selftest images FAIL: \(error)")
         }
