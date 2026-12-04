@@ -74,6 +74,19 @@ private struct NoteEditorContent: View {
             Button { showsFind = true } label: {
                 Label("노트에서 찾기", systemImage: "magnifyingglass")
             }
+            let bookmarked = document.bookmarks.contains(document.visiblePage)
+            Button { document.toggleBookmark(document.visiblePage) } label: {
+                Label(bookmarked ? "북마크 해제" : "이 페이지 북마크", systemImage: bookmarked ? "bookmark.slash" : "bookmark")
+            }
+            if !document.bookmarks.isEmpty {
+                Menu {
+                    ForEach(document.bookmarks, id: \.self) { page in
+                        Button("\(page + 1)페이지") { document.jump(toPage: page) }
+                    }
+                } label: {
+                    Label("북마크", systemImage: "bookmark.fill")
+                }
+            }
             let outline = document.pdfOutline
             if !outline.isEmpty {
                 Menu {
@@ -339,6 +352,7 @@ private struct NoteEditorContent: View {
             if DebugLaunch.ui == "pdfEdit" {
                 // Blank page after page 1, then the last page moved to the front.
                 try? await Task.sleep(for: .milliseconds(700))
+                document.toggleBookmark(0)   // should stay on 1강
                 document.insertPage(after: 0)
                 document.movePage(document.pageCount - 1, to: 0)
                 showsPages = true

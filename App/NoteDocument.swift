@@ -253,6 +253,19 @@ final class NoteDocument {
     /// PDF notes: which PDF page is behind each page.
     private(set) var pdfPages: [Int?]?
 
+    /// Bookmarked pages, ascending.
+    private(set) var bookmarks: [Int] = []
+
+    func toggleBookmark(_ page: Int) {
+        if let index = bookmarks.firstIndex(of: page) {
+            bookmarks.remove(at: index)
+        } else {
+            bookmarks = (bookmarks + [page]).sorted()
+        }
+        note.bookmarks = bookmarks
+        scheduleSave()
+    }
+
     /// The page showing PDF page `pdfPage`, or nil if it was deleted.
     func page(showingPDFPage pdfPage: Int) -> Int? {
         guard let pages else { return nil }
@@ -299,6 +312,9 @@ final class NoteDocument {
             return text
         }
         if let selectedImage, !kept.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
+        // Bookmarks stay on their page.
+        bookmarks = bookmarks.compactMap(newIndex).sorted()
+        note.bookmarks = bookmarks
 
         let rearranged = PKDrawing(strokes: strokes)
         drawing = rearranged
@@ -350,6 +366,7 @@ final class NoteDocument {
         pdfURL = note.pdfFile.map { store.attachmentURL($0, of: note.id) }
         pdf = pdfURL.flatMap { CGPDFDocument($0 as CFURL) }
         pdfPages = note.pdfPages
+        bookmarks = note.bookmarks
 
         if note.kind == .page {
             let layout = note.pageLayout

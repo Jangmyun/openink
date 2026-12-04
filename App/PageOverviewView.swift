@@ -64,6 +64,16 @@ struct PageOverviewView: View {
             .clipShape(.rect(cornerRadius: 4))
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(isCurrent ? Color.accentColor : Color(uiColor: .separator),
                                                                    lineWidth: isCurrent ? 3 : 0.5))
+            .overlay(alignment: .topTrailing) {
+                if document.bookmarks.contains(index) {
+                    Image(systemName: "bookmark.fill")
+                        .font(.title3)
+                        .foregroundStyle(.red)
+                        .padding(.trailing, 8)
+                        .offset(y: -3)
+                        .accessibilityLabel("북마크")
+                }
+            }
             .overlay(alignment: .leading) {
                 // Where a dragged page will land.
                 if dropTarget == index {
@@ -81,6 +91,11 @@ struct PageOverviewView: View {
     @ViewBuilder
     private func menu(for index: Int) -> some View {
         do {
+            Button { document.toggleBookmark(index) } label: {
+                document.bookmarks.contains(index)
+                    ? Label("북마크 해제", systemImage: "bookmark.slash")
+                    : Label("북마크", systemImage: "bookmark")
+            }
             Button { move(index, to: index - 1) } label: {
                 Label("앞으로 이동", systemImage: "arrow.left")
             }

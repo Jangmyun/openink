@@ -45,8 +45,10 @@ import Testing
     @Test func pdfPageMapRoundTrips() throws {
         var note = Note(title: "PDF", kind: .page)
         note.pdfPages = [0, nil, 2]
+        note.bookmarks = [1]
         let data = try JSONEncoder().encode(note)
         #expect(try JSONDecoder().decode(Note.self, from: data).pdfPages == [0, nil, 2])
+        #expect(try JSONDecoder().decode(Note.self, from: data).bookmarks == [1])
         #expect(note.duplicated(title: "copy").pdfPages == [0, nil, 2])
         let plain = try JSONEncoder().encode(Note(title: "plain", kind: .page))
         #expect(try JSONDecoder().decode(Note.self, from: plain).pdfPages == nil)

@@ -31,6 +31,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     /// For each page of a PDF note, the PDF page (0-based) behind it, or
     /// `nil` for a blank page added in the app. `nil` means page n shows PDF page n.
     public var pdfPages: [Int?]?
+    /// Bookmarked pages of a page note (0-based, ascending).
+    public var bookmarks: [Int]
     /// Library tags, without the leading "#".
     public var tags: [String]
     public var createdAt: Date
@@ -57,6 +59,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         self.pdfFile = nil
         self.pdfText = nil
         self.pdfPages = nil
+        self.bookmarks = []
         self.tags = []
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -65,7 +68,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, kind, paper, folderID, isFavorite, recognizedText, pageSize, pdfFile, pdfText, pdfPages, tags, createdAt, updatedAt, rootID, blocks
+        case id, title, kind, paper, folderID, isFavorite, recognizedText, pageSize, pdfFile, pdfText, pdfPages, bookmarks, tags, createdAt, updatedAt, rootID, blocks
     }
 
     /// Fields added after format version 1 shipped are decoded with defaults.
@@ -88,6 +91,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         pdfFile = try c.decodeIfPresent(String.self, forKey: .pdfFile)
         pdfText = try c.decodeIfPresent(String.self, forKey: .pdfText)
         pdfPages = try c.decodeIfPresent([Int?].self, forKey: .pdfPages)
+        bookmarks = try c.decodeIfPresent([Int].self, forKey: .bookmarks) ?? []
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
     }
 
@@ -103,6 +107,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         copy.pdfFile = pdfFile
         copy.pdfText = pdfText
         copy.pdfPages = pdfPages
+        copy.bookmarks = bookmarks
         copy.tags = tags
         return copy
     }
