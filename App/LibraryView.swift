@@ -14,6 +14,7 @@ struct LibraryView: View {
     @State private var promptText = ""
     @State private var deletingNote: NoteMetadata?
     @State private var deletingFolder: Folder?
+    @State private var importsPDF = false
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -33,6 +34,7 @@ struct LibraryView: View {
                     search: $search,
                     onOpen: open,
                     onCreate: create,
+                    onImportPDF: { importsPDF = true },
                     onSelectFolder: { selection = .folder($0) },
                     onRename: { note in ask(.renameNote(note), text: note.title) },
                     onDelete: { deletingNote = $0 }
@@ -40,6 +42,12 @@ struct LibraryView: View {
                 .navigationDestination(for: UUID.self) { id in
                     NoteEditorView(id: id, library: library)
                 }
+            }
+        }
+        .fileImporter(isPresented: $importsPDF, allowedContentTypes: [.pdf]) { result in
+            if case .success(let url) = result, let id = library.importPDF(url, in: currentFolder) {
+                if selection == .favorites { selection = .all }
+                open(id)
             }
         }
         // The sidebar comes back when leaving the editor.
@@ -242,6 +250,7 @@ private struct NoteGrid: View {
     @Binding var search: String
     let onOpen: (UUID) -> Void
     let onCreate: (NoteKind) -> Void
+    let onImportPDF: () -> Void
     let onSelectFolder: (UUID) -> Void
     let onRename: (NoteMetadata) -> Void
     let onDelete: (NoteMetadata) -> Void
@@ -397,6 +406,10 @@ private struct NoteGrid: View {
             }
             Button { onCreate(.page) } label: {
                 Label("페이지 노트", systemImage: "doc")
+            }
+            Divider()
+            Button { onImportPDF() } label: {
+                Label("PDF 가져오기", systemImage: "doc.richtext")
             }
         } label: {
             Label("새 노트", systemImage: "plus")

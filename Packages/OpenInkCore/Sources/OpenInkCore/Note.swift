@@ -21,6 +21,11 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     public var isFavorite: Bool
     /// Handwriting read from the note's ink, for search. `nil` until recognized.
     public var recognizedText: String?
+    /// Page size of a page note; `nil` means A4.
+    public var pageSize: Size?
+    /// File name of a PDF stored in the note's folder whose pages are the
+    /// note's page backgrounds.
+    public var pdfFile: String?
     public var createdAt: Date
     public var updatedAt: Date
     public let rootID: BlockID
@@ -41,6 +46,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         self.folderID = folderID
         self.isFavorite = isFavorite
         self.recognizedText = nil
+        self.pageSize = nil
+        self.pdfFile = nil
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.rootID = rootID
@@ -48,7 +55,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, kind, paper, folderID, isFavorite, recognizedText, createdAt, updatedAt, rootID, blocks
+        case id, title, kind, paper, folderID, isFavorite, recognizedText, pageSize, pdfFile, createdAt, updatedAt, rootID, blocks
     }
 
     /// Fields added after format version 1 shipped are decoded with defaults.
@@ -67,13 +74,20 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
             blocks: try c.decode([BlockID: Block].self, forKey: .blocks)
         )
         recognizedText = try c.decodeIfPresent(String.self, forKey: .recognizedText)
+        pageSize = try c.decodeIfPresent(Size.self, forKey: .pageSize)
+        pdfFile = try c.decodeIfPresent(String.self, forKey: .pdfFile)
     }
+
+    /// How this page note's pages are laid out for editing.
+    public var pageLayout: PageLayout { PageLayout(pageSize: pageSize ?? PageLayout.a4) }
 
     /// A copy with a new identity and the same block tree.
     public func duplicated(title: String, at date: Date = Date()) -> Note {
         var copy = Note(id: UUID(), title: title, kind: kind, paper: paper, folderID: folderID, isFavorite: false,
                         createdAt: date, updatedAt: date, rootID: rootID, blocks: blocks)
         copy.recognizedText = recognizedText
+        copy.pageSize = pageSize
+        copy.pdfFile = pdfFile
         return copy
     }
 

@@ -176,4 +176,20 @@ import Testing
         #expect(try store.list().first?.recognizedText == "테스트 필기")
         #expect(try store.load(note.id).recognizedText == "테스트 필기")
     }
+
+    @Test func duplicateCopiesAttachedPDF() throws {
+        var note = Note(title: "pdf", kind: .page)
+        note.pdfFile = "document.pdf"
+        note.pageSize = Size(width: 820, height: 1061)
+        let source = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).pdf")
+        try Data("%PDF-1.4 fake".utf8).write(to: source)
+        try store.attach(source, as: "document.pdf", to: note.id)
+        try store.save(note)
+
+        let copy = try store.duplicate(note.id, title: "copy")
+        let loaded = try store.load(copy.id)
+        #expect(loaded.pdfFile == "document.pdf")
+        #expect(loaded.pageLayout.pageSize.height == 1061)
+        #expect(try Data(contentsOf: store.attachmentURL("document.pdf", of: copy.id)) == Data("%PDF-1.4 fake".utf8))
+    }
 }

@@ -103,8 +103,29 @@ public struct NoteStore: Sendable {
     @discardableResult
     public func duplicate(_ id: UUID, title: String) throws -> NoteMetadata {
         let copy = try load(id).duplicated(title: title)
+        // Attachments first, so the copy is complete once it is listed.
+        if let pdf = copy.pdfFile {
+            try FileManager.default.createDirectory(at: folder(for: copy.id), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: attachmentURL(pdf, of: id), to: attachmentURL(pdf, of: copy.id))
+        }
         let thumbnail = try? Data(contentsOf: thumbnailURL(for: id))
         try save(copy, thumbnail: thumbnail.map { .replace($0) } ?? .keep)
         return copy.metadata
+    }
+
+    // MARK: Attachments
+
+    public func attachmentURL(_ name: String, of id: UUID) -> URL {
+        folder(for: id).appending(path: name)
+    }
+
+    /// Copies a file into the note's folder under `name`.
+    public func attach(_ source: URL, as name: String, to id: UUID) throws {
+        let destination = attachmentURL(name, of: id)
+        try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: destination.path()) {
+            try FileManager.default.removeItem(at: destination)
+        }
+        try FileManager.default.copyItem(at: source, to: destination)
     }
 }

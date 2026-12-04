@@ -58,7 +58,7 @@ private struct NoteEditorContent: View {
     var body: some View {
         EditorToolbarHost(tools: tools, paper: document.paper) {
             InfiniteCanvasView(
-                initialDrawing: document.initialDrawing, paper: document.paper, pages: document.pages,
+                initialDrawing: document.initialDrawing, paper: document.paper, pages: document.pages, pdf: document.pdf,
                 tool: tools.pkTool, tools: tools, replacement: document.replacement,
                 onVisiblePage: { document.visiblePageChanged($0) }
             ) { drawing in
@@ -99,7 +99,7 @@ private struct NoteEditorContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .toolbar {
-            if document.pages != nil {
+            if document.pages != nil && document.pdf == nil {
                 ToolbarItem(placement: .primaryAction) { pageMenu }
             }
             ToolbarItem(placement: .primaryAction) {

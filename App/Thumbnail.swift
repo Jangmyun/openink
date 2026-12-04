@@ -7,7 +7,7 @@ enum Thumbnail {
 
     /// A 4:3 PNG of the note's ink on its own paper. An empty note shows a
     /// patch of paper from the middle of the canvas. Safe off the main thread.
-    nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle, pages: PaperPages? = nil) -> Data {
+    nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle, pages: PaperPages? = nil, pdf: URL? = nil) -> Data {
         var area: CGRect
         if let pages {
             // The first page, centered on the desk.
@@ -42,6 +42,12 @@ enum Thumbnail {
         format.scale = 2
         return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
             PaperRenderer.draw(paper, pages: pages, visible: area, scale: scale, size: size, in: context.cgContext)
+            if let pages, let pdf, let page = CGPDFDocument(pdf as CFURL)?.page(at: 1) {
+                let frame = CGRect(pages.layout.frame(ofPage: 0))
+                let onCard = CGRect(x: (frame.minX - area.minX) * scale, y: (frame.minY - area.minY) * scale,
+                                    width: frame.width * scale, height: frame.height * scale)
+                PDFPageRenderer.draw(page, in: onCard, context: context.cgContext)
+            }
             ink.draw(in: CGRect(origin: .zero, size: size))
         }
     }

@@ -13,6 +13,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var paper: PaperStyle
     /// Pages of a page note; `nil` for an infinite canvas.
     var pages: PaperPages? = nil
+    /// PDF whose pages sit behind the ink of a page note.
+    var pdf: CGPDFDocument? = nil
     /// Read in the parent's body so SwiftUI re-runs `updateUIView` on tool changes.
     var tool: PKTool
     var tools: ToolController
@@ -36,6 +38,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         context.coordinator.container = container
         container.apply(paper)
         container.apply(pages)
+        container.pdfView.show(pdf, pages: pages)
 
         let pencil = UIPencilInteraction(delegate: context.coordinator)
         container.addInteraction(pencil)
@@ -68,6 +71,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         context.coordinator.onVisiblePage = onVisiblePage
         container.apply(paper)
         container.apply(pages)
+        container.pdfView.show(pdf, pages: pages)
         container.canvas.tool = tool
         if let replacement, replacement.id != context.coordinator.appliedReplacement {
             context.coordinator.appliedReplacement = replacement.id
@@ -171,11 +175,12 @@ struct InfiniteCanvasView: UIViewRepresentable {
 final class CanvasContainerView: UIView {
     /// GPU renderer when Metal is available, CPU fallback otherwise.
     let paperView: any PaperBackground = PaperMetalView.make() ?? PaperView()
+    let pdfView = PDFPagesView()
     let canvas = PKCanvasView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, canvas] as [UIView] {
+        for view in [paperView, pdfView, canvas] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
@@ -249,6 +254,7 @@ final class CanvasContainerView: UIView {
 
     func syncPaper() {
         paperView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        pdfView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
     }
 
     /// Applies the sheet. Ink appearance follows the sheet, not the system:

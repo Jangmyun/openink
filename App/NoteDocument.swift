@@ -35,6 +35,10 @@ final class NoteDocument {
     /// page with ink, so writing can simply continue onto it.
     private(set) var pageCount: Int
 
+    /// PDF behind the pages, for a note made from a PDF.
+    @ObservationIgnored let pdf: CGPDFDocument?
+    @ObservationIgnored private let pdfURL: URL?
+
     /// The page in the middle of the screen (page notes).
     private(set) var visiblePage = 0
     /// Set when the document rewrites the drawing (page insert/delete).
@@ -108,8 +112,11 @@ final class NoteDocument {
         }
         inkBlockID = inkBlock?.id ?? BlockID()
 
+        pdfURL = note.pdfFile.map { store.attachmentURL($0, of: note.id) }
+        pdf = pdfURL.flatMap { CGPDFDocument($0 as CFURL) }
+
         if note.kind == .page {
-            let layout = PageLayout()
+            let layout = note.pageLayout
             pageLayout = layout
             pageCount = max(note.pages.count, 1)
             drawing = PKDrawing(InkContent(strokes: layout.join(note.pageInk)))
@@ -127,7 +134,7 @@ final class NoteDocument {
 
     func drawingChanged(_ newDrawing: PKDrawing) {
         drawing = newDrawing
-        if let pageLayout, let last = newDrawing.strokes.last?.renderBounds,
+        if let pageLayout, pdf == nil, let last = newDrawing.strokes.last?.renderBounds,
            last.maxY >= pageLayout.frame(ofPage: pageCount - 1).minY {
             pageCount += 1
         }
@@ -216,6 +223,7 @@ final class NoteDocument {
         let drawing = drawing
         let inkBlockID = inkBlockID
         let pages = pages
+        let pdfURL = pdfURL
         lastWrite = Task {
             await previous?.value
             let result = await Task.detached(priority: .utility) {
@@ -227,7 +235,7 @@ final class NoteDocument {
                     try Self.storeInk(drawing, in: &snapshot, blockID: inkBlockID)
                 }
                 let thumbnail: NoteStore.ThumbnailUpdate =
-                    renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages)) : .keep
+                    renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL)) : .keep
                 try store.save(snapshot, thumbnail: thumbnail)
             }.result
             if case .success = result {

@@ -129,7 +129,7 @@ extension Note {
     /// stored, a page note's pages laid out in a column.
     var canvasDrawing: PKDrawing {
         if kind == .page {
-            return PKDrawing(InkContent(strokes: PageLayout().join(pageInk)))
+            return PKDrawing(InkContent(strokes: pageLayout.join(pageInk)))
         }
         let ink = children(of: rootID).flatMap { block -> [InkStroke] in
             if case .ink(let content) = block.content { content.strokes } else { [] }
@@ -138,6 +138,6 @@ extension Note {
     }
 
     var paperPages: PaperPages? {
-        kind == .page ? PaperPages(layout: PageLayout(), count: max(pages.count, 1)) : nil
+        kind == .page ? PaperPages(layout: pageLayout, count: max(pages.count, 1)) : nil
     }
 }

@@ -58,7 +58,30 @@ enum DebugSampleLibrary {
         let pageDrawing = PKDrawing(InkContent(strokes: layout.join(pageNote.pageInk)))
         try? store.save(pageNote, thumbnail: .replace(Thumbnail.png(for: pageDrawing, paper: pageNote.paper,
                                                                     pages: PaperPages(layout: layout, count: 3))))
-        return Library(store: store)
+        let library = Library(store: store)
+        _ = library.importPDF(samplePDF(), in: classes.id)
+        return library
+    }
+
+    /// A three-page letter-size PDF with headings and boxes.
+    private static func samplePDF() -> URL {
+        let url = URL.temporaryDirectory.appending(path: "샘플 강의자료.pdf")
+        let bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        try? UIGraphicsPDFRenderer(bounds: bounds).writePDF(to: url) { context in
+            for page in 1...3 {
+                context.beginPage()
+                let title = "\(page)강 · 선형 변환" as NSString
+                title.draw(at: CGPoint(x: 56, y: 60), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 28)])
+                let body = "행렬 A는 벡터 공간 V에서 W로 가는 선형 변환을 나타낸다.\nker(A)와 im(A)의 차원을 구하라." as NSString
+                body.draw(in: CGRect(x: 56, y: 110, width: 500, height: 80), withAttributes: [.font: UIFont.systemFont(ofSize: 16)])
+                UIColor.systemBlue.withAlphaComponent(0.15).setFill()
+                UIBezierPath(roundedRect: CGRect(x: 56, y: 220, width: 500, height: 160), cornerRadius: 12).fill()
+                UIColor.systemBlue.setStroke()
+                UIBezierPath(roundedRect: CGRect(x: 56, y: 220, width: 500, height: 160), cornerRadius: 12).stroke()
+                ("p. \(page)" as NSString).draw(at: CGPoint(x: 540, y: 750), withAttributes: [.font: UIFont.systemFont(ofSize: 12)])
+            }
+        }
+        return url
     }
 
     private static func scribble(seed: Int, at origin: CGPoint = CGPoint(x: 10_000, y: 10_000)) -> PKDrawing {

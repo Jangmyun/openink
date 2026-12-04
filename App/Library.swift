@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import OpenInkCore
+import PencilKit
 
 /// The list of notes shown on the library screen. Owns the store.
 @Observable @MainActor
@@ -213,6 +214,31 @@ final class Library {
         let note = Note(title: defaultTitle(), kind: kind, paper: defaultPaper, folderID: folderID)
         return perform {
             try store.save(note)
+            didSave(note.metadata)
+            return note.id
+        }
+    }
+
+    /// Makes a page note from a PDF: one page per PDF page, the PDF copied
+    /// into the note's folder.
+    func importPDF(_ url: URL, in folderID: UUID?) -> UUID? {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        guard let document = CGPDFDocument(url as CFURL), document.numberOfPages > 0 else {
+            errorMessage = "PDF를 열 수 없습니다."
+            return nil
+        }
+        var note = Note(title: url.deletingPathExtension().lastPathComponent, kind: .page,
+                        paper: PaperStyle(color: .white, pattern: .blank, spacing: .medium), folderID: folderID)
+        note.pageSize = PDFPageRenderer.pageSize(for: document)
+        note.pdfFile = "document.pdf"
+        let pages = PaperPages(layout: note.pageLayout, count: document.numberOfPages)
+        return perform {
+            try note.setPages(Array(repeating: [], count: pages.count), size: note.pageLayout.pageSize)
+            try store.attach(url, as: "document.pdf", to: note.id)
+            let thumbnail = Thumbnail.png(for: PKDrawing(), paper: note.paper, pages: pages,
+                                          pdf: store.attachmentURL("document.pdf", of: note.id))
+            try store.save(note, thumbnail: .replace(thumbnail))
             didSave(note.metadata)
             return note.id
         }
