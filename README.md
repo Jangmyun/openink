@@ -39,9 +39,10 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 
 ```
 App/                      SwiftUI app (iPadOS 26+)
-Packages/OpenInkCore/     Block model, platform-independent and unit-tested
-docs/                     Roadmap and todo
+Packages/OpenInkCore/     Block model and storage, platform-independent and unit-tested
+docs/                     Architecture, development guide, decision records, roadmap and todo
 project.yml               XcodeGen spec (the .xcodeproj is generated, not committed)
+AGENTS.md                 Working rules for contributors and AI agents
 ```
 
 ## Getting started
@@ -60,20 +61,17 @@ Run the core tests without Xcode:
 cd Packages/OpenInkCore && swift test
 ```
 
-### Checking the UI on a device
+Building, device checks with debug launch arguments, self-tests and localization are covered in
+[docs/development.md](docs/development.md).
 
-Debug builds accept launch arguments that open screens without touching the device,
-handy with `xcrun devicectl device process launch … -- <arguments>`:
+## Contributing
 
-| Argument | Effect |
-| --- | --- |
-| `-sampleLibrary` | Use a throwaway library of sample notes (your notes are untouched) |
-| `-openFirstNote`, `-debugOpen <title>` | Open a note on launch |
-| `-debugSelect <folder>` / `-debugSearch <text>` | Select a folder or search in the library |
-| `-debugUI <name>` | Show a piece of UI: `colorPicker`, `penTypes`, `palette`, `paper`, `pages`, `pdfEdit`, `bookmark`, `outline`, `text`, `zoomWindow`, `minimap`, `find`, `settings`, `newPageNote`, … |
-| `-debugToolbar <placement\|floatingVertical>` | Place the tool bar for this launch only (not saved) |
-| `-debugSelfTest` | Round trips for ink, pages, pictures, PDF page edits and undo, logged as PASS/FAIL |
-| `-debugOCR`, `-debugExport` | Log handwriting recognition / export every note as PDF and PNG to `tmp/DebugExport` |
+Bug reports, ideas and pull requests are welcome — in Korean or English.
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to file issues and send pull requests
+- [AGENTS.md](AGENTS.md): working rules shared by people and AI agents (Claude Code, Codex, Copilot, …)
+- [Decision records](docs/decisions/README.md): what the maintainer has decided, and why
+- [Architecture](docs/architecture.md) and the [document map](docs/README.md)
 
 ## License
 
