@@ -1,87 +1,94 @@
-# OpenInk 로드맵
+---
+kind: canonical
+status: active
+last_verified: 2026-12-05
+---
 
-기능 명세서 기준 전체 기능 목록이다. ✅ 완료 · 🚧 진행 중 · ⬜ 예정
+# OpenInk roadmap
 
-## 1단계 · MVP (필기 기본기)
+Every feature in the spec, by stage. ✅ done · 🚧 in progress · ⬜ planned
 
-관문: 베타에서 필기 지연 검증
+## Stage 1 · MVP (writing fundamentals)
 
-### 노트 형식
-- 🚧 무한 노트 — 큰 PencilKit 캔버스, 10%~800% 줌, 미니맵, 필기 전체 보기. 타일 렌더링·프레임은 예정
-- ✅ 종이 설정 — 색 5종 + 직접 고르기, 점·모눈·줄 패턴, 간격 3단계, 줌에 따라 패턴 간격 자동 조정
-- ✅ 페이지 노트 — A4·레터, 세로·가로, 줄·모눈·점·코넬 템플릿, 자동 페이지 추가, 페이지 추가·삭제
-- ⬜ 형식 전환 — 페이지 ↔ 프레임
+Gate: writing latency validated in a beta
 
-### 블록 모델
-- ✅ 블록 트리 (`Note`, `Block`, 삽입·수정·삭제)
-- ✅ 잉크 블록 (획 + 바운딩 박스 + 인식 텍스트 자리)
-- ✅ 배치 방식 (무한 캔버스 좌표 / 페이지 번호+좌표 / 문서 흐름)
-- ⬜ 획 묶음을 여러 잉크 블록으로 나누는 규칙
+### Note formats
+- 🚧 Infinite notes — large PencilKit canvas, 10%–800% zoom, minimap, show all ink. Tile rendering and frames planned
+- ✅ Paper settings — 5 colors plus a custom color, dot/grid/line patterns, 3 spacings, pattern spacing adapts to zoom
+- ✅ Page notes — A4 and Letter, portrait and landscape, lined/grid/dot/Cornell templates, automatic next page, adding and deleting pages
+- ⬜ Format conversion — pages ↔ frames
 
-### 필기
-- ✅ 상단 도구 툴바 (펜 4종, 형광펜, 획·부분 지우개, 올가미, 실행 취소)
-- ✅ 도구별 색·굵기 기억, 펜 종류 아이콘 팝오버
-- ✅ 색 슬롯 (기본 3개, + 로 최대 8개, 선택된 색 다시 탭 → 색 피커), 최근 사용한 색
-- ✅ 펜 더블탭·스퀴즈 (시스템 설정 동작 따름)
-- ✅ 두 손가락 탭 실행 취소, 세 손가락 탭 다시 실행
-- ✅ 툴바 위치 자유 배치 (네 가장자리 고정, 플로팅)
-- ✅ 즐겨찾기 펜, 스퀴즈 팔레트
-- ✅ 도형 자동 보정 (그리고 멈추기)
-- ✅ 확대 필기창
+### Block model
+- ✅ Block tree (`Note`, `Block`, insert/update/remove)
+- ✅ Ink blocks (strokes, bounding box, room for recognized text)
+- ✅ Placements (infinite canvas coordinates / page number and coordinates / document flow)
+- ⬜ Rules for splitting strokes into multiple ink blocks
 
-### 사진
-- ✅ 사진 넣기 (이동·크기 조절·삭제, 실행 취소)
-- ✅ 텍스트 상자 (글자 크기, 실행 취소, 키보드 위로 스크롤)
+### Writing
+- ✅ Tool bar (4 pens, highlighter, stroke and pixel erasers, lasso, undo)
+- ✅ Color and width remembered per tool, pen type popover with icons
+- ✅ Color slots (3 by default, up to 8 with +, tap the selected color again for the picker), recent colors
+- ✅ Pencil double-tap and squeeze (follows the system setting)
+- ✅ Two-finger tap to undo, three-finger tap to redo
+- ✅ Tool bar placement (dock to any edge, or float)
+- ✅ Favorite pens, squeeze palette
+- ✅ Shape snapping (draw and hold)
+- ✅ Zoom window
+- ✅ Ruler
+
+### Photos and text
+- ✅ Photos (move, resize from any corner, delete, undo)
+- ✅ Text boxes (font sizes, undo, kept above the keyboard)
+- ✅ Area excerpt (copy as an image → paste)
 
 ### PDF
-- ✅ PDF 가져오기·필기 (타일 렌더링)
-- ✅ PDF로 내보내기·공유
-- ✅ PDF 페이지 편집(빈 페이지 추가·숨김·순서), 페이지 북마크, PDF 목차
-- ✅ 분할 화면 (여러 창)
-- ✅ 영역 발췌 (이미지로 복사 → 붙여넣기)
+- ✅ PDF import and writing on PDFs (tiled rendering)
+- ✅ Export and share as PDF or PNG
+- ✅ PDF page editing (add blank pages, hide, reorder), page bookmarks, PDF table of contents
+- ✅ Split View and multiple windows
 
-### 정리·검색
-- ✅ 노트 목록 (썸네일 그리드, 이름 변경·복제·삭제)
-- ✅ 폴더(중첩)·즐겨찾기, 제목 검색, 정렬
-- ✅ 태그
-- ✅ 손글씨 검색 (Vision 필기 인식, 한국어·영어)
-- ✅ PDF 글자 검색
+### Organizing and search
+- ✅ Library (thumbnail grid, rename, duplicate, delete, Recently Deleted)
+- ✅ Nested folders, favorites, title search, sorting
+- ✅ Tags
+- ✅ Handwriting search (Vision recognition, Korean and English)
+- ✅ PDF text search
 
-### 오픈소스 운영
-- ✅ 기여 가이드·이슈/PR 템플릿·행동 강령·보안 정책
-- ✅ AGENTS.md와 결정 기록 (사람·AI 공통 작업 규칙)
-- 🚧 CI (Core 테스트·앱 빌드), GitHub 라벨
+### Open source
+- ✅ Contributing guide, issue and PR templates, code of conduct, security policy
+- ✅ AGENTS.md and decision records (shared rules for people and AI agents)
+- 🚧 CI (Core tests, app build), GitHub labels
 
-### 언어
-- ✅ 한국어·영어 UI (String Catalog)
+### Languages
+- ✅ Korean and English UI (String Catalog)
 
-### 저장·동기화
-- ✅ 로컬 저장 (노트당 폴더: meta.json, note.json, thumbnail.png)
-- ⬜ y-octo(Rust CRDT) iOS 빌드 + Swift 바인딩
-- ⬜ iCloud 동기화
+### Storage and sync
+- ✅ Local storage (one folder per note: meta.json, note.json, thumbnail.png)
+- ⬜ y-octo (Rust CRDT) iOS build and Swift bindings
+- ⬜ iCloud sync
 
-## 2단계 · 확장 포맷
+## Stage 2 · More formats
 
-관문: App Store 출시
+Gate: App Store release
 
-- ⬜ 그래프·차트 블록
-- ⬜ 함수 그래프 블록
-- ⬜ 마인드맵 블록
-- ⬜ 플로차트·다이어그램 블록
-- ⬜ 표·데이터베이스 블록
-- ⬜ 수식(LaTeX)·코드 블록
-- ⬜ FigJam식 보드 요소
-- ⬜ 녹음과 필기 동기화, 받아쓰기
-- ⬜ 텍스트 문서 형식
+- ⬜ Graph and chart blocks
+- ⬜ Function graph blocks
+- ⬜ Mind map blocks
+- ⬜ Flowchart and diagram blocks
+- ⬜ Table and database blocks
+- ⬜ Math (LaTeX) and code blocks
+- ⬜ FigJam-style board elements
+- ⬜ Audio recording synced with ink, dictation
+- ⬜ Text document format
 
-## 3단계 · 협업
+## Stage 3 · Collaboration
 
-- ⬜ 실시간 공동 편집
-- ⬜ 보드 협업 요소 (스티커 메모, 투표, 커서 공유)
-- ⬜ 외부 백업·링크 공유
-- ⬜ Mac 앱
+- ⬜ Real-time co-editing
+- ⬜ Board collaboration (sticky notes, voting, shared cursors)
+- ⬜ External backup and link sharing
+- ⬜ Mac app
 
-## 범위 밖
+## Out of scope
 
-- AI 기능 (요약, 블록 변환, Siri 연동)
-- 유료 플랜·결제
+- AI features (summaries, block conversion, Siri integration) — [0001](decisions/0001-license-and-scope.md)
+- Paid plans and payments

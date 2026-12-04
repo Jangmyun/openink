@@ -1,17 +1,17 @@
-name: "문서 / Documentation"
-description: "문서가 틀리거나 부족해요. / Docs are wrong or missing."
+name: "Documentation / 문서"
+description: "Docs are wrong or missing. / 문서가 틀리거나 부족해요."
 labels: ["documentation"]
 body:
   - type: input
     id: location
     attributes:
-      label: "문서 위치 / Where"
-      placeholder: "docs/development.md#현지화"
+      label: "Where / 문서 위치"
+      placeholder: "docs/development.md#localization"
     validations:
       required: true
   - type: textarea
     id: problem
     attributes:
-      label: "무엇이 문제인가요 / What's wrong or missing"
+      label: "What's wrong or missing / 무엇이 문제인가요"
     validations:
       required: true

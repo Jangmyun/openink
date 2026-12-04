@@ -1,74 +1,74 @@
-name: "버그 제보 / Bug report"
-description: "앱이 예상과 다르게 동작해요. / Something doesn't work as expected."
+name: "Bug report / 버그 제보"
+description: "Something doesn't work as expected. / 앱이 예상과 다르게 동작해요."
 labels: ["bug", "needs-triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        먼저 [기존 이슈](https://github.com/Jangmyun/openink/issues)를 검색해 주세요. 보안 문제는 [SECURITY.md](https://github.com/Jangmyun/openink/blob/main/SECURITY.md)로 알려 주세요.
-        Please search existing issues first. Report security problems privately (see SECURITY.md). English is welcome.
+        Please search [existing issues](https://github.com/Jangmyun/openink/issues) first. Report security problems privately (see [SECURITY.md](https://github.com/Jangmyun/openink/blob/main/SECURITY.md)).
+        Korean is welcome. / 한국어로 써도 됩니다.
   - type: dropdown
     id: area
     attributes:
-      label: "영역 / Area"
+      label: "Area / 영역"
       options:
-        - "필기·펜·지우개 / Ink & tools"
-        - "툴바·제스처 / Tool bar & gestures"
-        - "페이지 노트 / Page notes"
-        - "무한 노트 / Infinite notes"
+        - "Ink & tools / 필기·도구"
+        - "Tool bar & gestures / 툴바·제스처"
+        - "Page notes / 페이지 노트"
+        - "Infinite notes / 무한 노트"
         - "PDF"
-        - "사진·텍스트 상자 / Photos & text boxes"
-        - "라이브러리·폴더·검색 / Library, folders & search"
-        - "저장·백업 / Saving & backup"
-        - "내보내기·공유 / Export & share"
-        - "기타·모름 / Other / not sure"
+        - "Photos & text boxes / 사진·텍스트 상자"
+        - "Library, folders & search / 라이브러리·폴더·검색"
+        - "Saving & backup / 저장·백업"
+        - "Export & share / 내보내기·공유"
+        - "Other or not sure / 기타·모름"
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: "재현 순서 / Steps to reproduce"
-      description: "처음부터 하나씩 적어 주세요. / Start from opening the app."
+      label: "Steps to reproduce / 재현 순서"
+      description: "Start from opening the app. / 앱을 여는 것부터 적어 주세요."
       placeholder: |
-        1. 페이지 노트를 열고
-        2. 사진을 넣고 꾹 눌러 선택한 뒤
+        1. Open a page note
+        2. Insert a photo and touch and hold to select it
         3. ...
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: "기대한 동작 / Expected"
+      label: "Expected / 기대한 동작"
     validations:
       required: true
   - type: textarea
     id: actual
     attributes:
-      label: "실제 동작 / Actual"
-      description: "스크린샷이나 화면 녹화를 끌어다 놓을 수 있어요. / Drag screenshots or a screen recording here."
+      label: "Actual / 실제 동작"
+      description: "Drag screenshots or a screen recording here. / 스크린샷이나 화면 녹화를 끌어다 놓으세요."
     validations:
       required: true
   - type: dropdown
     id: frequency
     attributes:
-      label: "얼마나 자주? / How often?"
+      label: "How often? / 얼마나 자주?"
       options:
-        - "항상 / Always"
-        - "가끔 / Sometimes"
-        - "한 번 / Once"
+        - "Always / 항상"
+        - "Sometimes / 가끔"
+        - "Once / 한 번"
     validations:
       required: true
   - type: input
     id: device
     attributes:
-      label: "기기·iPadOS·앱 버전 / Device, iPadOS, app version"
-      description: "앱 버전은 설정 → 정보에 있어요. / Settings → About."
+      label: "Device, iPadOS, app version / 기기·iPadOS·앱 버전"
+      description: "The app version is in Settings → About. / 앱 버전은 설정 → 정보에 있어요."
       placeholder: "iPad Pro 11 (M2), iPadOS 26.1, 0.1.0 (1), Apple Pencil Pro"
     validations:
       required: true
   - type: checkboxes
     id: data
     attributes:
-      label: "데이터 / Data"
+      label: "Data / 데이터"
       options:
-        - label: "노트 내용이 사라지거나 손상됐어요. / Notes were lost or damaged."
+        - label: "Notes were lost or damaged. / 노트 내용이 사라지거나 손상됐어요."

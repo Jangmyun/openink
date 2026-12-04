@@ -1,17 +1,18 @@
 ---
 id: "0012"
-title: 작업 단위와 문서 갱신
+title: Units of work and keeping docs current
 status: accepted
 date: 2026-12-04
 deciders: [Jangmyun]
 ---
 
-# 0012. 기능 하나를 검증까지 마치면 그 단위로 커밋하고, 할 일 문서를 함께 갱신한다
+# 0012. Commit each feature once it is verified, and update the todo docs with it
 
-## 결정
+## Decision
 
-- 기능 하나를 구현하고 [AGENTS.md](../../AGENTS.md#변경-범위별-검증-게이트)의 검증 게이트를 통과하면 바로 커밋한다.
-  여러 기능을 한 커밋에 섞지 않는다. 검증하지 못한 부분은 커밋 메시지나 PR 본문에 적는다.
-- 기능을 끝내면 `docs/todo.md`, `docs/roadmap.md`를 갱신한다. 사용자에게 보이는 기능이면 `README.md`도.
-- 메인터너가 정한 새 방침은 결정 기록으로 남긴다. 대화나 이슈 댓글에만 남기지 않는다.
-- push, PR 생성은 메인터너(또는 작업을 맡긴 사람)의 지시가 있을 때만 한다.
+- Implement one feature, pass the [verification gates](../../AGENTS.md#verification-gates-by-change),
+  then commit it. Don't mix features in one commit. Anything not verified is stated in the commit
+  message or PR description.
+- When a feature is done, update `docs/todo.md` and `docs/roadmap.md`, and `README.md` if users can see it.
+- New policies the maintainer sets become decision records — not just chat messages or issue comments.
+- Pushing and opening PRs happen only when the maintainer (or whoever assigned the work) says so.

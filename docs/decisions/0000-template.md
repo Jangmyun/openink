@@ -1,30 +1,30 @@
 ---
 id: "0000"
-title: 결정 기록 템플릿
+title: Decision record template
 status: template
 date: YYYY-MM-DD
-deciders: [메인터너 GitHub ID]
+deciders: [maintainer GitHub ID]
 supersedes: []
 ---
 
-# NNNN. 결정 제목 (무엇을 정했는지 한 문장)
+# NNNN. Title — the decision in one sentence
 
-## 상태
+## Status
 
 proposed | accepted | superseded by NNNN | rejected
 
-## 배경
+## Context
 
-어떤 문제나 선택지가 있었는가. 관련 이슈·PR 링크.
+What problem or choice came up? Link the related issues and PRs.
 
-## 결정
+## Decision
 
-무엇을 하기로 했는가. 기여자와 AI가 그대로 따를 수 있게 구체적으로 적는다.
+What was decided. Concrete enough that contributors and AI agents can follow it as written.
 
-## 결과
+## Consequences
 
-이 결정으로 쉬워지는 것과 어려워지는 것, 지켜야 할 규칙.
+What becomes easier or harder, and the rules that follow from it.
 
-## 검토한 대안
+## Alternatives considered
 
-- 대안 A: 채택하지 않은 이유
+- Option A: why it wasn't chosen

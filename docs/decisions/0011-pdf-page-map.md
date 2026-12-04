@@ -1,21 +1,24 @@
 ---
 id: "0011"
-title: PDF 원본 불변, 페이지 맵으로 편집
+title: PDFs stay untouched; pages are edited through a page map
 status: accepted
 date: 2026-12-04
 deciders: [Jangmyun]
 ---
 
-# 0011. 가져온 PDF 파일은 고치지 않고, 노트 페이지 → PDF 페이지 맵으로 편집한다
+# 0011. An imported PDF file is never modified; page edits go through a page map
 
-## 결정
+## Decision
 
-- PDF 노트는 원본 PDF 파일을 첨부로 그대로 보관한다.
-- `Note.pdfPages: [Int?]?`가 노트의 각 페이지 뒤에 깔 PDF 페이지(0부터) 또는 빈 페이지(`nil`)를 가리킨다.
-  `nil`이면 n번째 페이지 = PDF n번째 페이지.
-- 페이지 추가·삭제·순서 변경은 이 맵만 바꾼다. 삭제한 PDF 페이지는 숨겨질 뿐 파일에 남는다.
-- 화면, 썸네일, 내보내기, 노트에서 찾기, 목차, 북마크가 모두 이 맵을 따른다(`PaperPages.pdfPage(_:)`).
+- A PDF note keeps the original PDF file unchanged as an attachment.
+- `Note.pdfPages: [Int?]?` says which PDF page (0-based) is behind each page of the note, or `nil`
+  for a blank page. When the map is `nil`, page n shows PDF page n.
+- Adding, deleting and reordering pages only changes the map. A deleted PDF page is hidden and stays
+  in the file.
+- The screen, thumbnails, export, find in note, the table of contents and bookmarks all go through
+  the map (`PaperPages.pdfPage(_:)`).
 
-## 결과
+## Consequences
 
-원본을 잃지 않고 언제든 되돌릴 수 있다. PDF 페이지를 다루는 새 코드는 페이지 번호를 PDF에 바로 쓰지 말고 맵을 거친다.
+The original is never lost and edits can always be undone. New code that handles PDF pages goes
+through the map instead of using page numbers directly.

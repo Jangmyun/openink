@@ -1,83 +1,102 @@
-# OpenInk Todo
+---
+kind: snapshot
+status: active
+last_verified: 2026-12-05
+---
 
-## 완료
-- [x] 프로젝트 초기 세팅 (XcodeGen, MIT 라이선스, OpenInkCore 패키지)
-- [x] 블록 모델 1차 (`Note`, `Block`, `InkContent`) + 테스트
-- [x] PencilKit 캔버스 → 잉크 블록 변환 (`InkBridge`)
-- [x] 실기기 실행 확인 (iPad Air 13 M2): 필기, 필압, 획 카운터 동작
-- [x] 노트 저장·불러오기 (`NoteStore`, 노트당 `<id>.oink/` 폴더, 1초 자동저장)
-- [x] 노트 목록 화면 (썸네일 그리드, 새 노트·이름 변경·복제·삭제)
-- [x] 잉크 변환 보강: 점 크기·투명도, 펜 7종, 생성 시각, 올가미 이동·부분 지우개
-- [x] 노트별 종이 설정 (색 5종·패턴 4종·간격 3단계, 시스템 다크모드와 무관, 새 노트 기본값)
-- [x] 종이 패턴 Metal 셰이더 렌더링 (줌·스크롤 시 CPU 전체 다시 그리기 제거, 런타임 컴파일) — 실기기에서 줌 부드러워짐 확인
-- [x] 앱 기본 언어 한국어 (날짜 형식)
+# OpenInk todo
 
-- [x] GitHub 저장소 공개 및 첫 커밋 푸시
-- [x] 상단 도구 툴바 (펜 4종·형광펜·지우개 2모드·올가미, 도구별 색·굵기 기억, 펜슬 더블탭·스퀴즈, 실행 취소)
-- [x] 펜 종류 아이콘(볼펜·만년필·연필·모노라인) + 탭하면 선택 팝오버
-- [x] 색 슬롯 편집 (기본 3개·추가·삭제, 시스템 색 피커) + 최근 필기한 색 10개
-- [x] 손가락 제스처: 두 손가락 탭 = 실행 취소, 세 손가락 탭 = 다시 실행 (화면 피드백 표시)
-- [x] 툴바 위치: 위·아래·왼쪽·오른쪽 고정 또는 플로팅, 손잡이 드래그로 이동, 위치 기억
+## Next
 
-- [x] 필기 중 메인 스레드 작업 제거: 획 변환·썸네일을 저장 시 백그라운드에서 처리 (2000획 기준 메인 스레드 95ms → 0.03ms)
-- [x] 디버그 실행 인자 (`-openFirstNote`, `-debugUI …`, `-debugSelfTest`)로 기기 화면 자동 확인
-- [x] 라이브러리 정리: 사이드바(모든 노트·즐겨찾기·중첩 폴더), 폴더 만들기·이름 변경·삭제(노트는 상위로 이동), 노트 즐겨찾기·폴더 이동(메뉴·드래그), 제목 검색, 정렬(수정일·생성일·이름)
-- [x] 사용자 지정 종이 색 (컬러 피커, 밝기로 잉크 반전 자동 결정)
-- [x] 페이지 노트 1차: A4 세로 페이지를 세로로 이어 배치, 마지막 페이지에 쓰면 빈 페이지 자동 추가, 페이지별 잉크 블록(페이지 좌표) 저장, 첫 페이지 썸네일
-- [x] 종이 Metal 렌더링: 한 트랜잭션에 여러 번 그릴 때 이전 프레임이 남던 문제 수정
-- [x] 손글씨 검색: Vision 필기 인식(한국어·영어), 쓰기를 멈추고 4초 뒤·노트를 닫을 때 백그라운드 인식, 기존 노트 자동 색인, 검색 결과에 일치한 줄 표시
-- [x] 페이지 노트: 현재 페이지/전체 표시, 이 페이지 뒤에 빈 페이지 추가, 페이지 삭제(뒤 페이지 필기 당김)
-- [x] PDF 가져오기 1차: 파일 앱에서 PDF 선택 → 페이지 노트로 만들기(PDF는 노트 폴더에 복사), 페이지 위에 필기, 타일 렌더링으로 확대해도 선명, 썸네일에 첫 페이지
-- [x] PDF로 내보내기·공유: 공유 버튼 → 종이·PDF 배경·필기를 페이지별로 합친 PDF (무한 노트는 필기 영역 한 장), 공유 시점의 최신 필기 반영
-- [x] 즐겨찾기 펜: 툴바 ☆로 지금 펜·형광펜 저장(최대 8개), 한 번 탭으로 전환, 길게 눌러 제거
-- [x] 펜슬 스퀴즈(설정이 팔레트일 때): 펜 위치에 도구·즐겨찾기 팔레트
-- [x] 도형 자동 보정: 그리고 펜을 멈춘 채(0.45초) 떼면 직선·원·타원·삼각형·사각형·다각형으로 정리, 실행 취소로 원래 획 복원 (인식기는 OpenInkCore + 테스트)
-- [x] PDF 글자 검색: 가져올 때 PDF 텍스트 추출, 라이브러리 검색에 포함
-- [x] 설정 화면: 손가락으로 그리기, 도형 보정 켜기/끄기, 손가락 탭 실행 취소 켜기/끄기, 새 노트 기본 종이, 버전·라이선스·GitHub
-- [x] 새 페이지 노트 시트: A4·레터, 세로·가로, 종이 색·패턴·간격 미리보기, 코넬 노트 템플릿(제목·단서 열·요약 영역)
-- [x] 페이지 목록: 페이지 썸네일(종이·PDF·필기), 탭해서 이동, 앞뒤로 옮기기·빈 페이지 추가·삭제
-- [x] 보기 메뉴: 필기 전체 보기, 실제 크기(100%), 확대·축소 중 배율 표시
-- [x] 사진 넣기: 사진 보관함에서 골라 화면 가운데에 배치(필기 아래), 손가락 길게 눌러 선택 → 끌어 이동·모서리로 크기 조절·삭제, 내보내기·썸네일 포함
-- [x] 앱 아이콘 (만년필 촉과 잉크 획, `tools/AppIcon.swift`로 다시 그리기)
-- [x] 텍스트 상자: 툴바 T로 화면 가운데에 넣고 바로 입력, 손가락 탭으로 다시 편집, 손잡이로 이동, 빈 상자는 자동 삭제, 검색·내보내기·썸네일 포함
-- [x] 태그: 노트 메뉴 "태그…"로 입력(쉼표·공백·# 구분), 사이드바 태그 목록·개수, 카드에 #태그 표시, `#태그` 검색
-- [x] 플로팅 툴바 세로로 세우기 (위치 메뉴)
-- [x] 백업 내보내기(노트 폴더 통째로 파일 앱에 저장)·백업에서 복원(없는 노트만 추가, 기존 노트 그대로)
-- [x] 키보드 단축키: ⌘N 무한 노트, ⇧⌘N 페이지 노트, ⌘1~4 펜·형광펜·지우개·올가미
-- [x] 확대 필기창: 아래 패널에 상자 영역을 크게 보여 주고 거기 쓴 필기가 상자에 작게 들어감, 오른쪽 끝에 가까워지면 상자 자동 이동·줄 끝에서 다음 줄, ◀ ▶ ↵ 버튼, 손가락으로 상자 끌기
-- [x] 편집기 툴바 정리: 넣기(+) 메뉴(텍스트 상자·사진), 페이지 메뉴(목록·추가·삭제)
-- [x] 노트에서 찾기(페이지 메뉴): PDF 글자·텍스트 상자에서 찾아 페이지별 결과, 탭하면 그 페이지로 이동
-- [x] 미니맵(무한 노트, 보기 메뉴): 전체 필기와 지금 보이는 영역, 탭하면 그곳으로 이동
-- [x] 여러 창: 노트 메뉴 "새 창에서 열기"로 두 노트를 나란히(Stage Manager·Split View), 같은 노트는 한 창에서만 열림
-- [x] 최근 삭제됨: 삭제한 노트를 30일 보관(사이드바에서 복원·영구 삭제), 기간 지나면 자동 정리
+### Needs a decision
+- [ ] Rules for splitting strokes into ink blocks (time gaps? distance?)
+- [ ] y-octo iOS prototype: measure document size and speed with thousands of ink blocks
+- [ ] Infinite canvas renderer: keep PencilKit or move to Metal tiles
 
-## 다음
-- [x] 기여 구조: AGENTS.md(사람·AI 공통 진입점), CLAUDE/GEMINI/Copilot 진입점, 문서 지도, 결정 기록 12개, 구조·개발 가이드, CONTRIBUTING·행동 강령·보안 정책, 이슈 템플릿 4종·PR 템플릿, CI(Core 테스트·앱 빌드)
-- [ ] GitHub 설정: 라벨 만들기(bug, enhancement, documentation, decision, good first issue, help wanted, needs-triage), 비공개 취약점 신고 켜기, CI 첫 실행 확인(macos-26 러너)
-- [x] 사진 크기 조절 손잡이 네 모서리 (반대쪽 모서리 고정, 비율 유지)
-- [x] 사진·텍스트 상자 실행 취소: 넣기·이동·크기·삭제, 텍스트 상자 편집 한 번 = 한 단계 (잉크와 같은 실행 취소 기록 공유, 지운 사진 파일은 노트를 닫을 때 정리)
-- [x] 텍스트 상자 편집 시 키보드 위로 자동 스크롤, 키보드가 툴바를 밀지 않음
-- [x] 텍스트 상자 옵션 버튼: 글자 크기(작게·보통·크게·제목), 상자 삭제
-- [x] 새 창: 왼쪽 위 ‹ 로 그 창을 라이브러리로 전환, 시스템이 복원한 창의 노트가 없으면 라이브러리로 (전체 화면에서 창을 닫으면 홈 화면으로 나가 버려서)
-- [x] 실기기 화면 확인(캡처): 새 창에서 열기, 태그 사이드바, 텍스트 상자, 확대 필기창, 세로 플로팅 툴바, 미니맵, 노트에서 찾기, 설정, 최근 삭제됨
-- [ ] 실기기 손으로 확인 필요: 사진 길게 눌러 선택·이동·크기 조절, 텍스트 상자 입력·이동, 확대 필기창에 펜으로 쓰기, 앱 아이콘, 백업 내보내기·복원, 새 창 나란히 두기(Stage Manager·Split View)
-- [ ] 실기기 확인 필요: 도형 보정 제스처(펜 멈춤 후 떼기), 보정 후 실행 취소 순서, 스퀴즈 팔레트
-- [ ] Apple Pencil 필기 지연 체감 확인
-- [ ] 저장·불러오기 실기기 확인 (앱 종료 후 다시 열기)
-- [ ] 종이 설정 실기기 확인 (어두운 종이에서 잉크 반전, 줌 축소 시 패턴 간격)
-- [ ] 도구 툴바 실기기 확인 (펜슬 더블탭·스퀴즈, 두·세 손가락 탭, 위치 이동 포함)
-- [x] PDF 목차: 페이지 메뉴 → 목차 (PDF 개요, 2단계까지, 탭하면 그 페이지로)
-- [x] 영역 발췌: 넣기 → 영역 발췌로 끌어서 고른 부분(종이·PDF·사진·글·필기)을 이미지로 복사, 넣기 → 이미지 붙여넣기 (다른 노트에도)
-- [x] 자(ruler): 툴바의 자 버튼, 두 손가락으로 옮기고 돌리기, 자를 따라 곧은 선 (PencilKit 자)
-- [x] 이미지로 내보내기: 공유 버튼 → 이 페이지를 이미지로(PNG, 2배) / 무한 노트는 전체를 한 장으로
-- [x] 페이지 표시(1 / 3) 탭 → 페이지 목록
-- [x] 앱이 백그라운드에서 종료됐다 다시 열리면 보던 노트로 복귀 (SceneStorage, 앱 전환기에서 직접 끄면 라이브러리부터) — 실기기 손 확인 필요
-- [x] 페이지 북마크: 페이지 메뉴에서 북마크·이동, 페이지 목록·페이지 표시에 리본, 페이지를 옮기거나 지워도 그 페이지를 따라감
-- [ ] PDF: 필기를 벡터로 내보내기
-- [x] UI 문자열 String Catalog (App/Localizable.xcstrings): 한국어 원문 + 영어 번역 201개, UIKit·String 값은 String(localized:)
-- [ ] 새 문자열 추가 시: `xcodebuild -exportLocalizations`로 키 확인 후 카탈로그에 영어 추가
-- [ ] 획 묶음 → 잉크 블록 분할 규칙 정하기 (시간 간격? 거리?)
-- [ ] y-octo iOS 빌드 시제품: 수천 개 잉크 블록에서 문서 크기·속도 측정
-- [ ] 무한 캔버스 렌더러 방향 결정 (PencilKit 유지 vs Metal 타일)
-- [x] 페이지 목록에서 끌어서 순서 바꾸기 (다른 페이지 위에 놓으면 그 자리로)
-- [x] PDF 노트 페이지 편집: PDF 페이지 사이에 빈 페이지 추가, 삭제(PDF 파일은 그대로, 숨김), 끌어서·메뉴로 순서 바꾸기. 목차·찾기·내보내기·썸네일이 바뀐 순서를 따름
+### Features
+- [ ] Export ink as vectors in PDFs
+- [ ] Format conversion: pages ↔ frames
+- [ ] iCloud sync
+
+### Repository
+- [ ] GitHub settings: create labels (bug, enhancement, documentation, decision, good first issue, help wanted, needs-triage), turn on private vulnerability reporting, confirm the first CI run (macos-26 runner)
+
+### Check by hand on a device
+- [ ] Photos: touch and hold to select, move, resize from each corner; resize then pinch-zoom keeps the size
+- [ ] Text boxes: typing, moving, font sizes
+- [ ] Zoom window: writing with the Pencil
+- [ ] Page overview drag to reorder, area excerpt drag, moving and rotating the ruler with two fingers
+- [ ] Shape snapping (hold the pen still, then lift), undo order after snapping, squeeze palette
+- [ ] Pencil double-tap and squeeze, two- and three-finger taps, moving the tool bar
+- [ ] App icon, backup export and restore, two windows side by side (Stage Manager, Split View)
+- [ ] Save and reload after quitting; returning to the open note after iOS ends the app in the background
+- [ ] Dark paper inverts ink; pattern spacing when zoomed out
+- [ ] How Pencil writing latency feels
+
+## Done
+- [x] Project setup (XcodeGen, MIT license, OpenInkCore package)
+- [x] Block model (`Note`, `Block`, `InkContent`) with tests
+- [x] PencilKit canvas ⇄ ink blocks (`InkBridge`)
+- [x] First run on a device (iPad Air 13 M2): writing, pressure, stroke counter
+- [x] Saving and loading (`NoteStore`, one `<id>.oink/` folder per note, autosave after 1 s)
+- [x] Library screen (thumbnail grid, new note, rename, duplicate, delete)
+- [x] Ink conversion: point size and opacity, 7 pen types, timestamps, lasso moves, pixel eraser
+- [x] Per-note paper (5 colors, 4 patterns, 3 spacings, independent of system dark mode, default for new notes)
+- [x] Paper patterns drawn by a Metal shader compiled at run time (no full CPU redraw while zooming or scrolling)
+- [x] Korean as the app's default language (date formats)
+- [x] Public GitHub repository and first push
+- [x] Tool bar (4 pens, highlighter, 2 eraser modes, lasso; color and width per tool; Pencil double-tap and squeeze; undo)
+- [x] Pen type icons (ballpoint, fountain pen, pencil, monoline) and a popover to choose
+- [x] Editable color slots (3 by default, add, remove, system color picker) and the last 10 colors used
+- [x] Finger gestures: two-finger tap undo, three-finger tap redo, with on-screen feedback
+- [x] Tool bar placement: dock top, bottom, left or right, or float; drag the handle; remembered
+- [x] No main-thread work while writing: stroke conversion and thumbnails run in the background on save (2000 strokes: 95 ms → 0.03 ms on the main thread)
+- [x] Debug launch arguments (`-openFirstNote`, `-debugUI …`, `-debugSelfTest`) for checking device screens
+- [x] Library organization: sidebar (all notes, favorites, nested folders), create/rename/delete folders (notes move up), favorites, moving notes (menu and drag), title search, sorting (modified, created, name)
+- [x] Custom paper color (color picker; ink inversion chosen by brightness)
+- [x] Page notes: A4 pages stacked vertically, a blank page added when writing on the last one, ink saved per page in page coordinates, first-page thumbnail
+- [x] Metal paper: fixed a stale frame when drawing several times in one transaction
+- [x] Handwriting search: Vision recognition (Korean and English) 4 s after writing stops and when closing a note, existing notes indexed, matching lines shown in results
+- [x] Page notes: page indicator, add a blank page after this one, delete a page (later ink moves up)
+- [x] PDF import: pick a PDF in Files → page note (PDF copied into the note folder), write on pages, sharp tiled rendering, first page as thumbnail
+- [x] Export and share as PDF: paper, PDF background and ink merged per page (infinite notes as one page around the ink), latest ink at share time
+- [x] Favorite pens: save the current pen or highlighter with ☆ (up to 8), switch with one tap, touch and hold to remove
+- [x] Pencil squeeze (when set to the palette): tools and favorites palette at the pen
+- [x] Shape snapping: hold the pen still (0.45 s) before lifting to turn a stroke into a line, circle, ellipse, triangle, rectangle or polygon; undo restores the original stroke (recognizer in OpenInkCore, with tests)
+- [x] PDF text search: PDF text extracted on import and included in library search
+- [x] Settings: draw with finger, shape snapping, finger-tap undo, default paper for new notes, version, license, GitHub
+- [x] New page note sheet: A4/Letter, portrait/landscape, paper preview, Cornell template (title, cue column, summary)
+- [x] Page overview: thumbnails (paper, PDF, ink), tap to jump, move earlier/later, add a blank page, delete
+- [x] View menu: show all ink, actual size (100%), zoom level while pinching
+- [x] Photos: pick from the photo library, placed in the middle (under the ink); touch and hold with a finger to select → drag to move, resize, delete; included in export and thumbnails
+- [x] App icon (fountain pen nib and an ink stroke, redrawn with `tools/AppIcon.swift`)
+- [x] Text boxes: insert in the middle and type right away, tap with a finger to edit again, move with the handle, empty boxes removed, included in search, export and thumbnails
+- [x] Tags: "Tags…" in the note menu (comma, space or # separated), tag list with counts in the sidebar, #tags on cards, `#tag` search
+- [x] Floating tool bar can stand upright (placement menu)
+- [x] Backup export (the whole notes folder to Files) and restore (adds missing notes, leaves existing ones)
+- [x] Keyboard shortcuts: ⌘N infinite note, ⇧⌘N page note, ⌘1–4 pen, highlighter, eraser, lasso
+- [x] Zoom window: a bottom panel shows a box of the page enlarged and ink written there lands small in the box; the box moves along near the right edge and wraps to the next line; ◀ ▶ ↵ buttons; drag the box with a finger
+- [x] Editor toolbar: Insert (+) menu (text box, photo), Page menu (overview, add, delete)
+- [x] Find in note (Page menu): search PDF text and text boxes, results by page, tap to jump
+- [x] Minimap (infinite notes, View menu): all ink and the visible area; tap to go there
+- [x] Multiple windows: "Open in New Window" puts two notes side by side (Stage Manager, Split View); a note opens in one window at a time
+- [x] Recently Deleted: deleted notes kept for 30 days (restore or delete from the sidebar), cleaned up automatically
+- [x] Text boxes scroll above the keyboard; the keyboard no longer pushes the tool bar
+- [x] Undo for photos and text boxes: insert, move, resize, delete; one text box edit = one step (shares the ink undo history; deleted photo files are removed when the note closes)
+- [x] Text box options: font size (small, medium, large, title), delete box
+- [x] Page overview: drag a page onto another to reorder
+- [x] PDF note page editing: blank pages between PDF pages, delete (the PDF file is untouched; the page is hidden), reorder by dragging or menu; table of contents, find, export and thumbnails follow the new order
+- [x] PDF table of contents: Page menu → Contents (PDF outline, 2 levels, tap to jump)
+- [x] Page bookmarks: bookmark and jump from the Page menu, ribbon in the overview and page indicator, follows its page through moves and deletes
+- [x] Tap the page indicator (1 / 3) for the page overview
+- [x] Share as image: current page as PNG (2×), or a whole infinite note as one image
+- [x] Ruler: ruler button in the tool bar (PencilKit ruler)
+- [x] Area excerpt: Insert → Excerpt Area copies a dragged rectangle (paper, PDF, photos, text, ink) as an image; Insert → Paste Image (works across notes)
+- [x] Returns to the open note when iOS relaunches the app after ending it in the background (SceneStorage)
+- [x] New windows: ‹ turns the window into the library; a restored window whose note is gone shows the library
+- [x] UI String Catalog (`App/Localizable.xcstrings`): Korean source, English for every string; `String(localized:)` for UIKit and `String` values
+- [x] Finger-tap undo ignored while the note scrolls or zooms (a short pinch used to undo the last change)
+- [x] Photos resize from any of the four corners (opposite corner fixed, proportions kept)
+- [x] Build with no warnings
+- [x] Contributor structure: AGENTS.md (shared entry for people and AI agents), CLAUDE/GEMINI/Copilot entry points, document map, decision records, architecture and development guides, CONTRIBUTING, code of conduct, security policy, issue templates (4) and PR template, CI (Core tests, app build)
+- [x] Canonical docs in English (0013)

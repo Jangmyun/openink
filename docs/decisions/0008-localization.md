@@ -1,26 +1,27 @@
 ---
 id: "0008"
-title: 한국어 원문 + String Catalog
+title: Korean UI source strings + String Catalog
 status: accepted
 date: 2026-12-04
 deciders: [Jangmyun]
 ---
 
-# 0008. UI는 한국어가 원문이고 영어는 String Catalog로 번역한다
+# 0008. The UI's source language is Korean; English comes from a String Catalog
 
-## 결정
+## Decision
 
-- 소스 코드의 UI 문자열은 한국어로 쓴다(개발 언어 `ko`).
-- 번역은 `App/Localizable.xcstrings` 하나에 둔다. 지금은 영어(`en`).
-- `String`으로 전달되는 문자열(UIKit 제목, enum의 `label`, 오류 메시지 등)은 `String(localized:)`로 감싼다.
-  SwiftUI의 `Text("…")`, `Label("…")`, `Button("…")` 리터럴은 자동으로 추출된다.
-- 사용자 데이터(노트 제목, 폴더 이름, 태그)는 번역하지 않는다.
+- UI strings in the source code are written in Korean (development language `ko`).
+- Translations live in one file, `App/Localizable.xcstrings`; English (`en`) for now.
+- Strings passed as `String` (UIKit titles, enum `label`s, error messages) use `String(localized:)`.
+  SwiftUI literals in `Text("…")`, `Label("…")`, `Button("…")` are extracted automatically.
+- User data (note titles, folder names, tags) is never translated.
 
-## 결과
+## Consequences
 
-새 문자열을 추가하면 `xcodebuild -exportLocalizations`로 추출되는지 확인하고 카탈로그에 영어를 추가한다
-([docs/development.md](../development.md#현지화)).
+Every new string must be extracted by `xcodebuild -exportLocalizations` and get English in the
+catalog ([docs/development.md](../development.md#localization)).
 
-## 검토한 대안
+## Alternatives considered
 
-- 영어 원문: 메인터너와 초기 사용자가 한국어 사용자라 한국어 원문이 검토하기 쉽다.
+- English source strings: the maintainer and first users read Korean, so Korean source strings are
+  easier to review. (Documentation is a separate matter: see [0013](0013-documentation-language.md).)

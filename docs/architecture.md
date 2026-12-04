@@ -4,11 +4,12 @@ status: active
 last_verified: 2026-12-04
 ---
 
-# 구조 (Architecture)
+# Architecture
 
-코드가 어디에 있고 데이터가 어떻게 흐르는지 정리한다. 왜 이렇게 했는지는 [결정 기록](decisions/README.md)에 있다.
+Where the code is and how data flows through it. The reasons behind these choices are in the
+[decision records](decisions/README.md).
 
-## 큰 그림
+## Overview
 
 ```
 ┌───────────────────────── App (iPadOS, SwiftUI + UIKit) ─────────────────────────┐
@@ -23,70 +24,77 @@ last_verified: 2026-12-04
                          Packages/OpenInkCore  ── swift test
 ```
 
-- **OpenInkCore**: 데이터 모델과 저장. UI 프레임워크를 쓰지 않는다 ([0006](decisions/0006-core-package.md)).
-- **Library**: 라이브러리 전체 상태(노트 목록·폴더·태그·휴지통·검색 색인). `NoteStore`를 감싼다.
-- **NoteDocument**: 열린 노트 하나의 편집 상태. 블록 ↔ 화면 타입 변환, 저장 예약, 실행 취소, 필기 인식 예약.
-- **InfiniteCanvasView**: `UIViewRepresentable`. 레이어를 쌓은 `CanvasContainerView`와 제스처·스크롤을 다루는 `Coordinator`.
+- **OpenInkCore**: the data model and storage. No UI frameworks ([0006](decisions/0006-core-package.md)).
+- **Library**: state for the whole library (notes, folders, tags, Recently Deleted, search index). Wraps `NoteStore`.
+- **NoteDocument**: editing state for one open note — converting blocks to and from screen types,
+  scheduling saves, undo, scheduling handwriting recognition.
+- **InfiniteCanvasView**: a `UIViewRepresentable`. `CanvasContainerView` stacks the layers; its
+  `Coordinator` handles gestures and scrolling.
 
-## 디렉터리
+## Directories
 
 ### `Packages/OpenInkCore/Sources/OpenInkCore`
 
-| 파일 | 내용 |
+| File | Contents |
 | --- | --- |
-| `Note.swift` | `Note`(블록 트리 + 메타 필드), `NoteMetadata`(목록용), 태그 파싱 |
-| `Block.swift` | `Block`, `BlockContent`(ink·text·frame·image·textBox), `Placement`(canvas·page·flow) |
-| `Ink.swift` | `InkContent`, `InkStroke`, 점 데이터 |
-| `Pages.swift` | `PageLayout`(A4·Letter, 여백·간격, 좌표 ↔ 페이지), 페이지별 잉크 분리·합치기 |
-| `Paper.swift` | `PaperStyle`(색·패턴·간격), 코넬 레이아웃 |
-| `NoteStore.swift` | 파일 저장·읽기, 첨부, 폴더, 휴지통, 백업 복원 ([0003](decisions/0003-local-first-storage.md)) |
-| `ShapeRecognizer.swift` | 손으로 그린 획 → 직선·다각형·타원 |
-| `Folder.swift`, `Geometry.swift` | 폴더 트리, `Point`·`Rect`·`Size` |
+| `Note.swift` | `Note` (block tree and metadata fields), `NoteMetadata` (for the library), tag parsing |
+| `Block.swift` | `Block`, `BlockContent` (ink, text, frame, image, textBox), `Placement` (canvas, page, flow) |
+| `Ink.swift` | `InkContent`, `InkStroke`, point data |
+| `Pages.swift` | `PageLayout` (A4/Letter, margins, gaps, point ↔ page), splitting and joining ink per page |
+| `Paper.swift` | `PaperStyle` (color, pattern, spacing), Cornell layout |
+| `NoteStore.swift` | Reading and writing files, attachments, folders, Recently Deleted, restoring backups ([0003](decisions/0003-local-first-storage.md)) |
+| `ShapeRecognizer.swift` | A hand-drawn stroke → line, polygon or ellipse |
+| `Folder.swift`, `Geometry.swift` | The folder tree; `Point`, `Rect`, `Size` |
 
 ### `App/`
 
-| 경로 | 내용 |
+| Path | Contents |
 | --- | --- |
-| `OpenInkApp.swift` | 앱 진입점, 라이브러리 창과 노트 전용 창(`WindowGroup(for: UUID.self)`) |
-| `Library.swift`, `LibraryView.swift`, `NoteCard.swift` | 라이브러리 상태와 화면(사이드바·그리드·검색·정렬·휴지통) |
-| `NoteDocument.swift` | 열린 노트의 편집 상태·저장·실행 취소·페이지 편집 |
-| `NoteEditorView.swift` | 편집 화면: 상단 메뉴(넣기·보기·내보내기·페이지), 오버레이, 시트 |
-| `InfiniteCanvasView.swift` | 캔버스 레이어, 제스처(손가락 탭, 도형 보정, 사진 길게 누르기), 키보드 회피 |
-| `InkBridge.swift` | `PKDrawing` ⇄ `InkContent` 변환 |
-| `Tools/` | 툴바(`ToolBarView`, `EditorToolbarHost`), 도구 상태(`ToolController`, `ToolSettings`), 색 편집, 즐겨찾기 펜, 도형 보정 |
-| `Paper/` | 종이 렌더링(Metal `PaperMetalView`·`PaperShader`, CPU `PaperRenderer`), PDF 페이지 타일, PDF 목차, 종이 설정 |
-| `Images/` | 사진 레이어·선택(`CanvasImages`), 텍스트 상자(`CanvasTexts`), 영역 발췌 오버레이 |
-| `Export/` | PDF·PNG 내보내기, 영역 이미지(`NoteSnapshot`) |
-| `Search/` | Vision 필기 인식(검색용) |
-| `Settings/` | 앱 설정, 백업 내보내기·복원 |
-| `PageOverviewView`, `FindInNoteView`, `Minimap`, `ZoomWindow`, `NewPageNoteView` | 페이지 목록, 노트 안 찾기, 미니맵, 확대 필기창, 새 페이지 노트 |
-| `Thumbnail.swift` | 목록 썸네일 렌더링 |
-| `Debug/` | 디버그 실행 인자, 샘플 라이브러리, 자체 테스트 (`#if DEBUG`, [0009](decisions/0009-device-verification.md)) |
-| `Localizable.xcstrings` | UI 번역 ([0008](decisions/0008-localization.md)) |
+| `OpenInkApp.swift` | App entry point; the library window and per-note windows (`WindowGroup(for: UUID.self)`) |
+| `Library.swift`, `LibraryView.swift`, `NoteCard.swift` | Library state and screens (sidebar, grid, search, sorting, Recently Deleted) |
+| `NoteDocument.swift` | Editing state, saving, undo and page edits for an open note |
+| `NoteEditorView.swift` | The editor: top menus (insert, view, export, pages), overlays, sheets |
+| `InfiniteCanvasView.swift` | Canvas layers, gestures (finger taps, shape snapping, long-press on photos), keyboard avoidance |
+| `InkBridge.swift` | `PKDrawing` ⇄ `InkContent` |
+| `Tools/` | The tool bar (`ToolBarView`, `EditorToolbarHost`), tool state (`ToolController`, `ToolSettings`), color editing, favorite pens, shape snapping |
+| `Paper/` | Paper rendering (Metal `PaperMetalView` and `PaperShader`, CPU `PaperRenderer`), PDF page tiles, PDF outline, paper settings |
+| `Images/` | Photo layer and selection (`CanvasImages`), text boxes (`CanvasTexts`), excerpt overlay |
+| `Export/` | PDF and PNG export, region images (`NoteSnapshot`) |
+| `Search/` | Vision handwriting recognition for search |
+| `Settings/` | App settings, backup export and restore |
+| `PageOverviewView`, `FindInNoteView`, `Minimap`, `ZoomWindow`, `NewPageNoteView` | Page overview, find in note, minimap, zoom window, new page note sheet |
+| `Thumbnail.swift` | Library thumbnails |
+| `Debug/` | Debug launch arguments, sample library, self-tests (`#if DEBUG`, [0009](decisions/0009-device-verification.md)) |
+| `Localizable.xcstrings` | UI translations ([0008](decisions/0008-localization.md)) |
 
-## 주요 흐름
+## Main flows
 
-### 노트 열기 → 편집 → 저장
+### Open → edit → save
 
-1. `LibraryView`가 노트 id를 `NavigationStack`에 넣으면 `NoteEditorView`가 `NoteStore.load`로 `Note`를 읽는다.
-2. `NoteDocument`가 블록을 화면 타입으로 바꾼다: 잉크 → `PKDrawing`, 이미지 블록 → `CanvasImage`, 텍스트 상자 → `CanvasText`.
-   페이지 노트는 페이지별 잉크를 세로로 이어 붙인 하나의 캔버스 좌표로 바꾼다(`PageLayout.join`).
-3. 편집할 때마다 `scheduleSave()`가 1초 뒤 저장을 예약한다. 저장은 백그라운드에서 블록 트리로 되돌려
-   (`split`, `storeImages`, `storeTexts`) `NoteStore.save`로 쓰고 썸네일을 갱신한다.
-4. 4초 동안 변화가 없으면 필기 인식을 돌려 검색 색인(`recognizedText`)을 갱신한다.
+1. `LibraryView` pushes a note id onto its `NavigationStack`; `NoteEditorView` reads the `Note` with `NoteStore.load`.
+2. `NoteDocument` turns blocks into screen types: ink → `PKDrawing`, image blocks → `CanvasImage`,
+   text boxes → `CanvasText`. For page notes, each page's ink is placed into one tall canvas
+   (`PageLayout.join`).
+3. Every edit calls `scheduleSave()`, which saves a second later. Saving converts back to blocks in
+   the background (`split`, `storeImages`, `storeTexts`), writes with `NoteStore.save` and refreshes
+   the thumbnail.
+4. After 4 seconds without changes, handwriting recognition runs and updates the search index
+   (`recognizedText`).
 
-### 캔버스 레이어 (아래 → 위)
+### Canvas layers (bottom → top)
 
-`paperView`(Metal 종이) → `pdfView`(PDF 타일) → `imageView`(사진) → `textLayer`(텍스트 상자) →
-`canvas`(PencilKit 잉크) → `selectionView`(사진 선택 틀) → `textEditor`(편집 중인 텍스트).
-아래 레이어들은 캔버스의 `contentOffset`·`zoomScale`을 따라 움직인다(`syncPaper()`).
+`paperView` (Metal paper) → `pdfView` (PDF tiles) → `imageView` (photos) → `textLayer` (text boxes) →
+`canvas` (PencilKit ink) → `selectionView` (photo selection frame) → `textEditor` (text being edited).
+The layers below the canvas follow its `contentOffset` and `zoomScale` (`syncPaper()`).
 
-### 실행 취소
+### Undo
 
-캔버스의 `UndoManager` 하나를 잉크·사진·텍스트 상자가 공유한다 ([0010](decisions/0010-shared-undo.md)).
-`NoteDocument.registerUndo`로 등록하고 툴바 상태는 `ToolController.refreshUndoState()`로 갱신한다.
+One `UndoManager` — the canvas's — is shared by ink, photos and text boxes
+([0010](decisions/0010-shared-undo.md)). Register with `NoteDocument.registerUndo`; the tool bar
+updates through `ToolController.refreshUndoState()`.
 
-### PDF 노트
+### PDF notes
 
-원본 PDF는 첨부로 보관하고, `pdfPages` 맵으로 페이지 추가·삭제·순서를 표현한다 ([0011](decisions/0011-pdf-page-map.md)).
-화면은 `PDFPagesView`(CATiledLayer), 내보내기·썸네일은 `PDFPageRenderer`.
+The original PDF is kept as an attachment; the `pdfPages` map records added, deleted and reordered
+pages ([0011](decisions/0011-pdf-page-map.md)). The screen uses `PDFPagesView` (CATiledLayer);
+export and thumbnails use `PDFPageRenderer`.

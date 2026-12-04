@@ -1,25 +1,27 @@
 ---
 id: "0001"
-title: MIT 라이선스, 무료, 수익화·AI 기능 제외
+title: MIT license, free, no monetization or AI features
 status: accepted
 date: 2026-12-03
 deciders: [Jangmyun]
 ---
 
-# 0001. MIT 라이선스로 공개하고, 수익화와 AI 기능은 범위에서 뺀다
+# 0001. Publish under MIT; monetization and AI features are out of scope
 
-## 배경
+## Context
 
-OpenInk는 메인터너가 직접 쓰려고 만드는 필기 앱이다. 누구나 고쳐 쓸 수 있는 공개 프로젝트로 운영한다.
+OpenInk is a note app the maintainer builds for their own use, run as an open project anyone can
+change and use.
 
-## 결정
+## Decision
 
-- 라이선스는 MIT. GitHub에 공개하고 App Store에는 무료로 배포한다.
-- 유료 플랜, 광고, 결제, 계정·서버는 만들지 않는다.
-- 생성형 AI 기능(요약, 블록 자동 변환, 챗봇, Siri 연동 등)은 범위 밖이다.
-  기기 안에서 도는 Apple Vision 필기 인식(검색용 OCR)은 AI 기능으로 보지 않고 허용한다.
+- MIT license. Public on GitHub, free on the App Store.
+- No paid tier, ads, payments, accounts or servers.
+- Generative-AI features (summaries, automatic block conversion, chatbots, Siri integration, …)
+  are out of scope. On-device Apple Vision handwriting recognition used for search (OCR) does not
+  count as an AI feature and is allowed.
 
-## 결과
+## Consequences
 
-- 기능 제안·PR이 수익화나 생성형 AI를 전제로 하면 받지 않는다.
-- 범위를 바꾸려면 이 기록을 대체하는 새 결정 기록이 필요하다.
+- Feature requests and PRs that assume monetization or generative AI are declined.
+- Changing the scope takes a new record that supersedes this one.

@@ -1,35 +1,35 @@
-name: "설계 제안 / Design proposal"
-description: "저장 형식, 의존성, 렌더러처럼 되돌리기 어려운 결정을 제안해요. / Propose a hard-to-reverse decision."
+name: "Design proposal / 설계 제안"
+description: "Propose a hard-to-reverse decision: storage format, dependency, renderer, … / 되돌리기 어려운 결정을 제안해요."
 labels: ["decision", "needs-triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        메인터너가 받아들이면 [docs/decisions](https://github.com/Jangmyun/openink/tree/main/docs/decisions)에 결정 기록으로 남깁니다.
-        먼저 기존 결정 기록과 충돌하지 않는지 확인해 주세요. / Accepted proposals become decision records. Check existing ones first.
+        Accepted proposals become [decision records](https://github.com/Jangmyun/openink/tree/main/docs/decisions). Check that the existing records don't already cover this.
+        Korean is welcome; the record itself will be written in English. / 한국어로 써도 됩니다. 결정 기록은 영어로 남깁니다.
   - type: textarea
     id: problem
     attributes:
-      label: "배경·문제 / Context"
+      label: "Context / 배경·문제"
     validations:
       required: true
   - type: textarea
     id: options
     attributes:
-      label: "선택지와 장단점 / Options and trade-offs"
+      label: "Options and trade-offs / 선택지와 장단점"
       placeholder: |
-        A. ...: 장점 / 단점
-        B. ...: 장점 / 단점
+        A. ...: pros / cons
+        B. ...: pros / cons
     validations:
       required: true
   - type: textarea
     id: recommendation
     attributes:
-      label: "제안 / Recommendation"
+      label: "Recommendation / 제안"
     validations:
       required: true
   - type: textarea
     id: related
     attributes:
-      label: "관련 결정 기록·이슈 / Related records and issues"
+      label: "Related records and issues / 관련 결정 기록·이슈"
       placeholder: "0002, 0003, #12"

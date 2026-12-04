@@ -1,33 +1,36 @@
-# OpenInk에 기여하기
+# Contributing to OpenInk
 
-OpenInk에 관심을 가져 주셔서 고맙습니다. 버그 제보, 기능 제안, 문서 수정, 코드 모두 환영합니다.
-AI 도구(Claude Code, Codex, Copilot 등)로 작업해도 됩니다. 이 경우 도구가 [AGENTS.md](AGENTS.md)를 읽게 해 주세요.
+Thanks for your interest in OpenInk. Bug reports, ideas, documentation fixes and code are all welcome.
+Working with an AI tool (Claude Code, Codex, Copilot, …) is fine — point it at [AGENTS.md](AGENTS.md).
 
-> **English:** Issues and pull requests in English are welcome. The docs are mostly in Korean;
-> [AGENTS.md](AGENTS.md) and the [decision records](docs/decisions/README.md) are the place to start,
-> and any translation tool works fine on them.
+> **한국어:** 이슈와 PR은 한국어로 써도 됩니다. 문서는 영어가 정본입니다
+> ([0013](docs/decisions/0013-documentation-language.md)).
+> Issues and pull requests may be written in Korean or English.
 
-## 시작하기 전에
+## Before you start
 
-1. [결정 기록](docs/decisions/README.md)을 훑어보세요. 프로젝트 범위([0001](docs/decisions/0001-license-and-scope.md)),
-   데이터 구조([0002](docs/decisions/0002-block-tree.md)), 의존성 정책([0005](docs/decisions/0005-platform-and-tooling.md))처럼
-   이미 정해진 것들이 있습니다. 이와 충돌하는 PR은 받기 어렵습니다.
-2. [이슈](https://github.com/Jangmyun/openink/issues)에서 같은 내용이 있는지 검색하세요.
-3. 작은 수정(오타, 명백한 버그)은 바로 PR을 보내도 됩니다. 기능 추가나 구조 변경은 **먼저 이슈로 이야기**해 주세요.
-   만든 뒤에 방향이 달라 닫히는 일을 막기 위해서입니다.
+1. Skim the [decision records](docs/decisions/README.md). Some things are already settled — the
+   project's scope ([0001](docs/decisions/0001-license-and-scope.md)), the data model
+   ([0002](docs/decisions/0002-block-tree.md)), the dependency policy
+   ([0005](docs/decisions/0005-platform-and-tooling.md)). PRs that conflict with them are hard to accept.
+2. Search the [issues](https://github.com/Jangmyun/openink/issues) for the same topic.
+3. Small fixes (typos, obvious bugs) can go straight to a PR. For new features or structural changes,
+   **open an issue first**, so the work isn't closed later for going in a different direction.
 
-## 이슈
+## Issues
 
-- **버그 제보**: 재현 순서, 기대한 동작, 실제 동작, 기기·iPadOS·앱 버전. 화면 녹화나 스크린샷이 있으면 가장 좋습니다.
-- **기능 제안**: 하려는 일과 지금의 불편을 먼저 적어 주세요. 구현 방법은 몰라도 됩니다.
-- **설계 제안**: 되돌리기 어려운 선택(저장 형식, 새 의존성, 렌더러 등)은 이슈와 함께
-  [결정 기록 템플릿](docs/decisions/0000-template.md)으로 `proposed` 초안을 올려 주세요.
+- **Bug report**: steps to reproduce, what you expected, what happened, and your device, iPadOS
+  and app version. A screen recording or screenshot helps most.
+- **Feature request**: start with what you're trying to do and what's in the way. You don't need to
+  know how to build it.
+- **Design proposal**: for hard-to-reverse choices (storage format, a new dependency, the renderer, …)
+  open an issue together with a `proposed` draft from the [decision record template](docs/decisions/0000-template.md).
 
-라벨: `bug`, `enhancement`, `documentation`, `decision`, `good first issue`, `help wanted`, `needs-triage`.
+Labels: `bug`, `enhancement`, `documentation`, `decision`, `good first issue`, `help wanted`, `needs-triage`.
 
-## 개발 환경
+## Setting up
 
-[docs/development.md](docs/development.md)를 따르세요. 요약:
+Follow [docs/development.md](docs/development.md). In short:
 
 ```sh
 brew install xcodegen
@@ -35,40 +38,41 @@ xcodegen generate
 cd Packages/OpenInkCore && swift test
 ```
 
-코드 구조는 [docs/architecture.md](docs/architecture.md)에 있습니다.
+The code is mapped out in [docs/architecture.md](docs/architecture.md).
 
-## 작업 흐름
+## Workflow
 
-1. 저장소를 포크하고 `main`에서 브랜치를 만듭니다: `<종류>/<이슈번호>-<영문-설명>`
-   (예: `feat/42-page-bookmarks`, `fix/57-pinch-undo`).
-2. 기능 하나를 구현하고, 아래 체크리스트대로 검증하고, 그 단위로 커밋합니다.
-3. `docs/todo.md`·`docs/roadmap.md`를 갱신하고, 사용자에게 보이는 기능이면 `README.md`도 고칩니다.
-4. PR을 열고 템플릿을 채웁니다. 관련 이슈를 연결해 주세요(`Closes #번호` 또는 `Refs #번호`).
+1. Fork the repository and branch from `main`: `<type>/<issue>-<short-description>`
+   (e.g. `feat/42-page-bookmarks`, `fix/57-pinch-undo`).
+2. Implement one feature, verify it with the checklist below, and commit that unit.
+3. Update `docs/todo.md` and `docs/roadmap.md`, and `README.md` if users can see the change.
+4. Open a PR and fill in the template. Link the issue (`Closes #123` or `Refs #123`).
 
-## PR 체크리스트
+## PR checklist
 
-변경 범위에 해당하는 것만 하면 됩니다. 확인하지 못한 항목은 "미확인"과 이유를 적어 주세요.
-"통과"로 적은 항목은 실제로 실행한 것이어야 합니다.
+Do only what applies to your change. If you couldn't check something, say "not verified" and why.
+Anything marked as passing must actually have been run.
 
-- **Core(`Packages/OpenInkCore`)**: `swift test` 통과, 새 로직에 테스트 추가
-- **앱 코드**: 경고 없이 빌드
-- **화면·상호작용**: 시뮬레이터나 기기에서 확인, 전후 스크린샷 첨부. `-debugUI`로 띄울 수 있으면 그 인자도 적기
-- **저장 형식**: 예전 노트가 그대로 열리는지(새 필드는 `decodeIfPresent`), 저장 → 종료 → 다시 열기 확인
-- **편집 동작**: 실행 취소·다시 실행 왕복 확인
-- **UI 문자열**: `Localizable.xcstrings`에 영어 추가, `-AppleLanguages "(en)"`으로 확인
-- **결정 기록**: 결정과 충돌하지 않는지, 새 결정이 필요하면 `proposed` 기록 포함
+- **Core (`Packages/OpenInkCore`)**: `swift test` passes; new logic has tests
+- **App code**: builds with no warnings
+- **Screens and interactions**: checked in the simulator or on a device, with before/after
+  screenshots. If a `-debugUI` argument opens the screen, include it
+- **Storage format**: older notes still open (new fields use `decodeIfPresent`); save → quit → reopen works
+- **Editing actions**: undo and redo round-trip
+- **UI strings**: English added to `Localizable.xcstrings`; checked with `-AppleLanguages "(en)"`
+- **Decision records**: no conflict with existing records; include a `proposed` record if the change needs a new decision
 
-## 리뷰와 병합
+## Review and merge
 
-- 메인터너가 리뷰합니다. 개인 프로젝트라 답이 늦을 수 있습니다.
-- 리뷰가 시작된 PR에는 요청받은 수정만 추가해 주세요.
-- 병합은 squash merge가 기본입니다. PR 제목이 커밋 제목이 되니 무엇을 바꿨는지 한 문장으로 써 주세요.
+- The maintainer reviews PRs. This is a personal project, so replies may take a while.
+- Once a review has started, push only the changes the review asks for.
+- PRs are squash-merged by default. The PR title becomes the commit title, so say what changed in one sentence.
 
-## 행동 강령과 보안
+## Conduct and security
 
-- 모든 참여자는 [행동 강령](CODE_OF_CONDUCT.md)을 지켜 주세요.
-- 보안 문제는 공개 이슈가 아니라 [SECURITY.md](SECURITY.md)의 방법으로 알려 주세요.
+- Everyone follows the [code of conduct](CODE_OF_CONDUCT.md).
+- Report security problems as described in [SECURITY.md](SECURITY.md), not in a public issue.
 
-## 라이선스
+## License
 
-기여한 코드는 저장소와 같은 [MIT 라이선스](LICENSE)로 배포됩니다.
+Contributions are released under the repository's [MIT license](LICENSE).

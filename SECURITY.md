@@ -1,19 +1,20 @@
-# 보안 정책 (Security Policy)
+# Security Policy
 
-## 지원 버전
+## Supported versions
 
-가장 최근 릴리스와 `main` 브랜치만 보안 수정을 받습니다.
+Only the latest release and the `main` branch receive security fixes.
 
-## 취약점 신고
+## Reporting a vulnerability
 
-보안 취약점은 **공개 이슈로 올리지 마세요.** GitHub의
-[비공개 취약점 신고](https://github.com/Jangmyun/openink/security/advisories/new)를 이용해 주세요.
+Please **don't open a public issue** for security problems. Use GitHub's
+[private vulnerability reporting](https://github.com/Jangmyun/openink/security/advisories/new).
 
-다음을 적어 주시면 빠르게 확인할 수 있습니다.
+Including the following helps:
 
-- 영향 받는 기능과 버전
-- 재현 방법
-- 예상되는 영향 (예: 다른 앱이 노트 파일을 읽을 수 있음, 악성 PDF로 앱이 멈춤)
+- The affected feature and version
+- Steps to reproduce
+- The likely impact (for example: another app can read note files, a malicious PDF freezes the app)
 
-OpenInk는 서버나 계정이 없는 로컬 앱이므로, 주로 기기 안 데이터 보호와 외부 파일(PDF·백업·사진) 처리가 대상입니다.
-확인 후 수정 일정과 결과를 신고 스레드에서 알려 드립니다.
+OpenInk is a local app with no server or accounts, so the main concerns are protecting data on the
+device and handling outside files (PDFs, backups, photos). We'll follow up in the report thread with
+a fix plan and the outcome.
