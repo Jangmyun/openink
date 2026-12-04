@@ -42,6 +42,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var onEndText: ((BlockID) -> Void)? = nil
     /// The page under the middle of the screen, for page notes.
     var onVisiblePage: ((Int) -> Void)? = nil
+    /// Show the zoom window (magnified writing panel).
+    var zoomWindow = false
     var onChange: (PKDrawing) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -95,6 +97,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.apply(pages)
         container.pdfView.show(pdf, pages: pages)
         container.canvas.tool = tool
+        container.setZoomWindow(zoomWindow)
+        container.zoomWindow?.setTool(tool)
         container.canvas.drawingPolicy = AppSettings.shared.fingerDrawing ? .anyInput : .default
         context.coordinator.onZoom = onZoom
         context.coordinator.images = images
@@ -208,6 +212,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             onChange(canvasView.drawing)
+            container?.zoomWindow?.mainDrawingChanged(canvasView.drawing)
             tools.refreshUndoState()
             // A new stroke (not undo/erase) makes its color a recent color.
             let count = canvasView.drawing.strokes.count
@@ -385,6 +390,23 @@ final class CanvasContainerView: UIView {
         super.layoutSubviews()
         centerPages()
         syncPaper()
+        zoomWindow?.layoutPanel()
+    }
+
+    private(set) var zoomWindow: ZoomWindow?
+
+    func setZoomWindow(_ on: Bool) {
+        if on, zoomWindow == nil {
+            let window = ZoomWindow(container: self)
+            zoomWindow = window
+            // Start in the middle of what's visible above the panel.
+            let visible = CGPoint(x: bounds.midX, y: (bounds.height - ZoomWindow.panelHeight) / 2)
+            window.attach(startingAt: CGPoint(x: (visible.x + canvas.contentOffset.x) / canvas.zoomScale,
+                                              y: (visible.y + canvas.contentOffset.y) / canvas.zoomScale))
+        } else if !on, let window = zoomWindow {
+            window.detach()
+            zoomWindow = nil
+        }
     }
 
     private(set) var pages: PaperPages?
@@ -477,6 +499,7 @@ final class CanvasContainerView: UIView {
         selectionView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         textLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         textEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        zoomWindow?.follow()
     }
 
     /// Applies the sheet. Ink appearance follows the sheet, not the system:

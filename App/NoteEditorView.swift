@@ -45,6 +45,8 @@ private struct NoteEditorContent: View {
     @State private var showsPages = false
     @State private var viewCommand: CanvasViewCommand?
     @State private var photo: PhotosPickerItem?
+    @State private var picksPhoto = false
+    @State private var showsZoomWindow = false
     /// Live zoom while pinching.
     @State private var zoom: CGFloat?
 
@@ -56,13 +58,20 @@ private struct NoteEditorContent: View {
 
     private var pageMenu: some View {
         Menu {
-            Button { document.insertPage(after: document.visiblePage) } label: {
-                Label("이 페이지 뒤에 빈 페이지 추가", systemImage: "doc.badge.plus")
+            Button { showsPages = true } label: {
+                Label("페이지 목록", systemImage: "square.grid.2x2")
             }
-            Button(role: .destructive) { confirmsPageDelete = true } label: {
-                Label("이 페이지 삭제", systemImage: "trash")
+            // PDF pages can't be added or removed yet.
+            if document.pdf == nil {
+                Divider()
+                Button { document.insertPage(after: document.visiblePage) } label: {
+                    Label("이 페이지 뒤에 빈 페이지 추가", systemImage: "doc.badge.plus")
+                }
+                Button(role: .destructive) { confirmsPageDelete = true } label: {
+                    Label("이 페이지 삭제", systemImage: "trash")
+                }
+                .disabled(document.pageCount <= 1)
             }
-            .disabled(document.pageCount <= 1)
         } label: {
             Label("페이지", systemImage: "doc.on.doc")
         }
@@ -83,7 +92,8 @@ private struct NoteEditorContent: View {
                 onChangeText: { document.changeText($0, to: $1) },
                 onMoveText: { document.moveText($0, to: $1) },
                 onEndText: { document.endText($0) },
-                onVisiblePage: { document.visiblePageChanged($0) }
+                onVisiblePage: { document.visiblePageChanged($0) },
+                zoomWindow: showsZoomWindow
             ) { drawing in
                 document.drawingChanged(drawing)
             }
@@ -148,15 +158,23 @@ private struct NoteEditorContent: View {
         .toolbarRole(.editor)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    document.addText(at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000))
-                } label: {
-                    Label("텍스트 넣기", systemImage: "character.textbox")
+                Toggle(isOn: $showsZoomWindow) {
+                    Label("확대 필기창", systemImage: "rectangle.and.pencil.and.ellipsis")
                 }
+                .toggleStyle(.button)
             }
             ToolbarItem(placement: .primaryAction) {
-                PhotosPicker(selection: $photo, matching: .images) {
-                    Label("사진 넣기", systemImage: "photo.badge.plus")
+                Menu {
+                    Button {
+                        document.addText(at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000))
+                    } label: {
+                        Label("텍스트 상자", systemImage: "character.textbox")
+                    }
+                    Button { picksPhoto = true } label: {
+                        Label("사진", systemImage: "photo")
+                    }
+                } label: {
+                    Label("넣기", systemImage: "plus")
                 }
             }
             ToolbarItem(placement: .primaryAction) {
@@ -177,13 +195,6 @@ private struct NoteEditorContent: View {
                 }
             }
             if document.pages != nil {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { showsPages = true } label: {
-                        Label("페이지 목록", systemImage: "square.grid.2x2")
-                    }
-                }
-            }
-            if document.pages != nil && document.pdf == nil {
                 ToolbarItem(placement: .primaryAction) { pageMenu }
             }
             ToolbarItem(placement: .primaryAction) {
@@ -213,6 +224,7 @@ private struct NoteEditorContent: View {
         } message: {
             Text("페이지의 필기도 함께 삭제됩니다.")
         }
+        .photosPicker(isPresented: $picksPhoto, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in
             guard let item else { return }
             photo = nil
@@ -226,6 +238,10 @@ private struct NoteEditorContent: View {
             PageOverviewView(document: document)
         }
         .task {
+            if DebugLaunch.ui == "zoomWindow" {
+                try? await Task.sleep(for: .milliseconds(1000))
+                showsZoomWindow = true
+            }
             if DebugLaunch.ui == "text" {
                 try? await Task.sleep(for: .milliseconds(1200))
                 let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
