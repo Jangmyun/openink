@@ -220,4 +220,25 @@ import Testing
         #expect(try store.list().first?.tags == ["수업", "중요", "시험"])
         #expect(try store.load(note.id).tags == note.tags)
     }
+
+    @Test func restoreAddsOnlyMissingNotes() throws {
+        let existing = try sampleNote(title: "here")
+        try store.save(existing)
+
+        let backupDir = FileManager.default.temporaryDirectory.appending(path: "Backup-\(UUID().uuidString)")
+        let backup = try NoteStore(directory: backupDir)
+        var changed = existing
+        changed.title = "older copy"
+        try backup.save(changed)                       // same id: must not overwrite
+        let new = try sampleNote(title: "new")
+        try backup.save(new)
+        let folder = Folder(name: "백업 폴더")
+        try backup.saveFolders([folder])
+
+        #expect(try store.restore(from: backupDir) == 1)
+        #expect(try store.load(existing.id).title == "here")
+        #expect(try store.load(new.id).title == "new")
+        #expect(try store.listFolders().map(\.name) == ["백업 폴더"])
+        #expect(try store.restore(from: backupDir) == 0)
+    }
 }

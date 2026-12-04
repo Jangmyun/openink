@@ -82,6 +82,32 @@ public struct NoteStore: Sendable {
         return note.metadata
     }
 
+    // MARK: Backup
+
+    /// Adds the notes in a backup (a folder laid out like this store) that
+    /// this store doesn't have yet. Existing notes are never overwritten;
+    /// folders are merged by id. Returns how many notes were added.
+    @discardableResult
+    public func restore(from backup: URL) throws -> Int {
+        let manager = FileManager.default
+        var added = 0
+        for item in try manager.contentsOfDirectory(at: backup, includingPropertiesForKeys: nil)
+        where item.pathExtension == Self.folderExtension {
+            let target = directory.appending(path: item.lastPathComponent, directoryHint: .isDirectory)
+            guard !manager.fileExists(atPath: target.path()),
+                  manager.fileExists(atPath: item.appending(path: Self.metaFile).path()) else { continue }
+            try manager.copyItem(at: item, to: target)
+            added += 1
+        }
+        let backupFolders = (try? JSONDecoder().decode([Folder].self, from: Data(contentsOf: backup.appending(path: Self.foldersFile)))) ?? []
+        if !backupFolders.isEmpty {
+            let current = try listFolders()
+            let known = Set(current.map(\.id))
+            try saveFolders(current + backupFolders.filter { !known.contains($0.id) })
+        }
+        return added
+    }
+
     // MARK: Folders
 
     public func listFolders() throws -> [Folder] {

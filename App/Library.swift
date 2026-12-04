@@ -48,6 +48,16 @@ final class Library {
         }
     }
 
+    /// Adds notes from a backup folder that aren't in the library yet.
+    func restore(from url: URL) -> Int? {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        let added = perform { try store.restore(from: url) }
+        reload()
+        indexHandwriting()
+        return added
+    }
+
     func reload() {
         perform {
             notes = try store.list()
