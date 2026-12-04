@@ -84,10 +84,13 @@ struct FindInNoteView: View {
     }
 
     private func loadPages() async {
-        guard let url = document.pdfURL else { return }
+        guard let url = document.pdfURL, let pages = document.pages else { return }
         pageTexts = await Task.detached(priority: .userInitiated) {
             guard let pdf = PDFDocument(url: url) else { return [] }
-            return (0..<pdf.pageCount).map { pdf.page(at: $0)?.string ?? "" }
+            // One entry per note page; blank pages have no text.
+            return (0..<pages.count).map { index in
+                pages.pdfPage(index).flatMap { pdf.page(at: $0)?.string } ?? ""
+            }
         }.value
     }
 }

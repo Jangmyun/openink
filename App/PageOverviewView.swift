@@ -25,7 +25,7 @@ struct PageOverviewView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu { menu(for: index) }
-                        .modifier(PageDragging(enabled: document.pdf == nil, index: index, target: $dropTarget) { from in
+                        .modifier(PageDragging(enabled: true, index: index, target: $dropTarget) { from in
                             move(from, to: index)
                         })
                     }
@@ -80,7 +80,7 @@ struct PageOverviewView: View {
 
     @ViewBuilder
     private func menu(for index: Int) -> some View {
-        if document.pdf == nil {
+        do {
             Button { move(index, to: index - 1) } label: {
                 Label("앞으로 이동", systemImage: "arrow.left")
             }

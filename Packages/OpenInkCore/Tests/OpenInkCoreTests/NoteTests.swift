@@ -42,6 +42,16 @@ import Testing
         #expect(note.blocks.count == 1)
     }
 
+    @Test func pdfPageMapRoundTrips() throws {
+        var note = Note(title: "PDF", kind: .page)
+        note.pdfPages = [0, nil, 2]
+        let data = try JSONEncoder().encode(note)
+        #expect(try JSONDecoder().decode(Note.self, from: data).pdfPages == [0, nil, 2])
+        #expect(note.duplicated(title: "copy").pdfPages == [0, nil, 2])
+        let plain = try JSONEncoder().encode(Note(title: "plain", kind: .page))
+        #expect(try JSONDecoder().decode(Note.self, from: plain).pdfPages == nil)
+    }
+
     @Test func cannotRemoveRoot() {
         var note = Note(title: "Test", kind: .page)
         #expect(throws: NoteError.cannotRemoveRoot) { try note.remove(note.rootID) }

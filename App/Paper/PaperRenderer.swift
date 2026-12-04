@@ -7,6 +7,15 @@ import UIKit
 struct PaperPages: Equatable, Sendable {
     var layout: PageLayout
     var count: Int
+    /// PDF notes: the PDF page behind each page, `nil` for a blank one.
+    /// `nil` means page n shows PDF page n.
+    var pdfPages: [Int?]? = nil
+
+    /// The PDF page (0-based) behind `index`, if any.
+    func pdfPage(_ index: Int) -> Int? {
+        guard let pdfPages else { return index }
+        return pdfPages.indices.contains(index) ? pdfPages[index] : nil
+    }
 }
 
 enum PaperRenderer {

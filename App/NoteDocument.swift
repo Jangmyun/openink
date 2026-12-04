@@ -216,7 +216,8 @@ final class NoteDocument {
 
     /// Moves a page to a new position, carrying its ink.
     func movePage(_ page: Int, to target: Int) {
-        guard pdf == nil, page != target, (0..<pageCount).contains(page), (0..<pageCount).contains(target) else { return }
+        guard page != target, (0..<pageCount).contains(page), (0..<pageCount).contains(target) else { return }
+        editPDFPages { $0.insert($0.remove(at: page), at: target) }
         var order = Array(0..<pageCount)
         order.insert(order.remove(at: page), at: target)
         // order[new] = old  →  new position of each old page
@@ -234,16 +235,36 @@ final class NoteDocument {
     /// Inserts a blank page after `page`, moving later ink down.
     func insertPage(after page: Int) {
         guard pageLayout != nil else { return }
+        editPDFPages { $0.insert(nil, at: min(page + 1, $0.endIndex)) }
         rearrangePages { index in index > page ? index + 1 : index }
         pageCount += 1
     }
 
     /// Deletes `page` and its ink, moving later ink up. One page always remains.
+    /// A PDF page is only hidden; the PDF file is left as imported.
     func deletePage(_ page: Int) {
         guard pageCount > 1 else { return }
+        editPDFPages { $0.remove(at: page) }
         rearrangePages { index in index == page ? nil : (index > page ? index - 1 : index) }
         pageCount -= 1
         visiblePage = min(visiblePage, pageCount - 1)
+    }
+
+    /// PDF notes: which PDF page is behind each page.
+    private(set) var pdfPages: [Int?]?
+
+    /// The page showing PDF page `pdfPage`, or nil if it was deleted.
+    func page(showingPDFPage pdfPage: Int) -> Int? {
+        guard let pages else { return nil }
+        return (0..<pages.count).first { pages.pdfPage($0) == pdfPage }
+    }
+
+    private func editPDFPages(_ change: (inout [Int?]) -> Void) {
+        guard pdf != nil else { return }
+        var map = pdfPages ?? (0..<pageCount).map { Optional($0) }
+        change(&map)
+        pdfPages = map
+        note.pdfPages = map
     }
 
     /// Moves each stroke from its page to `newIndex(page)`, dropping it for `nil`.
@@ -297,7 +318,7 @@ final class NoteDocument {
 
     /// What the canvas and paper need to lay out pages.
     var pages: PaperPages? {
-        pageLayout.map { PaperPages(layout: $0, count: pageCount) }
+        pageLayout.map { PaperPages(layout: $0, count: pageCount, pdfPages: pdf == nil ? nil : pdfPages) }
     }
 
     @ObservationIgnored private let store: NoteStore
@@ -328,6 +349,7 @@ final class NoteDocument {
 
         pdfURL = note.pdfFile.map { store.attachmentURL($0, of: note.id) }
         pdf = pdfURL.flatMap { CGPDFDocument($0 as CFURL) }
+        pdfPages = note.pdfPages
 
         if note.kind == .page {
             let layout = note.pageLayout

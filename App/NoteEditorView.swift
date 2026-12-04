@@ -77,29 +77,29 @@ private struct NoteEditorContent: View {
             let outline = document.pdfOutline
             if !outline.isEmpty {
                 Menu {
+                    // Entries follow their PDF page wherever it was moved; deleted pages drop out.
                     ForEach(outline) { entry in
-                        Button {
-                            document.jump(toPage: entry.page)
-                        } label: {
-                            Text(String(repeating: "    ", count: entry.level) + entry.title)
-                            Text("\(entry.page + 1)페이지")
+                        if let page = document.page(showingPDFPage: entry.page) {
+                            Button {
+                                document.jump(toPage: page)
+                            } label: {
+                                Text(String(repeating: "    ", count: entry.level) + entry.title)
+                                Text("\(page + 1)페이지")
+                            }
                         }
                     }
                 } label: {
                     Label("목차", systemImage: "list.bullet.indent")
                 }
             }
-            // PDF pages can't be added or removed yet.
-            if document.pdf == nil {
-                Divider()
-                Button { document.insertPage(after: document.visiblePage) } label: {
-                    Label("이 페이지 뒤에 빈 페이지 추가", systemImage: "doc.badge.plus")
-                }
-                Button(role: .destructive) { confirmsPageDelete = true } label: {
-                    Label("이 페이지 삭제", systemImage: "trash")
-                }
-                .disabled(document.pageCount <= 1)
+            Divider()
+            Button { document.insertPage(after: document.visiblePage) } label: {
+                Label("이 페이지 뒤에 빈 페이지 추가", systemImage: "doc.badge.plus")
             }
+            Button(role: .destructive) { confirmsPageDelete = true } label: {
+                Label("이 페이지 삭제", systemImage: "trash")
+            }
+            .disabled(document.pageCount <= 1)
         } label: {
             Label("페이지", systemImage: "doc.on.doc")
         }
@@ -334,6 +334,13 @@ private struct NoteEditorContent: View {
             }
             if DebugLaunch.ui == "pages" {
                 try? await Task.sleep(for: .milliseconds(700))
+                showsPages = true
+            }
+            if DebugLaunch.ui == "pdfEdit" {
+                // Blank page after page 1, then the last page moved to the front.
+                try? await Task.sleep(for: .milliseconds(700))
+                document.insertPage(after: 0)
+                document.movePage(document.pageCount - 1, to: 0)
                 showsPages = true
             }
         }

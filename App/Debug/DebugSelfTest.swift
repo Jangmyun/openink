@@ -91,6 +91,7 @@ enum DebugSelfTest {
         await runPages()
         await runImages()
         runUndo()
+        await runPDFPages()
     }
 
     /// A picture added to a page note is saved on its page and comes back
@@ -129,6 +130,37 @@ enum DebugSelfTest {
             print("[OpenInk] selftest images \(ok ? "PASS" : "FAIL"): page \(onPage), frame \(frame) → \(back), file \(fileExists), after page delete y \(afterDelete)")
         } catch {
             print("[OpenInk] selftest images FAIL: \(error)")
+        }
+    }
+
+    /// PDF note: inserting, deleting and moving pages keeps each PDF page
+    /// with its page, and the map survives a save.
+    private static func runPDFPages() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-pdf-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let data = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 612, height: 792)).pdfData { context in
+                for _ in 0..<3 { context.beginPage() }
+            }
+            var note = Note(title: "pdf", kind: .page)
+            try note.setPages([[], [], []], size: Size(width: 612, height: 792))
+            note.pdfFile = "doc.pdf"
+            try store.save(note)
+            try store.attach(data, as: "doc.pdf", to: note.id)
+            var saved = false
+            let document = NoteDocument(note: try store.load(note.id), store: store) { _ in saved = true }
+            document.insertPage(after: 0)        // 0, -, 1, 2
+            document.deletePage(2)               // 0, -, 2
+            document.movePage(2, to: 0)          // 2, 0, -
+            let map = document.pages?.pdfPages
+            document.saveNow()
+            for _ in 0..<100 where !saved { try await Task.sleep(for: .milliseconds(50)) }
+            let loaded = try store.load(note.id)
+            let ok = map == [2, 0, nil] && loaded.pdfPages == [2, 0, nil] && loaded.pages.count == 3
+            print("[OpenInk] selftest pdf pages \(ok ? "PASS" : "FAIL"): \(String(describing: map)) saved \(String(describing: loaded.pdfPages)) pages \(loaded.pages.count)")
+        } catch {
+            print("[OpenInk] selftest pdf pages FAIL: \(error)")
         }
     }
 

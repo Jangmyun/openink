@@ -44,7 +44,7 @@ enum Thumbnail {
         format.scale = 2
         return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
             PaperRenderer.draw(paper, pages: pages, visible: area, scale: scale, size: size, in: context.cgContext)
-            if let pages, let pdf, let page = CGPDFDocument(pdf as CFURL)?.page(at: 1) {
+            if let pages, let pdf, let pdfIndex = pages.pdfPage(0), let page = CGPDFDocument(pdf as CFURL)?.page(at: pdfIndex + 1) {
                 let frame = CGRect(pages.layout.frame(ofPage: 0))
                 let onCard = CGRect(x: (frame.minX - area.minX) * scale, y: (frame.minY - area.minY) * scale,
                                     width: frame.width * scale, height: frame.height * scale)

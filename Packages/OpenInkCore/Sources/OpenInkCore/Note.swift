@@ -28,6 +28,9 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     public var pdfFile: String?
     /// The PDF's own text, for search.
     public var pdfText: String?
+    /// For each page of a PDF note, the PDF page (0-based) behind it, or
+    /// `nil` for a blank page added in the app. `nil` means page n shows PDF page n.
+    public var pdfPages: [Int?]?
     /// Library tags, without the leading "#".
     public var tags: [String]
     public var createdAt: Date
@@ -53,6 +56,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         self.pageSize = nil
         self.pdfFile = nil
         self.pdfText = nil
+        self.pdfPages = nil
         self.tags = []
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -61,7 +65,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, kind, paper, folderID, isFavorite, recognizedText, pageSize, pdfFile, pdfText, tags, createdAt, updatedAt, rootID, blocks
+        case id, title, kind, paper, folderID, isFavorite, recognizedText, pageSize, pdfFile, pdfText, pdfPages, tags, createdAt, updatedAt, rootID, blocks
     }
 
     /// Fields added after format version 1 shipped are decoded with defaults.
@@ -83,6 +87,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         pageSize = try c.decodeIfPresent(Size.self, forKey: .pageSize)
         pdfFile = try c.decodeIfPresent(String.self, forKey: .pdfFile)
         pdfText = try c.decodeIfPresent(String.self, forKey: .pdfText)
+        pdfPages = try c.decodeIfPresent([Int?].self, forKey: .pdfPages)
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
     }
 
@@ -97,6 +102,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         copy.pageSize = pageSize
         copy.pdfFile = pdfFile
         copy.pdfText = pdfText
+        copy.pdfPages = pdfPages
         copy.tags = tags
         return copy
     }

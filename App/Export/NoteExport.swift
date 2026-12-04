@@ -53,7 +53,7 @@ struct NoteSnapshot: Sendable {
                 context.beginPage(withBounds: pageBounds, pageInfo: [:])
                 let cg = context.cgContext
                 PaperRenderer.draw(paper, visible: region, scale: 1, size: region.size, in: cg)
-                if pages != nil, let page = document?.page(at: index + 1) {
+                if let pdfIndex = pages?.pdfPage(index), let page = document?.page(at: pdfIndex + 1) {
                     PDFPageRenderer.draw(page, in: pageBounds, context: cg)
                 }
                 drawImages(in: region, scale: 1)
@@ -79,7 +79,7 @@ extension NoteSnapshot {
         UITraitCollection(userInterfaceStyle: paper.inkStyle).performAsCurrent {
             ink = drawing.image(from: frame, scale: scale * 2)
         }
-        let page = pdf.flatMap { CGPDFDocument($0 as CFURL)?.page(at: index + 1) }
+        let page = pages.pdfPage(index).flatMap { pdfIndex in pdf.flatMap { CGPDFDocument($0 as CFURL)?.page(at: pdfIndex + 1) } }
         return UIGraphicsImageRenderer(size: size).image { context in
             PaperRenderer.draw(paper, visible: frame, scale: scale, size: size, in: context.cgContext,
                                pageSize: pages.layout.pageSize)

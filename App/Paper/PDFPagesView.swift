@@ -8,7 +8,7 @@ import UIKit
 /// zoom grows.
 final class PDFPagesView: UIView {
     private let content = UIView()
-    private var pageViews: [PDFPageTileView] = []
+    private var pageViews: [PDFPageTileView?] = []
     private var document: CGPDFDocument?
     private var pages: PaperPages?
 
@@ -25,28 +25,30 @@ final class PDFPagesView: UIView {
 
     func show(_ document: CGPDFDocument?, pages: PaperPages?) {
         guard document !== self.document || pages != self.pages else { return }
-        let documentChanged = document !== self.document
+        let documentChanged = document !== self.document || pages?.pdfPages != self.pages?.pdfPages
         self.document = document
         self.pages = pages
         if documentChanged {
-            pageViews.forEach { $0.removeFromSuperview() }
+            pageViews.forEach { $0?.removeFromSuperview() }
             pageViews = []
         }
         guard let document, let pages else {
-            pageViews.forEach { $0.removeFromSuperview() }
+            pageViews.forEach { $0?.removeFromSuperview() }
             pageViews = []
             return
         }
-        let count = min(document.numberOfPages, pages.count)
-        while pageViews.count > count { pageViews.removeLast().removeFromSuperview() }
+        let count = pages.count
+        while pageViews.count > count { pageViews.removeLast()?.removeFromSuperview() }
         for index in 0..<count {
             let frame = CGRect(pages.layout.frame(ofPage: index))
             if index < pageViews.count {
-                pageViews[index].frame = frame
-            } else if let page = document.page(at: index + 1) {   // CGPDF pages are 1-based
+                pageViews[index]?.frame = frame
+            } else if let pdfIndex = pages.pdfPage(index), let page = document.page(at: pdfIndex + 1) {   // CGPDF pages are 1-based
                 let view = PDFPageTileView(page: page, frame: frame)
                 content.addSubview(view)
                 pageViews.append(view)
+            } else {
+                pageViews.append(nil)   // a blank page
             }
         }
     }
