@@ -98,3 +98,51 @@ extension NoteSnapshot {
         Thumbnail.drawTexts(texts, in: region, scale: scale, paper: paper)
     }
 }
+
+extension NoteSnapshot {
+    /// A PNG of one page, or of everything on an infinite note, at 2× size.
+    nonisolated func png(page: Int?) -> Data? {
+        if let pages, let page {
+            return pageImage(page, width: CGFloat(pages.layout.pageSize.width) * 2)?.pngData()
+        }
+        var content: CGRect? = drawing.strokes.isEmpty ? nil : drawing.bounds
+        for frame in images.map(\.frame) + texts.map(\.frame) {
+            content = content?.union(frame) ?? frame
+        }
+        let region = (content ?? CGRect(x: 0, y: 0, width: 800, height: 600)).insetBy(dx: -40, dy: -40)
+        // Cap the size so a sprawling note stays shareable.
+        let scale = min(2, 6000 / max(region.width, region.height))
+        let size = CGSize(width: region.width * scale, height: region.height * scale)
+        var ink = UIImage()
+        UITraitCollection(userInterfaceStyle: paper.inkStyle).performAsCurrent {
+            ink = drawing.image(from: region, scale: scale)
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            PaperRenderer.draw(paper, visible: region, scale: scale, size: size, in: context.cgContext)
+            drawImages(in: region, scale: scale)
+            ink.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+}
+
+/// The current page (or a whole infinite note) as a shareable PNG.
+struct NoteImageExport: Transferable {
+    let title: String
+    let page: Int?
+    let snapshot: @MainActor @Sendable () -> NoteSnapshot?
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .png) { export in
+            guard let snapshot = await export.snapshot() else { throw CocoaError(.fileNoSuchFile) }
+            let page = export.page
+            let data = await Task.detached(priority: .userInitiated) { snapshot.png(page: page) }.value
+            guard let data else { throw CocoaError(.fileWriteUnknown) }
+            return data
+        }
+        .suggestedFileName { export in
+            export.page.map { "\(export.title) \($0 + 1)페이지.png" } ?? "\(export.title).png"
+        }
+    }
+}

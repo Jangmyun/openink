@@ -138,6 +138,6 @@ extension Note {
     }
 
     var paperPages: PaperPages? {
-        kind == .page ? PaperPages(layout: pageLayout, count: max(pages.count, 1)) : nil
+        kind == .page ? PaperPages(layout: pageLayout, count: max(pages.count, 1), pdfPages: pdfFile == nil ? nil : pdfPages) : nil
     }
 }

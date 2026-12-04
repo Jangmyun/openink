@@ -30,6 +30,12 @@ enum DebugSelfTest {
                 let target = folder.appending(path: url.lastPathComponent)
                 try FileManager.default.moveItem(at: url, to: target)
                 print("[OpenInk] export '\(note.title)': \(pages) pages → tmp/DebugExport/\(target.lastPathComponent)")
+                let page: Int? = note.kind == .page ? 0 : nil
+                if let png = await Task.detached(operation: { snapshot.png(page: page) }).value {
+                    let pngURL = folder.appending(path: "\(note.id.uuidString.prefix(8)).png")
+                    try png.write(to: pngURL)
+                    print("[OpenInk] png '\(note.title)': \(png.count) bytes → tmp/DebugExport/\(pngURL.lastPathComponent)")
+                }
             } catch {
                 print("[OpenInk] export '\(note.title)' FAIL: \(error)")
             }

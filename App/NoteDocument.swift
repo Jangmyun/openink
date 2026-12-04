@@ -324,6 +324,14 @@ final class NoteDocument {
         scheduleSave()
     }
 
+    /// The visible page (or the whole infinite note) as a PNG.
+    var imageExport: NoteImageExport {
+        NoteImageExport(title: title, page: pages == nil ? nil : visiblePage) { [weak self] in
+            guard let self else { return nil }
+            return snapshot
+        }
+    }
+
     /// The note as it looks now, for sharing as a PDF.
     var export: NoteExport {
         NoteExport(title: title) { [weak self] in

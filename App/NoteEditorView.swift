@@ -257,8 +257,15 @@ private struct NoteEditorContent: View {
                 }
             }
             ToolbarItem(placement: .primaryAction) {
-                ShareLink(item: document.export, preview: SharePreview(document.title, image: Image(systemName: "doc.richtext"))) {
-                    Label("PDF로 내보내기", systemImage: "square.and.arrow.up")
+                Menu {
+                    ShareLink(item: document.export, preview: SharePreview(document.title, image: Image(systemName: "doc.richtext"))) {
+                        Label("PDF로 내보내기", systemImage: "doc.richtext")
+                    }
+                    ShareLink(item: document.imageExport, preview: SharePreview(document.title, image: Image(systemName: "photo"))) {
+                        Label(document.pages == nil ? "이미지로 내보내기" : "이 페이지를 이미지로", systemImage: "photo")
+                    }
+                } label: {
+                    Label("내보내기", systemImage: "square.and.arrow.up")
                 }
             }
             if document.pages != nil {
