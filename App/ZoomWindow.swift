@@ -91,7 +91,6 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
         container.addSubview(panel)
         container.layer.insertSublayer(boxLayer, below: panel.layer)
         container.addGestureRecognizer(boxPan)
-        container.canvas.panGestureRecognizer.require(toFail: boxPan)
         canvas.drawing = container.canvas.drawing
         strokeCount = canvas.drawing.strokes.count
         canvas.tool = container.canvas.tool
@@ -223,6 +222,14 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let view = gestureRecognizer.view else { return false }
         return boxOnScreen.insetBy(dx: -12, dy: -12).contains(gestureRecognizer.location(in: view))
+    }
+
+    /// While the window is open, scrolling waits to see whether a drag is on
+    /// the box. Asked of the delegate rather than set with `require(toFail:)`
+    /// so nothing is left on the canvas once the window closes.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        other === container?.canvas.panGestureRecognizer
     }
 
     // MARK: Ink
