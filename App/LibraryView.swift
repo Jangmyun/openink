@@ -227,7 +227,16 @@ struct LibraryView: View {
 }
 
 func isPresent<T>(_ binding: Binding<T?>) -> Binding<Bool> {
-    Binding(get: { binding.wrappedValue != nil }, set: { if !$0 { binding.wrappedValue = nil } })
+    binding.isPresent
+}
+
+private extension Optional {
+    /// Present or not; setting false clears it. Lets a binding to an optional
+    /// drive `isPresented:` through a key path instead of capturing closures.
+    var isPresent: Bool {
+        get { self != nil }
+        set { if !newValue { self = nil } }
+    }
 }
 
 // MARK: - Sidebar
@@ -244,7 +253,7 @@ private struct LibrarySidebar: View {
             Section {
                 row(String(localized: "모든 노트"), systemImage: "note.text", count: library.notes.count)
                     .tag(LibrarySelection.all)
-                    .dropDestination(for: String.self) { ids, _ in drop(ids, into: nil) }
+                    .dropDestination(for: String.self) { ids, _ in _ = drop(ids, into: nil) }
                 row(String(localized: "즐겨찾기"), systemImage: "star", count: library.notes.count(where: \.isFavorite))
                     .tag(LibrarySelection.favorites)
             }
@@ -254,7 +263,7 @@ private struct LibrarySidebar: View {
                     row(item.folder.name, systemImage: "folder", count: library.noteCount(in: item.folder.id))
                         .padding(.leading, CGFloat(item.depth) * 18)
                         .tag(LibrarySelection.folder(item.folder.id))
-                        .dropDestination(for: String.self) { ids, _ in drop(ids, into: item.folder.id) }
+                        .dropDestination(for: String.self) { ids, _ in _ = drop(ids, into: item.folder.id) }
                         .contextMenu {
                             Button { onNewFolder(item.folder.id) } label: {
                                 Label("하위 폴더 만들기", systemImage: "folder.badge.plus")

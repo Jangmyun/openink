@@ -5,7 +5,9 @@ import UniformTypeIdentifiers
 struct LibraryBackup: FileDocument {
     static let readableContentTypes: [UTType] = [.folder]
 
-    let wrapper: FileWrapper
+    /// Built once and never mutated, only handed to the exporter, so sharing
+    /// it across isolation domains is safe even though FileWrapper isn't Sendable.
+    nonisolated(unsafe) let wrapper: FileWrapper
 
     init(directory: URL) throws {
         wrapper = try FileWrapper(url: directory, options: .immediate)
