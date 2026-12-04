@@ -13,7 +13,7 @@ enum PaperShader {
         float scale;            // screen points per canvas point (zoom)
         float step;             // pattern spacing, canvas points
         float pixelsPerPoint;   // view contentScaleFactor
-        int pattern;            // 0 blank, 1 dots, 2 grid, 3 lines
+        int pattern;            // 0 blank, 1 dots, 2 grid, 3 lines, 4 cornell
         float4 background;
         float4 ink;             // pattern color, alpha = strength
         float2 pageOrigin;      // top-left of the first page, canvas points
@@ -21,6 +21,7 @@ enum PaperShader {
         float pageStride;       // page height + gap
         int pageCount;          // 0 = one endless sheet
         float4 desk;            // color around and between pages
+        float3 cornell;         // title bottom, cue right, summary top (page points)
     };
     
     struct VertexOut {
@@ -67,6 +68,21 @@ enum PaperShader {
             float horizontal = clamp(halfWidth + 0.5 - dist.y, 0.0, 1.0);
             float vertical = clamp(halfWidth + 0.5 - dist.x, 0.0, 1.0);
             coverage = u.pattern == 2 ? max(horizontal, vertical) : horizontal;
+    
+            if (u.pattern == 4 && u.pageCount > 0) {
+                // Ruled only between the title band and the summary area,
+                // plus heavier dividers for the title, cue column and summary.
+                float title = u.cornell.x, cue = u.cornell.y, summary = u.cornell.z;
+                if (canvas.y <= title + 1.0 || canvas.y >= summary - 1.0) coverage = 0.0;
+                float toPixels = u.scale * u.pixelsPerPoint;
+                float heavy = 0.9 * u.pixelsPerPoint;
+                float titleLine = clamp(heavy + 0.5 - abs(canvas.y - title) * toPixels, 0.0, 1.0);
+                float summaryLine = clamp(heavy + 0.5 - abs(canvas.y - summary) * toPixels, 0.0, 1.0);
+                float cueLine = (canvas.y > title && canvas.y < summary)
+                    ? clamp(heavy + 0.5 - abs(canvas.x - cue) * toPixels, 0.0, 1.0) : 0.0;
+                float dividers = max(max(titleLine, summaryLine), cueLine);
+                coverage = max(coverage, min(dividers * 1.8, 1.0));
+            }
         }
     
         return float4(mix(u.background.rgb, u.ink.rgb, u.ink.a * coverage), 1.0);

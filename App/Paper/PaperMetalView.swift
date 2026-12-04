@@ -123,6 +123,12 @@ final class PaperMetalView: MTKView, MTKViewDelegate, PaperBackground {
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
+    private var cornellUniform: SIMD3<Float> {
+        guard let pages else { return .zero }
+        let layout = CornellLayout(pageSize: pages.layout.pageSize, spacing: paper.spacing)
+        return SIMD3(Float(layout.titleBottom), Float(layout.cueRight), Float(layout.summaryTop))
+    }
+
     func draw(in view: MTKView) {
         guard zoomScale > 0,
               let pass = currentRenderPassDescriptor,
@@ -155,7 +161,8 @@ final class PaperMetalView: MTKView, MTKViewDelegate, PaperBackground {
             pageSize: SIMD2(Float(pages?.layout.pageSize.width ?? 0), Float(pages?.layout.pageSize.height ?? 0)),
             pageStride: Float(pages?.layout.stride ?? 1),
             pageCount: Int32(pages?.count ?? 0),
-            desk: PaperRenderer.deskColor(for: paper).rgba
+            desk: PaperRenderer.deskColor(for: paper).rgba,
+            cornell: cornellUniform
         )
 
         encoder.setRenderPipelineState(pipeline)
@@ -189,6 +196,7 @@ private struct PaperUniforms {
     var pageStride: Float
     var pageCount: Int32
     var desk: SIMD4<Float>
+    var cornell: SIMD3<Float>
 }
 
 private extension PaperPattern {
@@ -198,6 +206,7 @@ private extension PaperPattern {
         case .dots: 1
         case .grid: 2
         case .lines: 3
+        case .cornell: 4
         }
     }
 }

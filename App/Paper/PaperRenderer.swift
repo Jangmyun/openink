@@ -38,7 +38,8 @@ enum PaperRenderer {
             // Draw in page coordinates; the clip keeps it on the sheet.
             context.translateBy(x: (pageVisible.minX) * scale, y: (pageVisible.minY) * scale)
             draw(paper, visible: pageVisible, scale: scale,
-                 size: CGSize(width: pageVisible.width * scale, height: pageVisible.height * scale), in: context)
+                 size: CGSize(width: pageVisible.width * scale, height: pageVisible.height * scale), in: context,
+                 pageSize: pages.layout.pageSize)
             context.restoreGState()
         }
     }
@@ -47,7 +48,9 @@ enum PaperRenderer {
         paper.isDark ? UIColor(white: 0.05, alpha: 1) : UIColor(red: 0.84, green: 0.85, blue: 0.88, alpha: 1)
     }
 
-    static func draw(_ paper: PaperStyle, visible: CGRect, scale: CGFloat, size: CGSize, in context: CGContext) {
+    /// - Parameter pageSize: the page `visible` is on, for layouts like Cornell; `nil` on an endless sheet.
+    static func draw(_ paper: PaperStyle, visible: CGRect, scale: CGFloat, size: CGSize, in context: CGContext,
+                     pageSize: Size? = nil) {
         context.setFillColor(paper.uiColor.cgColor)
         context.fill(CGRect(origin: .zero, size: size))
         guard paper.pattern != .blank, scale > 0 else { return }
@@ -87,6 +90,32 @@ enum PaperRenderer {
             context.setStrokeColor(color.cgColor)
             context.setLineWidth(1)
             context.strokePath()
+        case .cornell:
+            guard let pageSize else {
+                // No page: plain ruled lines.
+                var lined = paper
+                lined.pattern = .lines
+                draw(lined, visible: visible, scale: scale, size: size, in: context)
+                return
+            }
+            let layout = CornellLayout(pageSize: pageSize, spacing: paper.spacing)
+            for y in ys where y > layout.titleBottom + 1 && y < layout.summaryTop - 1 {
+                context.move(to: CGPoint(x: 0, y: screenY(y)))
+                context.addLine(to: CGPoint(x: size.width, y: screenY(y)))
+            }
+            context.setStrokeColor(color.cgColor)
+            context.setLineWidth(1)
+            context.strokePath()
+
+            for y in [layout.titleBottom, layout.summaryTop] {
+                context.move(to: CGPoint(x: 0, y: screenY(y)))
+                context.addLine(to: CGPoint(x: size.width, y: screenY(y)))
+            }
+            context.move(to: CGPoint(x: screenX(layout.cueRight), y: screenY(layout.titleBottom)))
+            context.addLine(to: CGPoint(x: screenX(layout.cueRight), y: screenY(layout.summaryTop)))
+            context.setStrokeColor(color.withAlphaComponent(min(color.cgColor.alpha * 1.8, 1)).cgColor)
+            context.setLineWidth(1.8)
+            context.strokePath()
         }
     }
 
@@ -97,10 +126,14 @@ enum PaperRenderer {
     }
 
     /// A small square preview of a paper, for pickers.
+    /// The swatch is treated as one page, so page layouts like Cornell show.
     static func swatch(_ paper: PaperStyle, size: CGSize, scale: CGFloat = 0.9) -> UIImage {
-        UIGraphicsImageRenderer(size: size).image { ctx in
-            draw(paper, visible: CGRect(x: 0, y: 0, width: size.width / scale, height: size.height / scale),
-                 scale: scale, size: size, in: ctx.cgContext)
+        // Cornell's bands are sized for a full page: show it smaller.
+        let scale = paper.pattern == .cornell ? scale * 0.4 : scale
+        let visible = CGRect(x: 0, y: 0, width: size.width / scale, height: size.height / scale)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            draw(paper, visible: visible, scale: scale, size: size, in: ctx.cgContext,
+                 pageSize: Size(width: visible.width, height: visible.height))
         }
     }
 }

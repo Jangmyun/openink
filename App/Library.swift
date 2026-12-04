@@ -220,6 +220,19 @@ final class Library {
         }
     }
 
+    /// A page note with one blank page of the given size and paper.
+    func createPageNote(size: Size, paper: PaperStyle, in folderID: UUID?) -> UUID? {
+        var note = Note(title: defaultTitle(), kind: .page, paper: paper, folderID: folderID)
+        note.pageSize = size
+        return perform {
+            try note.setPages([[]], size: size)
+            let thumbnail = Thumbnail.png(for: PKDrawing(), paper: paper, pages: note.paperPages)
+            try store.save(note, thumbnail: .replace(thumbnail))
+            didSave(note.metadata)
+            return note.id
+        }
+    }
+
     /// Makes a page note from a PDF: one page per PDF page, the PDF copied
     /// into the note's folder.
     func importPDF(_ url: URL, in folderID: UUID?) -> UUID? {

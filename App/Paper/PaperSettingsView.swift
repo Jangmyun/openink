@@ -8,6 +8,12 @@ struct PaperSettingsView: View {
     var makeDefault: () -> Void
     /// Hidden when this view edits the default itself.
     var showsDefaultButton = true
+    /// Offer page-only patterns (Cornell).
+    var isPaged = false
+
+    private var patterns: [PaperPattern] {
+        PaperPattern.allCases.filter { isPaged || !$0.needsPages }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -48,15 +54,15 @@ struct PaperSettingsView: View {
             }
 
             section("패턴") {
-                HStack(spacing: 12) {
-                    ForEach(PaperPattern.allCases) { pattern in
+                HStack(spacing: patterns.count > 4 ? 6 : 12) {
+                    ForEach(patterns) { pattern in
                         Button {
                             paper.pattern = pattern
                         } label: {
                             VStack(spacing: 6) {
                                 Image(uiImage: PaperRenderer.swatch(
                                     PaperStyle(color: paper.color, pattern: pattern, spacing: .narrow, customColor: paper.customColor),
-                                    size: CGSize(width: 60, height: 60), scale: 0.7))
+                                    size: CGSize(width: patterns.count > 4 ? 50 : 60, height: 60), scale: 0.7))
                                     .clipShape(.rect(cornerRadius: 8))
                                     .overlay {
                                         RoundedRectangle(cornerRadius: 8)
@@ -134,6 +140,7 @@ extension PaperPattern {
         case .dots: "점"
         case .grid: "모눈"
         case .lines: "줄"
+        case .cornell: "코넬"
         }
     }
 }

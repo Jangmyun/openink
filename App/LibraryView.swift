@@ -16,6 +16,7 @@ struct LibraryView: View {
     @State private var deletingFolder: Folder?
     @State private var importsPDF = false
     @State private var showsSettings = false
+    @State private var showsNewPageNote = false
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -43,6 +44,7 @@ struct LibraryView: View {
                     onOpen: open,
                     onCreate: create,
                     onImportPDF: { importsPDF = true },
+                    onNewPageNote: { showsNewPageNote = true },
                     onSelectFolder: { selection = .folder($0) },
                     onRename: { note in ask(.renameNote(note), text: note.title) },
                     onDelete: { deletingNote = $0 }
@@ -54,6 +56,14 @@ struct LibraryView: View {
         }
         .sheet(isPresented: $showsSettings) {
             SettingsView(library: library)
+        }
+        .sheet(isPresented: $showsNewPageNote) {
+            NewPageNoteView { size, paper in
+                if let id = library.createPageNote(size: size, paper: paper, in: currentFolder) {
+                    if selection == .favorites { selection = .all }
+                    open(id)
+                }
+            }
         }
         .fileImporter(isPresented: $importsPDF, allowedContentTypes: [.pdf]) { result in
             if case .success(let url) = result, let id = library.importPDF(url, in: currentFolder) {
@@ -112,6 +122,7 @@ struct LibraryView: View {
             }
             if let text = DebugLaunch.search { search = text }
             if DebugLaunch.ui == "settings" { showsSettings = true }
+            if DebugLaunch.ui == "newPageNote" { showsNewPageNote = true }
             if let title = DebugLaunch.openTitle, let note = library.notes.first(where: { $0.title == title }) {
                 try? await Task.sleep(for: .milliseconds(800))
                 open(note.id)
@@ -263,6 +274,7 @@ private struct NoteGrid: View {
     let onOpen: (UUID) -> Void
     let onCreate: (NoteKind) -> Void
     let onImportPDF: () -> Void
+    let onNewPageNote: () -> Void
     let onSelectFolder: (UUID) -> Void
     let onRename: (NoteMetadata) -> Void
     let onDelete: (NoteMetadata) -> Void
@@ -419,8 +431,8 @@ private struct NoteGrid: View {
             Button { onCreate(.infinite) } label: {
                 Label("무한 노트", systemImage: "square.dashed")
             }
-            Button { onCreate(.page) } label: {
-                Label("페이지 노트", systemImage: "doc")
+            Button { onNewPageNote() } label: {
+                Label("페이지 노트…", systemImage: "doc")
             }
             Divider()
             Button { onImportPDF() } label: {

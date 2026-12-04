@@ -136,7 +136,8 @@ private struct NoteEditorContent: View {
                     PaperSettingsView(
                         paper: $document.paper,
                         isDefault: library.defaultPaper == document.paper,
-                        makeDefault: { library.defaultPaper = document.paper }
+                        makeDefault: { library.defaultPaper = document.paper },
+                        isPaged: document.pages != nil
                     )
                 }
             }

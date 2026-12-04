@@ -66,8 +66,27 @@ public enum PaperColor: String, Codable, Hashable, Sendable, CaseIterable, Ident
 
 public enum PaperPattern: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
     case blank, dots, grid, lines
+    /// Cornell notes: ruled, with a cue column, a title band and a summary
+    /// area. Needs pages; on an endless sheet it shows as plain lines.
+    case cornell
 
     public var id: Self { self }
+
+    public var needsPages: Bool { self == .cornell }
+}
+
+/// Where the Cornell layout's dividing lines sit on a page, in page points.
+public struct CornellLayout: Equatable, Sendable {
+    public var titleBottom: Double
+    public var cueRight: Double
+    public var summaryTop: Double
+
+    public init(pageSize: Size, spacing: PaperSpacing) {
+        titleBottom = spacing.points * 3
+        cueRight = (pageSize.width * 0.3).rounded()
+        // On a ruled line, so the summary starts where writing would.
+        summaryTop = ((pageSize.height * 0.78) / spacing.points).rounded() * spacing.points
+    }
 }
 
 public enum PaperSpacing: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
