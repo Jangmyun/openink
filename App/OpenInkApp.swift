@@ -7,6 +7,9 @@ struct OpenInkApp: App {
     var body: some Scene {
         WindowGroup {
             LibraryView(library: library)
+                #if DEBUG
+                .task { DebugSelfTest.runIfRequested() }
+                #endif
         }
     }
 }

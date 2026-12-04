@@ -6,9 +6,8 @@ enum Thumbnail {
     static let size = CGSize(width: 400, height: 300)
 
     /// A 4:3 PNG of the note's ink on its own paper. An empty note shows a
-    /// patch of paper from the middle of the canvas.
-    @MainActor
-    static func png(for drawing: PKDrawing, paper: PaperStyle) -> Data {
+    /// patch of paper from the middle of the canvas. Safe off the main thread.
+    nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle) -> Data {
         var area: CGRect
         if drawing.strokes.isEmpty {
             let center = CGPoint(x: InfiniteCanvasView.canvasSize.width / 2, y: InfiniteCanvasView.canvasSize.height / 2)

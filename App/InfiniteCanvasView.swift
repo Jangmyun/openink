@@ -7,7 +7,7 @@ import SwiftUI
 /// The sheet is drawn by a paper view behind the transparent canvas; tools
 /// come from OpenInk's own tool bar via `ToolController`.
 struct InfiniteCanvasView: UIViewRepresentable {
-    static let canvasSize = CGSize(width: 20_000, height: 20_000)
+    nonisolated static let canvasSize = CGSize(width: 20_000, height: 20_000)
 
     var initialDrawing: PKDrawing
     var paper: PaperStyle

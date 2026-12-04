@@ -3,8 +3,10 @@ import Observation
 import OpenInkCore
 import PencilKit
 
-/// An open note being edited. Mirrors the canvas into the note's ink block
-/// and autosaves one second after the last change.
+/// An open note being edited. Autosaves one second after the last change.
+/// While editing, the canvas's `PKDrawing` is the source of truth for ink;
+/// it is converted into the note's ink block off the main thread on save,
+/// so drawing never waits on converting thousands of strokes.
 @Observable @MainActor
 final class NoteDocument {
     private(set) var note: Note
@@ -30,7 +32,7 @@ final class NoteDocument {
     @ObservationIgnored private let store: NoteStore
     @ObservationIgnored private let onSaved: @MainActor (NoteMetadata) -> Void
     @ObservationIgnored private var drawing: PKDrawing
-    @ObservationIgnored private var inkBlockID: BlockID?
+    @ObservationIgnored private let inkBlockID: BlockID
     @ObservationIgnored private var isDirty = false
     @ObservationIgnored private var thumbnailIsStale = false
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
@@ -47,7 +49,7 @@ final class NoteDocument {
         let inkBlock = note.children(of: note.rootID).first { block in
             if case .ink = block.content { return true } else { return false }
         }
-        inkBlockID = inkBlock?.id
+        inkBlockID = inkBlock?.id ?? BlockID()
         if case .ink(let content)? = inkBlock?.content {
             drawing = PKDrawing(content)
         } else {
@@ -58,14 +60,6 @@ final class NoteDocument {
 
     func drawingChanged(_ newDrawing: PKDrawing) {
         drawing = newDrawing
-        let content = InkContent(newDrawing)
-        if let id = inkBlockID {
-            try? note.update(id) { $0.content = .ink(content) }
-        } else {
-            let block = Block(placement: .canvas(origin: .zero), content: .ink(content))
-            try? note.insert(block)
-            inkBlockID = block.id
-        }
         thumbnailIsStale = true
         scheduleSave()
     }
@@ -89,25 +83,38 @@ final class NoteDocument {
 
         note.updatedAt = .now
         let snapshot = note
-        let thumbnail: NoteStore.ThumbnailUpdate
-        if thumbnailIsStale {
-            thumbnail = .replace(Thumbnail.png(for: drawing, paper: paper))
-            thumbnailIsStale = false
-        } else {
-            thumbnail = .keep
-        }
+        let renderThumbnail = thumbnailIsStale
+        thumbnailIsStale = false
+        let paper = paper
 
         let store = store
         let onSaved = onSaved
         let previous = lastWrite
+        let drawing = drawing
+        let inkBlockID = inkBlockID
         lastWrite = Task {
             await previous?.value
             let result = await Task.detached(priority: .utility) {
+                var snapshot = snapshot
+                try Self.storeInk(drawing, in: &snapshot, blockID: inkBlockID)
+                let thumbnail: NoteStore.ThumbnailUpdate =
+                    renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper)) : .keep
                 try store.save(snapshot, thumbnail: thumbnail)
             }.result
             if case .success = result {
                 onSaved(snapshot.metadata)
             }
+        }
+    }
+
+    /// Puts the drawing into the note's single ink block, creating the block
+    /// on the first stroke. An infinite note keeps all its ink there for now.
+    nonisolated private static func storeInk(_ drawing: PKDrawing, in note: inout Note, blockID: BlockID) throws {
+        let content = InkContent(drawing)
+        if note[blockID] != nil {
+            try note.update(blockID) { $0.content = .ink(content) }
+        } else if !content.strokes.isEmpty {
+            try note.insert(Block(id: blockID, placement: .canvas(origin: .zero), content: .ink(content)))
         }
     }
 }
