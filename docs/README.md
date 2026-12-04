@@ -22,7 +22,6 @@ follow the **canonical** document for that topic in the table below.
 | [roadmap.md](roadmap.md) | Feature stages and progress (✅/🚧/⬜) | canonical | active | 2026-12-04 |
 | [todo.md](todo.md) | Done and next tasks, checks to do on a device | snapshot | active | 2026-12-04 |
 | [README.md](../README.md) | User-facing introduction and feature list | guide | active | 2026-12-04 |
-| [CLAUDE.md](../CLAUDE.md), [GEMINI.md](../GEMINI.md), [copilot-instructions](../.github/copilot-instructions.md) | Tool-specific entry points (point to AGENTS.md) | guide | active | 2026-12-04 |
 
 All canonical documentation is in English ([0013](decisions/0013-documentation-language.md)).
 

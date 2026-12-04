@@ -36,6 +36,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0011](0011-pdf-page-map.md) | Imported PDFs stay untouched; pages edited through a page map | accepted |
 | [0012](0012-workflow.md) | One verified feature per commit; todo docs updated with it | accepted |
 | [0013](0013-documentation-language.md) | Canonical documentation is in English | accepted |
+| [0014](0014-single-agent-entry.md) | AGENTS.md is the only instruction file for AI agents | accepted |
 
 ## Open questions (need a decision)
 

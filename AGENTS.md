@@ -1,8 +1,8 @@
 # Working on OpenInk (AGENTS.md)
 
-The shared entry point for people and AI agents (Claude Code, Codex, Copilot, Cursor, Gemini, …).
-Tool-specific files (`CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`) all point here.
-When a more specific document disagrees with this summary, follow the specific document.
+The single entry point for people and AI agents (Claude Code, Codex, Copilot, Cursor, Gemini, …).
+There are no tool-specific instruction files ([0014](docs/decisions/0014-single-agent-entry.md)):
+every rule for agents lives here or in the documents linked below. When a more specific document disagrees with this summary, follow the specific document.
 
 ## Reading order
 
@@ -66,6 +66,14 @@ Monetization and generative-AI features are out of scope ([0001](docs/decisions/
 | Docs only | Every link and path exists |
 
 Don't report anything you didn't run as passing. Write "not verified" and the reason in the PR.
+
+## Working on a device
+
+- Check the app on a device with `xcrun devicectl` and the debug launch arguments; see
+  [docs/development.md](docs/development.md).
+- Never launch the Home Screen (SpringBoard) on the device through `devicectl` — it locks the iPad.
+- Never delete the app: the notes on the device go with it. Reinstall over it with
+  `xcrun devicectl device install app`.
 
 ## Branches and commits
 

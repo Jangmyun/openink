@@ -98,5 +98,5 @@ last_verified: 2026-12-05
 - [x] Finger-tap undo ignored while the note scrolls or zooms (a short pinch used to undo the last change)
 - [x] Photos resize from any of the four corners (opposite corner fixed, proportions kept)
 - [x] Build with no warnings
-- [x] Contributor structure: AGENTS.md (shared entry for people and AI agents), CLAUDE/GEMINI/Copilot entry points, document map, decision records, architecture and development guides, CONTRIBUTING, code of conduct, security policy, issue templates (4) and PR template, CI (Core tests, app build)
+- [x] Contributor structure: AGENTS.md (the single entry for people and AI agents), document map, decision records, architecture and development guides, CONTRIBUTING, code of conduct, security policy, issue templates (4) and PR template, CI (Core tests, app build)
 - [x] Canonical docs in English (0013)
