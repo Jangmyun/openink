@@ -97,7 +97,21 @@ xcrun devicectl device process launch --device <UDID> --terminate-existing --con
 When you add a screen or behavior, add a `-debugUI` value that opens it and, where possible, a
 `-debugSelfTest` check. Keep debug code inside `#if DEBUG` and never save the user's notes or settings.
 
-## Localization
+## Measuring CPU and power use
+
+Record every process for a while with Instruments' Activity Monitor template, then read OpenInk's
+rows (`cpu-total`, `idle-wakeups`, `preventing-sleep`):
+
+```sh
+xcrun xctrace record --device <UDID> --template "Activity Monitor" --all-processes --time-limit 30s --output idle.trace
+xcrun xctrace export --input idle.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="activity-monitor-process-live"]' > live.xml
+```
+
+Baseline (2026-12-05, iPad Air M2): library idle 0.0 % CPU; a note open and idle 6 ms of CPU in 30 s;
+in the background `cpu-total` doesn't move, 1 wakeup in 24 s, not preventing sleep. A change that
+raises these (a display link left running, a repeating timer, a background task never ended) is a bug.
+
+
 
 Korean is the UI source language; English is in `App/Localizable.xcstrings` ([0008](decisions/0008-localization.md)).
 
