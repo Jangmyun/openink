@@ -689,7 +689,7 @@ final class NoteDocument {
                 try Self.storeTables(tables, in: &snapshot, pages: pages)
                 let thumbnail: NoteStore.ThumbnailUpdate =
                     renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL,
-                                                              images: imageFiles, texts: texts)) : .keep
+                                                              images: imageFiles, texts: texts, tables: tables)) : .keep
                 // Another device changed the note since this editor read it: merge, don't overwrite.
                 var merged = false
                 if store.coordinated, store.modificationDate(of: snapshot.id) != diskDate,

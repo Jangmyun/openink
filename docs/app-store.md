@@ -96,8 +96,19 @@ the pencil still for half a second.
 
 ## Screenshots
 
-13-inch iPad, 2732 × 2048, captured on an iPad Air 13 (M2) from the debug sample library
-(`-sampleLibrary`), Korean and English UI.
+13-inch iPad, 2732 × 2048, Korean and English. Six slides, each a pastel background, a headline
+and the screen in an iPad frame (in the style of other note apps' listings):
+
+1. Library — "광고도, 구독도 없는 필기 노트" / "Handwritten notes. No ads, no subscription."
+2. Annotated lecture PDF — "PDF 위에 바로 쓰고, 칠하고, 표시하세요" / "Highlight and annotate any PDF."
+3. Flowchart from shape snapping — "그리고 멈추면, 깔끔한 도형으로" / "Draw and hold for clean shapes."
+4. Board with frames, a table and code — "끝없는 캔버스를 프레임으로 정리" / "An endless canvas, organized in frames."
+5. Cornell lab note with a table and graph — "표와 그래프까지, 노트 하나에" / "Tables, graphs and notes in one place."
+6. Tool bar editor — "툴바는 내 손에 맞게" / "Make the tool bar yours."
+
+Regenerate with a Debug build on an iPad: `tools/appstore/capture.sh <UDID> <folder>`. The screens come
+from the `-showcaseLibrary` debug library (`App/Debug/DebugShowcase.swift`, temporary folder only).
+Headlines must stay true for the screen they're on.
 
 ## History
 

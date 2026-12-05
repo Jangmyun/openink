@@ -8,17 +8,18 @@ enum Thumbnail {
     /// A 4:3 PNG of the note's ink on its own paper. An empty note shows a
     /// patch of paper from the middle of the canvas. Safe off the main thread.
     nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle, pages: PaperPages? = nil, pdf: URL? = nil,
-                                images: [(frame: CGRect, url: URL)] = [], texts: [CanvasText] = []) -> Data {
+                                images: [(frame: CGRect, url: URL)] = [], texts: [CanvasText] = [],
+                                tables: [CanvasTable] = []) -> Data {
         var area: CGRect
         if let pages {
             // The first page, centered on the desk.
             area = CGRect(pages.layout.frame(ofPage: 0)).insetBy(dx: -24, dy: -24)
-        } else if drawing.strokes.isEmpty && images.isEmpty && texts.isEmpty {
+        } else if drawing.strokes.isEmpty && images.isEmpty && texts.isEmpty && tables.isEmpty {
             let center = CGPoint(x: InfiniteCanvasView.canvasSize.width / 2, y: InfiniteCanvasView.canvasSize.height / 2)
             area = CGRect(x: center.x - 400, y: center.y - 300, width: 800, height: 600)
         } else {
             let ink = drawing.strokes.isEmpty ? CGRect.null : drawing.bounds
-            area = (images.map(\.frame) + texts.map(\.frame)).reduce(ink) { $0.union($1) }.insetBy(dx: -40, dy: -40)
+            area = (images.map(\.frame) + texts.map(\.frame) + tables.map(\.frame)).reduce(ink) { $0.union($1) }.insetBy(dx: -40, dy: -40)
         }
 
         let targetAspect = size.width / size.height
@@ -52,6 +53,8 @@ enum Thumbnail {
             }
             drawImages(images, in: area, scale: scale)
             drawTexts(texts, in: area, scale: scale, paper: paper)
+            let color = paper.isDark ? UIColor.white : UIColor.black
+            for table in tables where table.frame.intersects(area) { table.draw(in: area, scale: scale, color: color) }
             ink.draw(in: CGRect(origin: .zero, size: size))
         }
     }

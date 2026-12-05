@@ -22,7 +22,9 @@ enum DebugLaunch {
     /// `colorPicker`, `colorAdd`, `penTypes`, `placement`, `paper`.
     static let ui = value(for: "debugUI")
     /// Use a throwaway library with sample notes and folders.
-    static let sampleLibrary = arguments.contains("-sampleLibrary")
+    static let sampleLibrary = arguments.contains("-sampleLibrary") || showcaseLibrary
+    /// Use a throwaway library of polished sample notes, for App Store screenshots.
+    static let showcaseLibrary = arguments.contains("-showcaseLibrary")
     /// Sidebar selection on launch: `all`, `favorites`, or a folder name.
     static let select = value(for: "debugSelect")
     /// Library search text on launch.
@@ -35,6 +37,7 @@ enum DebugLaunch {
     static let stress = value(for: "debugStress").flatMap(Int.init)
     #else
     static let sampleLibrary = false
+    static let showcaseLibrary = false
     static let select: String? = nil
     static let search: String? = nil
     static let toolbar: String? = nil

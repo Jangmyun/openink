@@ -9,6 +9,7 @@ import PencilKit
 @MainActor
 enum DebugSampleLibrary {
     static func make() -> Library {
+        if DebugLaunch.showcaseLibrary { return DebugShowcase.make() }
         let dir = URL.temporaryDirectory.appending(path: "SampleLibrary")
         try? FileManager.default.removeItem(at: dir)
         let store = try! NoteStore(directory: dir)
