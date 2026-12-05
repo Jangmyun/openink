@@ -49,3 +49,15 @@ page ↔ frame conversion. Each step is one verified commit.
 - Frames don't nest (question 1, as proposed).
 - Page ↔ frame conversion (questions 2 and 3): **not now**. A note keeps the format chosen when it
   was created. When users ask for conversion, a new record revisits it, starting from this proposal.
+
+## Result (2026-12-05)
+
+- Frames are `.frame` blocks under the root, placed on the canvas. Membership isn't stored: when a
+  frame moves, ink strokes, photos and text boxes whose center is inside move with it. This keeps
+  frames independent of ink tiles ([0015](0015-ink-block-splitting.md)).
+- Insert › Frame, then drag a rectangle. The title tab above the frame moves it (the outline follows
+  the finger; the contents jump on release); touch and hold the tab for fit, rename and delete
+  (deleting keeps the contents).
+- View › Frames lists them: go to a frame, or share it alone as PDF or PNG.
+- Every frame edit is one undo step that restores ink, photos, text boxes and frames exactly.
+- Not done yet: creating a frame from a preset size (A4, Letter, 16:9), resizing a frame.

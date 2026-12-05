@@ -10,7 +10,8 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 
 ## Features
 
-- **Infinite notes** on a GPU-drawn sheet (dots, grid, lines, any color) that stays smooth while zooming.
+- **Infinite notes** on a GPU-drawn sheet (dots, grid, lines, any color) that stays smooth while zooming, with
+  **frames**: named areas you move with their contents, jump to, and share on their own.
 - **Page notes**: A4 or Letter, portrait or landscape, lined/grid/dot/Cornell templates,
   automatic next page, page overview to jump, drag to reorder, insert and delete pages, page bookmarks.
 - **Import** PDFs, images and documents (Word, PowerPoint, Excel, HTML, RTF, text) as page notes.

@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// Drag a rectangle over the note to excerpt it. The rectangle is reported
+/// Drag a rectangle over the note to excerpt it (or to place a frame). The rectangle is reported
 /// in the overlay's coordinates when the drag ends.
 struct ExcerptOverlay: View {
+    var prompt: LocalizedStringKey = "발췌할 영역을 끌어서 고르세요"
+    var symbol = "crop"
     let onExcerpt: (CGRect) -> Void
     let onCancel: () -> Void
     @State private var start: CGPoint?
@@ -36,7 +38,7 @@ struct ExcerptOverlay: View {
                     .position(x: rect.midX, y: rect.midY)
             }
             HStack(spacing: 12) {
-                Label("발췌할 영역을 끌어서 고르세요", systemImage: "crop")
+                Label(prompt, systemImage: symbol)
                     .font(.subheadline.weight(.semibold))
                 Button("취소", action: onCancel)
                     .buttonStyle(.bordered)

@@ -163,3 +163,9 @@ extension CGRect {
         self.init(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
     }
 }
+
+extension Rect {
+    init(_ rect: CGRect) {
+        self.init(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
+    }
+}

@@ -13,7 +13,7 @@ Every feature in the spec, by stage. ✅ done · 🚧 in progress · ⬜ planned
 Gate: writing latency validated in a beta
 
 ### Note formats
-- 🚧 Infinite notes — large PencilKit canvas, 10%–800% zoom, minimap, show all ink. Frames planned ([0018](decisions/0018-frames.md)); PencilKit kept ([0017](decisions/0017-canvas-renderer.md))
+- 🚧 Infinite notes — large PencilKit canvas, 10%–800% zoom, minimap, show all ink. frames (move with contents, list, export; [0018](decisions/0018-frames.md)); PencilKit kept ([0017](decisions/0017-canvas-renderer.md))
 - ✅ Paper settings — 5 colors plus a custom color, dot/grid/line patterns, 3 spacings, pattern spacing adapts to zoom
 - ✅ Page notes — A4 and Letter, portrait and landscape, lined/grid/dot/Cornell templates, automatic next page, adding and deleting pages
 - ⏸ Format conversion — pages ↔ frames, deferred until users ask ([0018](decisions/0018-frames.md))

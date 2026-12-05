@@ -49,6 +49,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var zoomWindow = false
     /// Fed with the ink and the visible area, for the minimap.
     var minimap: MinimapModel? = nil
+    /// Frames of an infinite note and what their tabs can do.
+    var frames: [CanvasFrame] = []
+    var frameActions = FrameActions()
     var onChange: (PKDrawing) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -125,6 +128,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         let edited = editingText.flatMap { id in texts.first { $0.id == id } }
         if edited?.id != editor.editing?.id { editor.edit(edited, color: textColor) }
         container.imageView.show(images, url: imageURL)
+        container.frameLayer.show(frames, dark: paper.isDark, actions: frameActions)
         let selection = container.selectionView
         selection.onChange = onChangeImage
         selection.onDelete = onDeleteImage
@@ -399,12 +403,13 @@ final class CanvasContainerView: UIView {
     let imageView = ImageLayerView()
     let textLayer = TextLayerView()
     let canvas = PKCanvasView()
+    let frameLayer = FrameLayerView()
     let selectionView = ImageSelectionView()
     let textEditor = TextEditingView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, pdfView, imageView, textLayer, canvas, selectionView, textEditor] as [UIView] {
+        for view in [paperView, pdfView, imageView, textLayer, canvas, frameLayer, selectionView, textEditor] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
@@ -534,16 +539,18 @@ final class CanvasContainerView: UIView {
         switch command {
         case .fitInk:
             let ink = canvas.drawing.bounds
-            guard !ink.isEmpty, bounds.width > 0 else { return }
-            let target = ink.insetBy(dx: -60, dy: -60)
-            let visible = bounds.inset(by: canvas.contentInset)
+            guard !ink.isEmpty else { return }
+            apply(.fit(ink.insetBy(dx: -60, dy: -60)))
+        case .fit(let target):
+            guard !target.isEmpty, bounds.width > 0 else { return }
+            // Page notes keep the safe area in the content inset; infinite notes extend under the bars.
+            let visible = bounds.inset(by: pages == nil ? safeAreaInsets : canvas.contentInset)
             let zoom = min(max(min(visible.width / target.width, visible.height / target.height), canvas.minimumZoomScale), 2)
             // Not animated: the paper follows scroll callbacks, which an
             // animated offset change doesn't send frame by frame.
             canvas.zoomScale = zoom
             centerPages()
-            canvas.contentOffset = CGPoint(x: target.midX * zoom - visible.width / 2 - canvas.contentInset.left,
-                                           y: target.midY * zoom - visible.height / 2 - canvas.contentInset.top)
+            canvas.contentOffset = CGPoint(x: target.midX * zoom - visible.midX, y: target.midY * zoom - visible.midY)
             syncPaper()
         case .center(let point):
             canvas.contentOffset = CGPoint(x: point.x * canvas.zoomScale - bounds.width / 2,
@@ -575,6 +582,7 @@ final class CanvasContainerView: UIView {
         imageView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         selectionView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         textLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        frameLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         textEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         zoomWindow?.follow()
     }
@@ -598,7 +606,7 @@ struct PageJump: Equatable {
 }
 
 struct CanvasViewCommand: Equatable {
-    enum Kind: Equatable { case fitInk, actualSize, center(CGPoint) }
+    enum Kind: Equatable { case fitInk, actualSize, center(CGPoint), fit(CGRect) }
     let id = UUID()
     let kind: Kind
 }

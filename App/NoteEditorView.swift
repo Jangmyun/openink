@@ -78,6 +78,9 @@ private struct NoteEditorContent: View {
     @State private var photo: PhotosPickerItem?
     @State private var picksPhoto = false
     @State private var excerpting = false
+    @State private var framing = false
+    @State private var renamingFrame: BlockID?
+    @State private var frameTitle = ""
     @State private var showsZoomWindow = false
     @State private var minimap = MinimapModel()
     @AppStorage("showsMinimap") private var storedShowsMinimap = false
@@ -144,12 +147,17 @@ private struct NoteEditorContent: View {
         }
     }
 
+    /// `rect` in screen points over the canvas → canvas points.
+    private func canvasRegion(_ rect: CGRect) -> CGRect? {
+        guard let canvas = tools.canvas else { return nil }
+        let zoom = canvas.zoomScale
+        return CGRect(x: (rect.minX + canvas.contentOffset.x) / zoom, y: (rect.minY + canvas.contentOffset.y) / zoom,
+                      width: rect.width / zoom, height: rect.height / zoom)
+    }
+
     /// Copies what's inside `rect` (screen points over the canvas) as an image.
     private func excerpt(_ rect: CGRect) {
-        guard let canvas = tools.canvas else { return }
-        let zoom = canvas.zoomScale
-        let region = CGRect(x: (rect.minX + canvas.contentOffset.x) / zoom, y: (rect.minY + canvas.contentOffset.y) / zoom,
-                            width: rect.width / zoom, height: rect.height / zoom)
+        guard let region = canvasRegion(rect) else { return }
         let snapshot = document.snapshot
         Task {
             let image = await Task.detached(priority: .userInitiated) { snapshot.image(of: region) }.value
@@ -161,6 +169,35 @@ private struct NoteEditorContent: View {
     private func pasteImage() {
         guard let image = UIPasteboard.general.image else { return }
         document.addImage(image, at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000))
+    }
+
+    private func focus(frame id: BlockID) {
+        guard let frame = document.frames.first(where: { $0.id == id }) else { return }
+        // Room for the title tab above the frame.
+        viewCommand = CanvasViewCommand(kind: .fit(CGRect(frame.rect).insetBy(dx: -30, dy: -50)))
+    }
+
+    /// Frames of an infinite note: go to one, or share it alone.
+    private var frameMenu: some View {
+        Menu {
+            ForEach(document.frames) { frame in
+                Menu(frame.title) {
+                    Button { focus(frame: frame.id) } label: {
+                        Label("프레임으로 이동", systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                    if let export = document.frameExport(frame.id) {
+                        ShareLink(item: export.pdf, preview: SharePreview(frame.title, image: Image(systemName: "doc.richtext"))) {
+                            Label("PDF로 내보내기", systemImage: "doc.richtext")
+                        }
+                        ShareLink(item: export.png, preview: SharePreview(frame.title, image: Image(systemName: "photo"))) {
+                            Label("이미지로 내보내기", systemImage: "photo")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("프레임", systemImage: "rectangle.dashed")
+        }
     }
 
     var body: some View {
@@ -182,7 +219,17 @@ private struct NoteEditorContent: View {
                 onEndText: { document.endText($0) },
                 onVisiblePage: { document.visiblePageChanged($0) },
                 zoomWindow: showsZoomWindow,
-                minimap: showsMinimap && document.pages == nil ? minimap : nil
+                minimap: showsMinimap && document.pages == nil ? minimap : nil,
+                frames: document.frames,
+                frameActions: FrameActions(
+                    move: { document.moveFrame($0, by: $1) },
+                    rename: { id in
+                        frameTitle = document.frames.first { $0.id == id }?.title ?? ""
+                        renamingFrame = id
+                    },
+                    delete: { document.deleteFrame($0) },
+                    focus: { focus(frame: $0) }
+                )
             ) { drawing in
                 document.drawingChanged(drawing)
             }
@@ -226,6 +273,13 @@ private struct NoteEditorContent: View {
                         excerpting = false
                     } onCancel: {
                         excerpting = false
+                    }
+                } else if framing {
+                    ExcerptOverlay(prompt: "프레임으로 만들 영역을 끌어서 고르세요", symbol: "rectangle.dashed") { rect in
+                        if let region = canvasRegion(rect) { document.addFrame(region) }
+                        framing = false
+                    } onCancel: {
+                        framing = false
                     }
                 }
             }
@@ -290,6 +344,11 @@ private struct NoteEditorContent: View {
                     Button { picksPhoto = true } label: {
                         Label("사진", systemImage: "photo")
                     }
+                    if document.pages == nil {
+                        Button { framing = true } label: {
+                            Label("프레임", systemImage: "rectangle.dashed")
+                        }
+                    }
                     Divider()
                     Button { excerpting = true } label: {
                         Label("영역 발췌 (이미지로 복사)", systemImage: "crop")
@@ -313,6 +372,9 @@ private struct NoteEditorContent: View {
                     if document.pages == nil {
                         Toggle(isOn: $storedShowsMinimap) {
                             Label("미니맵", systemImage: "map")
+                        }
+                        if !document.frames.isEmpty {
+                            frameMenu
                         }
                     }
                 } label: {
@@ -363,6 +425,14 @@ private struct NoteEditorContent: View {
             if DebugLaunch.ui == "paper" {
                 try? await Task.sleep(for: .milliseconds(600))
                 showsPaperSettings = true
+            }
+        }
+        .alert("프레임 이름", isPresented: Binding(get: { renamingFrame != nil }, set: { if !$0 { renamingFrame = nil } })) {
+            TextField("이름", text: $frameTitle)
+            Button("취소", role: .cancel) { renamingFrame = nil }
+            Button("확인") {
+                if let renamingFrame { document.renameFrame(renamingFrame, to: frameTitle) }
+                renamingFrame = nil
             }
         }
         .confirmationDialog("\(document.visiblePage + 1)페이지를 삭제할까요?", isPresented: $confirmsPageDelete, titleVisibility: .visible) {
@@ -437,6 +507,45 @@ private struct NoteEditorContent: View {
                     excerpt(CGRect(x: b.midX - 250, y: b.midY - 150, width: 500, height: 300))
                     try? await Task.sleep(for: .milliseconds(800))
                     pasteImage()
+                }
+            }
+            if DebugLaunch.ui == "frames" || DebugLaunch.ui == "frameMove" || DebugLaunch.ui == "frameMenu" {
+                // A frame around the middle of the screen; frameMove then moves it with its ink.
+                try? await Task.sleep(for: .milliseconds(900))
+                if let canvas = tools.canvas, document.frames.isEmpty {
+                    let c = canvas.visibleCenter
+                    document.addFrame(CGRect(x: c.x - 380, y: c.y - 260, width: 760, height: 520))
+                    document.addFrame(CGRect(x: c.x + 420, y: c.y - 260, width: 300, height: 300))
+                }
+                if DebugLaunch.ui == "frameMove", let id = document.frames.first?.id {
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    document.moveFrame(id, by: CGPoint(x: -150, y: 220))
+                }
+                if DebugLaunch.ui == "frameMenu", let id = document.frames.first?.id {
+                    try? await Task.sleep(for: .milliseconds(600))
+                    frameTitle = document.frames.first?.title ?? ""
+                    renamingFrame = id
+                }
+            }
+            if DebugLaunch.ui == "frameOverlay" {
+                try? await Task.sleep(for: .milliseconds(700))
+                framing = true
+            }
+            if DebugLaunch.ui == "frameExport" {
+                // Exports the first frame and logs the PDF page and PNG sizes.
+                try? await Task.sleep(for: .milliseconds(900))
+                if let canvas = tools.canvas, document.frames.isEmpty {
+                    let c = canvas.visibleCenter
+                    document.addFrame(CGRect(x: c.x - 380, y: c.y - 260, width: 760, height: 520))
+                }
+                if let id = document.frames.first?.id, let export = document.frameExport(id),
+                   let snapshot = export.pdf.snapshot() {
+                    let url = try? await Task.detached { try snapshot.writePDF() }.value
+                    let page = url.flatMap { CGPDFDocument($0 as CFURL)?.page(at: 1)?.getBoxRect(.mediaBox) }
+                    let png = await Task.detached { snapshot.png(page: nil) }.value
+                    let image = png.flatMap(UIImage.init(data:))
+                    print("[OpenInk] frame export: pdf \(url?.lastPathComponent ?? "nil") page \(page.map { "\($0.size)" } ?? "nil"), png \(image.map { "\($0.size)" } ?? "nil")")
+                    if let png { try? png.write(to: URL.temporaryDirectory.appending(path: "frame.png")) }
                 }
             }
             if DebugLaunch.ui == "excerptOverlay" {

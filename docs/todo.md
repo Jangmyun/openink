@@ -11,7 +11,7 @@ last_verified: 2026-12-05
 ### Decided 2026-12-05, to build in this order
 - [x] Packed Float32 ink points — [0019](decisions/0019-compact-ink-encoding.md) — opening 20k strokes 3.1 s → 0.76 s
 - [x] Ink blocks by 1024 pt area tiles — [0015](decisions/0015-ink-block-splitting.md)
-- [ ] Frames on infinite notes (no nesting) — [0018](decisions/0018-frames.md)
+- [x] Frames on infinite notes (no nesting) — [0018](decisions/0018-frames.md)
 - [ ] iCloud Drive sync with block-level merge — [0016](decisions/0016-sync.md)
 - Not planned: pages ⇄ frames conversion (until users ask, 0018); custom renderer (0017, revisit on a real problem)
 
@@ -19,6 +19,7 @@ last_verified: 2026-12-05
 - [ ] GitHub settings: turn on private vulnerability reporting; confirm the first CI run (macos-26 runner)
 
 ### Check by hand on a device
+- [ ] Frames: drag a frame's title tab (contents follow on release), touch and hold the tab for the menu, View › Frames › share PDF/PNG
 - [ ] Photos: touch and hold to select, move, resize from each corner; resize then pinch-zoom keeps the size
 - [ ] Text boxes: typing, moving, font sizes
 - [ ] Zoom window: writing with the Pencil

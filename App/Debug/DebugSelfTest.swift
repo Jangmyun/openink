@@ -95,6 +95,7 @@ enum DebugSelfTest {
             print("[OpenInk] selftest FAIL: \(error)")
         }
         await runTiles()
+        await runFrames()
         await runPages()
         await runImages()
         runUndo()
@@ -147,6 +148,56 @@ enum DebugSelfTest {
             print("[OpenInk] selftest tiles \(ok ? "PASS" : "FAIL"): opened \(opened), tiles \(first.count) → \(second.count), ids kept \(Set(first).isSubset(of: Set(second))), reopened \(reopened)")
         } catch {
             print("[OpenInk] selftest tiles FAIL: \(error)")
+        }
+    }
+
+    /// Moving a frame carries the ink and pictures inside it and leaves the
+    /// rest; undo puts everything back; frames survive save and reload.
+    private static func runFrames() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-frames-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func stroke(_ x: CGFloat, _ y: CGFloat) -> PKStroke {
+            let points = (0..<10).map { j in
+                PKStrokePoint(location: CGPoint(x: x + CGFloat(j) * 3, y: y), timeOffset: Double(j) * 0.01,
+                              size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        }
+        do {
+            let store = try NoteStore(directory: dir)
+            var note = Note(title: "frames", kind: .infinite)
+            try note.setCanvasInk(InkContent(PKDrawing(strokes: [stroke(100, 100), stroke(2000, 100)])).strokes)
+            try store.save(note)
+            var saves = 0
+            let undo = UndoManager()
+            undo.groupsByEvent = false
+            let document = NoteDocument(note: try store.load(note.id), store: store) { _ in saves += 1 }
+            document.undoManager = { undo }
+            func step(_ action: () -> Void) {
+                undo.beginUndoGrouping(); action(); undo.endUndoGrouping()
+            }
+            step { document.addFrame(CGRect(x: 0, y: 0, width: 500, height: 500)) }
+            step { document.addFrame(CGRect(x: 600, y: 0, width: 100, height: 100)) }
+            let titles = document.frames.map(\.title)
+            guard let id = document.frames.first?.id else { print("[OpenInk] selftest frames FAIL: no frame"); return }
+            step { document.moveFrame(id, by: CGPoint(x: 1000, y: 3000)) }
+            let movedX = document.snapshot.drawing.strokes.map { $0.renderBounds.minX.rounded() }.sorted()
+            let frameAfterMove = document.frames.first?.rect.minY
+            undo.undo()
+            let undoneX = document.snapshot.drawing.strokes.map { $0.renderBounds.minX.rounded() }.sorted()
+            let frameAfterUndo = document.frames.first?.rect.minY
+            undo.redo()
+            document.saveNow()
+            for _ in 0..<100 where saves < 1 { try await Task.sleep(for: .milliseconds(50)) }
+            let loaded = try store.load(note.id)
+            let ok = titles.count == 2 && Set(titles).count == 2
+                && movedX.count == 2 && movedX[0] > 1000 && frameAfterMove == 3000
+                && undoneX.first.map { $0 < 200 } == true && frameAfterUndo == 0
+                && loaded.canvasFrames.count == 2 && loaded.canvasFrames.first?.rect.minY == 3000
+                && loaded.canvasInk().contains { ($0.bounds?.minY ?? 0) > 3000 }
+            print("[OpenInk] selftest frames \(ok ? "PASS" : "FAIL"): titles \(titles), ink x \(movedX) → undo \(undoneX), frame y \(frameAfterMove ?? -1) → \(frameAfterUndo ?? -1), saved \(loaded.canvasFrames.map(\.rect.minY))")
+        } catch {
+            print("[OpenInk] selftest frames FAIL: \(error)")
         }
     }
 

@@ -42,6 +42,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Ink.swift` | `InkContent`, `InkStroke`, point data; points stored as packed Float32 ([0019](decisions/0019-compact-ink-encoding.md)) |
 | `Pages.swift` | `PageLayout` (A4/Letter, margins, gaps, point ↔ page), splitting and joining ink per page |
 | `Paper.swift` | `PaperStyle` (color, pattern, spacing), Cornell layout |
+| `Frames.swift` | `CanvasFrame`: titled areas of infinite notes; membership computed by center ([0018](decisions/0018-frames.md)) |
 | `InkTiles.swift` | Infinite-note ink stored as 1024 pt area tiles ([0015](decisions/0015-ink-block-splitting.md)) |
 | `NoteStore.swift` | Reading and writing files, attachments, folders, Recently Deleted, restoring backups ([0003](decisions/0003-local-first-storage.md)); refuses notes with a newer `formatVersion` |
 | `ShapeRecognizer.swift` | A hand-drawn stroke → line, polygon or ellipse |
@@ -59,7 +60,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `InkBridge.swift` | `PKDrawing` ⇄ `InkContent` |
 | `Tools/` | The tool bar (`ToolBarView`, `EditorToolbarHost`), tool state (`ToolController`, `ToolSettings`), color editing, favorite pens, shape snapping |
 | `Paper/` | Paper rendering (Metal `PaperMetalView` and `PaperShader`, CPU `PaperRenderer`), PDF page tiles, PDF outline, paper settings |
-| `Images/` | Photo layer and selection (`CanvasImages`), text boxes (`CanvasTexts`), excerpt overlay |
+| `Images/` | Photo layer and selection (`CanvasImages`), text boxes (`CanvasTexts`), frames (`CanvasFrames`), excerpt and frame overlay |
 | `Export/` | PDF and PNG export, region images (`NoteSnapshot`) |
 | `Search/` | Vision handwriting recognition for search |
 | `Settings/` | App settings, backup export and restore |

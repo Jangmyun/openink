@@ -271,6 +271,16 @@
         }
       }
     },
+    "끌어서 프레임을 옮깁니다. 길게 누르면 메뉴가 열립니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag to move the frame. Touch and hold for the menu."
+          }
+        }
+      }
+    },
     "내보내기": {
       "localizations": {
         "en": {
@@ -1127,6 +1137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ivory"
+          }
+        }
+      }
+    },
+    "안의 내용은 남습니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What’s inside stays"
           }
         }
       }
@@ -2017,6 +2037,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move to Folder"
+          }
+        }
+      }
+    },
+    "프레임": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frame"
+          }
+        }
+      }
+    },
+    "프레임 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frame %@"
+          }
+        }
+      }
+    },
+    "프레임 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Frame"
+          }
+        }
+      }
+    },
+    "프레임 이동": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Frame"
+          }
+        }
+      }
+    },
+    "프레임 이름": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frame Name"
+          }
+        }
+      }
+    },
+    "프레임 이름 변경": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename Frame"
+          }
+        }
+      }
+    },
+    "프레임 추가": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Frame"
+          }
+        }
+      }
+    },
+    "프레임에 맞춰 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fit to Frame"
+          }
+        }
+      }
+    },
+    "프레임으로 만들 영역을 끌어서 고르세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag over the area to make a frame"
+          }
+        }
+      }
+    },
+    "프레임으로 이동": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to Frame"
           }
         }
       }

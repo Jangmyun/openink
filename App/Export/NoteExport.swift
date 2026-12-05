@@ -22,13 +22,15 @@ struct NoteExport: Transferable {
 }
 
 struct NoteSnapshot: Sendable {
-    let title: String
+    var title: String
     let drawing: PKDrawing
     let paper: PaperStyle
     let pages: PaperPages?
     let pdf: URL?
     var images: [(frame: CGRect, url: URL)] = []
     var texts: [CanvasText] = []
+    /// Export only this area of an infinite note (a frame), in canvas points.
+    var region: CGRect? = nil
 
     /// Writes the PDF to a temporary file named after the note.
     nonisolated func writePDF() throws -> URL {
@@ -40,6 +42,8 @@ struct NoteSnapshot: Sendable {
         let regions: [CGRect]
         if let pages {
             regions = (0..<pages.count).map { CGRect(pages.layout.frame(ofPage: $0)) }
+        } else if let region {
+            regions = [region]
         } else {
             let bounds = drawing.strokes.isEmpty ? CGRect(x: 0, y: 0, width: 800, height: 600) : drawing.bounds
             regions = [bounds.insetBy(dx: -40, dy: -40)]
@@ -107,7 +111,7 @@ extension NoteSnapshot {
         for frame in images.map(\.frame) + texts.map(\.frame) {
             content = content?.union(frame) ?? frame
         }
-        let region = (content ?? CGRect(x: 0, y: 0, width: 800, height: 600)).insetBy(dx: -40, dy: -40)
+        let region = self.region ?? (content ?? CGRect(x: 0, y: 0, width: 800, height: 600)).insetBy(dx: -40, dy: -40)
         // Cap the size so a sprawling note stays shareable.
         let scale = min(2, 6000 / max(region.width, region.height))
         let size = CGSize(width: region.width * scale, height: region.height * scale)

@@ -200,6 +200,89 @@ final class NoteDocument {
         scheduleSave()
     }
 
+    // MARK: Frames (infinite notes, decision 0018)
+
+    /// Titled regions on an infinite note.
+    private(set) var frames: [CanvasFrame] = []
+
+    /// Adds a frame over `rect` (canvas points).
+    func addFrame(_ rect: CGRect) {
+        guard pages == nil else { return }
+        var state = canvasState
+        state.frames.append(CanvasFrame(title: CanvasFrame.nextTitle(base: String(localized: "프레임"), existing: frames), rect: Rect(rect)))
+        apply(state, undoName: String(localized: "프레임 추가"))
+    }
+
+    func renameFrame(_ id: BlockID, to title: String) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, let index = frames.firstIndex(where: { $0.id == id }), frames[index].title != title else { return }
+        var state = canvasState
+        state.frames[index].title = title
+        apply(state, undoName: String(localized: "프레임 이름 변경"))
+    }
+
+    /// Removes the frame; what was inside stays where it is.
+    func deleteFrame(_ id: BlockID) {
+        var state = canvasState
+        state.frames.removeAll { $0.id == id }
+        apply(state, undoName: String(localized: "프레임 삭제"))
+    }
+
+    /// Moves a frame and everything whose center is inside it.
+    func moveFrame(_ id: BlockID, by delta: CGPoint) {
+        guard delta != .zero, let index = frames.firstIndex(where: { $0.id == id }) else { return }
+        let frame = frames[index]
+        func inside(_ point: CGPoint) -> Bool { frame.contains(Point(x: point.x, y: point.y)) }
+        var state = canvasState
+        state.frames[index].rect.origin = Point(x: frame.rect.minX + delta.x, y: frame.rect.minY + delta.y)
+        let shift = CGAffineTransform(translationX: delta.x, y: delta.y)
+        var movedInk = false
+        let strokes = drawing.strokes.map { stroke in
+            let bounds = stroke.renderBounds
+            guard inside(CGPoint(x: bounds.midX, y: bounds.midY)) else { return stroke }
+            var moved = stroke
+            moved.transform = stroke.transform.concatenating(shift)
+            movedInk = true
+            return moved
+        }
+        if movedInk { state.drawing = PKDrawing(strokes: strokes) }
+        for i in state.images.indices where inside(CGPoint(x: state.images[i].frame.midX, y: state.images[i].frame.midY)) {
+            state.images[i].frame = state.images[i].frame.offsetBy(dx: delta.x, dy: delta.y)
+        }
+        for i in state.texts.indices where inside(state.texts[i].origin) {
+            state.texts[i].origin = CGPoint(x: state.texts[i].origin.x + delta.x, y: state.texts[i].origin.y + delta.y)
+        }
+        apply(state, undoName: String(localized: "프레임 이동"))
+    }
+
+    /// Everything a frame edit can change, so undo puts it back exactly.
+    private struct CanvasState {
+        var drawing: PKDrawing
+        var images: [CanvasImage]
+        var texts: [CanvasText]
+        var frames: [CanvasFrame]
+    }
+
+    private var canvasState: CanvasState {
+        CanvasState(drawing: drawing, images: images, texts: texts, frames: frames)
+    }
+
+    private func apply(_ state: CanvasState, undoName: String) {
+        let before = canvasState
+        if state.drawing != drawing {
+            drawing = state.drawing
+            replacement = DrawingReplacement(drawing: state.drawing)
+            scheduleRecognition()
+        }
+        images = state.images
+        texts = state.texts
+        frames = state.frames
+        if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
+        thumbnailIsStale = true
+        scheduleSave()
+        registerUndo(undoName) { $0.apply(before, undoName: undoName) }
+    }
+
     /// The page in the middle of the screen (page notes).
     private(set) var visiblePage = 0
     /// Set when the document rewrites the drawing (page insert/delete).
@@ -340,6 +423,19 @@ final class NoteDocument {
         }
     }
 
+    /// One frame of an infinite note, for sharing as a PDF or PNG.
+    func frameExport(_ id: BlockID) -> (pdf: NoteExport, png: NoteImageExport)? {
+        guard let frame = frames.first(where: { $0.id == id }) else { return nil }
+        let snapshot = { @MainActor [weak self] () -> NoteSnapshot? in
+            guard let self, let current = frames.first(where: { $0.id == id }) else { return nil }
+            var snapshot = self.snapshot
+            snapshot.region = CGRect(current.rect)
+            snapshot.title = current.title
+            return snapshot
+        }
+        return (NoteExport(title: frame.title, snapshot: snapshot), NoteImageExport(title: frame.title, page: nil, snapshot: snapshot))
+    }
+
     /// What the canvas and paper need to lay out pages.
     var pages: PaperPages? {
         pageLayout.map { PaperPages(layout: $0, count: pageCount, pdfPages: pdf == nil ? nil : pdfPages) }
@@ -382,6 +478,7 @@ final class NoteDocument {
         initialDrawing = drawing
         images = Self.loadImages(from: note)
         texts = Self.loadTexts(from: note)
+        frames = note.kind == .infinite ? note.canvasFrames : []
     }
 
     func drawingChanged(_ newDrawing: PKDrawing) {
@@ -485,6 +582,7 @@ final class NoteDocument {
         let pdfURL = pdfURL
         let images = images
         let texts = texts
+        let frames = frames
         let imageFiles = images.map { (frame: $0.frame, url: imageURL($0.file)) }
         lastWrite = Task {
             await previous?.value
@@ -499,6 +597,7 @@ final class NoteDocument {
                 } else {
                     try snapshot.setCanvasInk(InkContent(drawing).strokes)
                 }
+                if pages == nil { try snapshot.setCanvasFrames(frames) }
                 try Self.storeImages(images, in: &snapshot, pages: pages)
                 try Self.storeTexts(texts, in: &snapshot, pages: pages)
                 let thumbnail: NoteStore.ThumbnailUpdate =
