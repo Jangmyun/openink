@@ -7,6 +7,11 @@ public enum RecognizedShape: Equatable, Sendable {
     case polygon([Point])
     /// `rotation` (radians) turns the x radius away from the horizontal.
     case ellipse(center: Point, radiusX: Double, radiusY: Double, rotation: Double = 0)
+    /// Part of an ellipse (or circle): from angle `start`, turning by `sweep`
+    /// (radians, negative turns the other way), in the ellipse's own frame.
+    case arc(center: Point, radiusX: Double, radiusY: Double, rotation: Double, start: Double, sweep: Double)
+    /// Open line with corners, like "<" or "Z".
+    case polyline([Point])
 }
 
 /// Recognizes lines, polygons and ellipses in a stroke's centerline. Used
@@ -29,8 +34,8 @@ public enum ShapeRecognizer {
             if deviation < max(chord * 0.06, 3) { return .line(first, last) }
         }
 
-        // Everything else must be (nearly) closed.
-        guard chord < diagonal * 0.25 else { return nil }
+        // Open strokes: arcs and bent lines.
+        guard chord < diagonal * 0.25 else { return recognizeOpen(points, diagonal: diagonal) }
 
         let polygon = corners(of: points, epsilon: diagonal * 0.07)
         let polygonError = polygon.count >= 3 && polygon.count <= 6
@@ -59,6 +64,120 @@ public enum ShapeRecognizer {
         return nil
     }
 
+    // MARK: Open shapes
+
+    /// An arc (part of a circle, or half an ellipse on the stroke's chord) or
+    /// a line with 1–3 corners, whichever fits the open stroke best.
+    static func recognizeOpen(_ points: [Point], diagonal: Double) -> RecognizedShape? {
+        let threshold = 0.035
+        var best: (shape: RecognizedShape, error: Double)?
+        func consider(_ shape: RecognizedShape?, _ error: Double) {
+            guard let shape, error < threshold, error < (best?.error ?? .infinity) else { return }
+            best = (shape, error)
+        }
+        let circle = circularArc(points)
+        consider(circle?.shape, (circle?.error ?? .infinity) / diagonal)
+        let half = halfEllipse(points)
+        consider(half?.shape, (half?.error ?? .infinity) / diagonal)
+
+        // A bent line wins only if its corners are real corners and it fits clearly better.
+        let corners = simplify(points, epsilon: diagonal * 0.06)
+        if corners.count >= 3, corners.count <= 4,
+           zip(zip(corners, corners.dropFirst()), corners.dropFirst(2)).allSatisfy({ turnAngle($0.0, $0.1, $1) > .pi / 6 }) {
+            let error = meanDistance(points, toPath: corners) / diagonal
+            if error < threshold, error < (best?.error ?? .infinity) * 0.7 { best = (.polyline(corners), error) }
+        }
+        return best?.shape
+    }
+
+    /// Least-squares circle (Kåsa), as an arc from the first point to the last.
+    static func circularArc(_ points: [Point]) -> (shape: RecognizedShape, error: Double)? {
+        // Solve x² + y² + D·x + E·y + F = 0 in the normal equations.
+        var sxx = 0.0, sxy = 0.0, syy = 0.0, sx = 0.0, sy = 0.0, sxz = 0.0, syz = 0.0, sz = 0.0
+        let n = Double(points.count)
+        for p in points {
+            let z = p.x * p.x + p.y * p.y
+            sxx += p.x * p.x; sxy += p.x * p.y; syy += p.y * p.y; sx += p.x; sy += p.y
+            sxz += p.x * z; syz += p.y * z; sz += z
+        }
+        let m: [[Double]] = [[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, n]]
+        guard let solution = solve3(m, [-sxz, -syz, -sz]) else { return nil }
+        let center = Point(x: -solution[0] / 2, y: -solution[1] / 2)
+        let r2 = center.x * center.x + center.y * center.y - solution[2]
+        guard r2 > 0 else { return nil }
+        let r = r2.squareRoot()
+        let error = points.map { abs(distance($0, center) - r) }.reduce(0, +) / n
+        let (start, sweep) = sweepAngles(points, center: center, radiusX: r, radiusY: r, rotation: 0)
+        // A nearly straight or nearly closed curve isn't an arc.
+        guard abs(sweep) > .pi / 6, abs(sweep) < 1.9 * .pi else { return nil }
+        return (.arc(center: center, radiusX: r, radiusY: r, rotation: 0, start: start, sweep: sweep), error)
+    }
+
+    /// Half an ellipse whose axis is the chord between the stroke's ends: an
+    /// arch, a "U", a "(".
+    static func halfEllipse(_ points: [Point]) -> (shape: RecognizedShape, error: Double)? {
+        let first = points[0], last = points[points.count - 1]
+        let chord = distance(first, last)
+        guard chord > 0 else { return nil }
+        let rotation = atan2(last.y - first.y, last.x - first.x)
+        let c = cos(rotation), s = sin(rotation)
+        let center = Point(x: (first.x + last.x) / 2, y: (first.y + last.y) / 2)
+        let local = points.map { p in
+            (u: (p.x - center.x) * c + (p.y - center.y) * s, v: -(p.x - center.x) * s + (p.y - center.y) * c)
+        }
+        // Which side of the chord the curve bulges to, and how far.
+        let side: Double = local.map(\.v).reduce(0, +) >= 0 ? 1 : -1
+        let height = local.map { $0.v * side }.max() ?? 0
+        let a = chord / 2
+        guard height > chord * 0.08 else { return nil }
+        let mean = (a + height) / 2
+        let error = local.map { abs(hypot($0.u / a, $0.v * side / height) - 1) * mean }.reduce(0, +) / Double(local.count)
+        // From the first end (angle π) over the bulge to the other end (angle 0 or 2π).
+        return (.arc(center: center, radiusX: a, radiusY: height, rotation: rotation, start: .pi, sweep: -side * .pi), error)
+    }
+
+    /// Start angle and signed sweep of the arc through `points`, measured in
+    /// the ellipse's own frame.
+    static func sweepAngles(_ points: [Point], center: Point, radiusX: Double, radiusY: Double, rotation: Double) -> (Double, Double) {
+        let c = cos(rotation), s = sin(rotation)
+        func angle(_ p: Point) -> Double {
+            let u = (p.x - center.x) * c + (p.y - center.y) * s
+            let v = -(p.x - center.x) * s + (p.y - center.y) * c
+            return atan2(v / radiusY, u / radiusX)
+        }
+        // Unwrap along the stroke so the sweep counts every turn.
+        var total = 0.0
+        var previous = angle(points[0])
+        for p in points.dropFirst() {
+            let a = angle(p)
+            var d = a - previous
+            if d > .pi { d -= 2 * .pi } else if d < -.pi { d += 2 * .pi }
+            total += d
+            previous = a
+        }
+        return (angle(points[0]), total)
+    }
+
+    static func meanDistance(_ points: [Point], toPath corners: [Point]) -> Double {
+        points.reduce(0.0) { sum, p in
+            sum + zip(corners, corners.dropFirst()).map { distanceToSegment(p, $0, $1) }.min()!
+        } / Double(points.count)
+    }
+
+    /// Gaussian elimination for a 3×3 system.
+    static func solve3(_ m: [[Double]], _ b: [Double]) -> [Double]? {
+        var a = m.enumerated().map { $1 + [b[$0]] }
+        for col in 0..<3 {
+            guard let pivot = (col..<3).max(by: { abs(a[$0][col]) < abs(a[$1][col]) }), abs(a[pivot][col]) > 1e-12 else { return nil }
+            a.swapAt(col, pivot)
+            for row in 0..<3 where row != col {
+                let f = a[row][col] / a[col][col]
+                for k in col..<4 { a[row][k] -= f * a[col][k] }
+            }
+        }
+        return (0..<3).map { a[$0][3] / a[$0][$0] }
+    }
+
     /// Points along the shape's outline, about `spacing` apart, ready to
     /// become a stroke. Closed shapes end where they start.
     public static func outline(of shape: RecognizedShape, spacing: Double = 4) -> [Point] {
@@ -67,6 +186,17 @@ public enum ShapeRecognizer {
             return resample([a, b], spacing: spacing)
         case .polygon(let corners):
             return resample(corners + [corners[0]], spacing: spacing)
+        case .polyline(let corners):
+            return resample(corners, spacing: spacing)
+        case .arc(let center, let rx, let ry, let rotation, let start, let sweep):
+            let length = abs(sweep) * (rx + ry) / 2
+            let count = max(Int(length / spacing), 8)
+            return (0...count).map { i in
+                let angle = start + sweep * Double(i) / Double(count)
+                let x = rx * cos(angle), y = ry * sin(angle)
+                return Point(x: center.x + x * cos(rotation) - y * sin(rotation),
+                             y: center.y + x * sin(rotation) + y * cos(rotation))
+            }
         case .ellipse(let center, let rx, let ry, let rotation):
             // Ramanujan's approximation.
             let product: Double = (3 * rx + ry) * (rx + 3 * ry)

@@ -42,4 +42,15 @@ import Testing
         let b = tilted.mapped(from: tilted.bounds, to: target).bounds
         #expect(abs(b.minX - 10) < 0.01 && abs(b.minY - 20) < 0.01 && abs(b.width - 300) < 0.01 && abs(b.height - 120) < 0.01)
     }
+
+    @Test func stretchedArcKeepsItsEndsOnTheNewBounds() {
+        let arch = RecognizedShape.arc(center: Point(x: 0, y: 0), radiusX: 100, radiusY: 40, rotation: 0, start: .pi, sweep: -.pi)
+        let target = Rect(x: 0, y: 0, width: 400, height: 100)
+        let stretched = arch.mapped(from: arch.bounds, to: target)
+        let b = stretched.bounds
+        #expect(abs(b.width - 400) < 1 && abs(b.height - 100) < 1)
+        let outline = ShapeRecognizer.outline(of: stretched)
+        // y grows downward: this arc bulges down, and still does after stretching.
+        #expect(outline[outline.count / 2].y > 99)
+    }
 }

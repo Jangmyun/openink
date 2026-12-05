@@ -33,7 +33,7 @@ Gate: writing latency validated in a beta
 - ✅ Tool bar placement (dock to any edge, or float)
 - ✅ Tool bar editing: touch and hold to show, hide and reorder items
 - ✅ Favorite pens, squeeze palette
-- ✅ Shape snapping: hold the pencil still mid-stroke and the shape snaps; keep moving to size it; then resize or move it with handles
+- ✅ Shape snapping (lines, bent lines, arcs and half ellipses, polygons, circles and tilted ellipses): hold the pencil still mid-stroke and the shape snaps; keep moving to size it; then resize or move it with handles
 - ✅ Zoom window
 - ✅ Ruler
 

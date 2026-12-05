@@ -136,4 +136,33 @@ import Testing
         #expect(spaced.count == 11)
         #expect(spaced.last == Point(x: 10, y: 0))
     }
+
+    /// Real hand-drawn "(", arch and "U" become arcs; "<" becomes a bent line;
+    /// also with the samples that holding the pencil still adds.
+    @Test func recognizesHandDrawnOpenShapes() {
+        for (name, stroke) in handDrawnOpenShapes {
+            for held in [stroke, stroke + Array(repeating: stroke.last!, count: 150)] {
+                let shape = ShapeRecognizer.recognize(held)
+                switch (name, shape) {
+                case ("angle", .polyline(let corners)?): #expect(corners.count == 3)
+                case ("paren", .arc?), ("arch", .arc?), ("cup", .arc?): break
+                default: Issue.record("\(name) (\(held.count) points): \(String(describing: shape))")
+                }
+            }
+        }
+    }
+
+    @Test func arcsBulgeTheRightWay() throws {
+        // Arch: the middle of the outline is above the ends (smaller y).
+        guard case .arc? = ShapeRecognizer.recognize(handDrawnOpenShapes["arch"]!) else { Issue.record("not an arc"); return }
+        let arch = ShapeRecognizer.outline(of: ShapeRecognizer.recognize(handDrawnOpenShapes["arch"]!)!)
+        #expect(arch[arch.count / 2].y < min(arch.first!.y, arch.last!.y) - 20)
+        let cup = ShapeRecognizer.outline(of: ShapeRecognizer.recognize(handDrawnOpenShapes["cup"]!)!)
+        #expect(cup[cup.count / 2].y > max(cup.first!.y, cup.last!.y) + 20)
+    }
+
+    @Test func straightLinesStayLines() {
+        let line = (0...40).map { Point(x: Double($0) * 5, y: Double($0) * 2 + (($0 % 2 == 0) ? 0.5 : -0.5)) }
+        guard case .line? = ShapeRecognizer.recognize(line) else { Issue.record("\(String(describing: ShapeRecognizer.recognize(line)))"); return }
+    }
 }

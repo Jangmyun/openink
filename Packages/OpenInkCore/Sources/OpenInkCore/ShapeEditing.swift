@@ -8,8 +8,10 @@ extension RecognizedShape {
         switch self {
         case .line(let a, let b):
             return Rect.bounding([a, b])!
-        case .polygon(let corners):
+        case .polygon(let corners), .polyline(let corners):
             return Rect.bounding(corners) ?? .zero
+        case .arc:
+            return Rect.bounding(ShapeRecognizer.outline(of: self, spacing: 1)) ?? .zero
         case .ellipse(let c, let rx, let ry, let rotation):
             // Half extents of a turned ellipse.
             let w = ((rx * cos(rotation)) * (rx * cos(rotation)) + (ry * sin(rotation)) * (ry * sin(rotation))).squareRoot()
@@ -31,6 +33,19 @@ extension RecognizedShape {
             return .line(map(a), map(b))
         case .polygon(let corners):
             return .polygon(corners.map(map))
+        case .polyline(let corners):
+            return .polyline(corners.map(map))
+        case .arc(let c, let rx, let ry, let rotation, let start, let sweep):
+            // Stretch the whole ellipse, then find the arc's ends and middle on it again.
+            guard case .ellipse(let nc, let nrx, let nry, let nrot) = RecognizedShape.ellipse(center: c, radiusX: rx, radiusY: ry, rotation: rotation)
+                    .mapped(from: from, to: to), nrx > 0, nry > 0 else { return self }
+            func point(_ angle: Double) -> Point {
+                let x = rx * cos(angle), y = ry * sin(angle)
+                return map(Point(x: c.x + x * cos(rotation) - y * sin(rotation), y: c.y + x * sin(rotation) + y * cos(rotation)))
+            }
+            let samples = (0...16).map { point(start + sweep * Double($0) / 16) }
+            let (newStart, newSweep) = ShapeRecognizer.sweepAngles(samples, center: nc, radiusX: nrx, radiusY: nry, rotation: nrot)
+            return .arc(center: nc, radiusX: nrx, radiusY: nry, rotation: nrot, start: newStart, sweep: newSweep)
         case .ellipse(let c, let rx, let ry, let rotation):
             let sx = from.width == 0 ? 1 : to.width / from.width
             let sy = from.height == 0 ? 1 : to.height / from.height

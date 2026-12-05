@@ -75,9 +75,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
         context.coordinator.installFingerTaps(on: container)
         context.coordinator.installShapeSnapping(on: canvas)
         #if DEBUG
-        if DebugLaunch.ui == "shapeEdit" || DebugLaunch.ui == "shapeResize" {
+        if DebugLaunch.ui == "shapeEdit" || DebugLaunch.ui == "shapeResize" || DebugLaunch.ui == "shapeArc" {
             let resize = DebugLaunch.ui == "shapeResize"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { context.coordinator.debugShapeEdit(resize: resize) }
+            let arc = DebugLaunch.ui == "shapeArc"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { context.coordinator.debugShapeEdit(resize: resize, arc: arc) }
         }
         #endif
         context.coordinator.installImageSelection(on: container)
@@ -431,11 +432,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
         #if DEBUG
         /// `-debugUI shapeEdit` / `shapeResize`: places a rectangle as if drawn and held, then (resize) stretches it.
-        func debugShapeEdit(resize: Bool) {
+        func debugShapeEdit(resize: Bool, arc: Bool = false) {
             guard let canvas = container?.canvas, let tool = canvas.tool as? PKInkingTool else { return }
             let c = canvas.visibleCenter
-            let rect = RecognizedShape.polygon([Point(x: c.x - 150, y: c.y - 100), Point(x: c.x + 150, y: c.y - 100),
-                                                Point(x: c.x + 150, y: c.y + 100), Point(x: c.x - 150, y: c.y + 100)])
+            let rect = arc
+                ? RecognizedShape.arc(center: Point(x: c.x, y: c.y + 100), radiusX: 150, radiusY: 200, rotation: 0, start: .pi, sweep: .pi)
+                : RecognizedShape.polygon([Point(x: c.x - 150, y: c.y - 100), Point(x: c.x + 150, y: c.y - 100),
+                                           Point(x: c.x + 150, y: c.y + 100), Point(x: c.x - 150, y: c.y + 100)])
             shapeStyle = ShapeStyle(ink: tool.ink, sample: sample(for: tool, in: canvas))
             liveShape = (rect, rect, Point(x: c.x + 150, y: c.y + 100), canvas.drawing.strokes.count)
             adjustLive(to: Point(x: c.x + 220, y: c.y + 140))
