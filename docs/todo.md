@@ -19,6 +19,7 @@ last_verified: 2026-12-05
 - [ ] GitHub settings: turn on private vulnerability reporting; confirm the first CI run (macos-26 runner)
 
 ### Check by hand on a device
+- [ ] Tool bar: tap the selected pen for pen types; touch and hold the bar (also on a button) for the editor; hide, show and reorder items, including on a vertical and a floating bar
 - [ ] Frames: drag a frame's title tab (contents follow on release), drag the corner handle to resize, touch and hold the tab for the menu, View › Frames › share PDF/PNG
 - [ ] Photos: touch and hold to select, move, resize from each corner; resize then pinch-zoom keeps the size
 - [ ] Text boxes: typing, moving, font sizes

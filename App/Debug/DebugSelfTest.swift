@@ -100,6 +100,7 @@ enum DebugSelfTest {
         await runImages()
         runUndo()
         runResize()
+        runToolbarLayout()
         runVectorInk()
         await runPDFPages()
     }
@@ -199,6 +200,22 @@ enum DebugSelfTest {
         } catch {
             print("[OpenInk] selftest frames FAIL: \(error)")
         }
+    }
+
+    /// Tool bar layouts saved before items could be ordered get every item;
+    /// unknown names from a newer build are skipped; order and hiding round-trip.
+    private static func runToolbarLayout() {
+        let old = try? JSONDecoder().decode(ToolbarLayout.self, from: Data(#"{"placement":"leading"}"#.utf8))
+        let future = try? JSONDecoder().decode(ToolbarLayout.self, from: Data(#"{"order":["lasso","hologram","pen"],"hidden":["ruler","hologram","pen"]}"#.utf8))
+        var edited = ToolbarLayout()
+        edited.order = [.eraser, .pen]
+        edited.hidden = [.undo]
+        let reloaded = (try? JSONEncoder().encode(edited)).flatMap { try? JSONDecoder().decode(ToolbarLayout.self, from: $0) }
+        let ok = old?.placement == .leading && old?.order == ToolbarItemKind.allCases
+            && future?.order.prefix(2) == [.lasso, .pen] && future?.order.count == ToolbarItemKind.allCases.count
+            && future?.visibleItems.contains(.pen) == true && future?.visibleItems.contains(.ruler) == false
+            && reloaded == edited && reloaded?.visibleItems.first == .eraser && reloaded?.visibleItems.contains(.undo) == false
+        print("[OpenInk] selftest toolbar layout \(ok ? "PASS" : "FAIL"): \(reloaded?.visibleItems.map(\.rawValue) ?? [])")
     }
 
     /// A picture added to a page note is saved on its page and comes back

@@ -163,8 +163,76 @@ enum ToolbarPlacement: String, Codable, CaseIterable, Identifiable {
     var isVertical: Bool { self == .leading || self == .trailing }
 }
 
+/// Things the tool bar can show, in an order the user picks.
+enum ToolbarItemKind: String, Codable, CaseIterable, Identifiable {
+    case undo, redo, pen, highlighter, eraser, lasso, ruler, favorites
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .undo: String(localized: "실행 취소")
+        case .redo: String(localized: "다시 실행")
+        case .pen: ToolKind.pen.label
+        case .highlighter: ToolKind.highlighter.label
+        case .eraser: ToolKind.eraser.label
+        case .lasso: ToolKind.lasso.label
+        case .ruler: String(localized: "자")
+        case .favorites: String(localized: "즐겨찾기 펜")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .undo: "arrow.uturn.backward"
+        case .redo: "arrow.uturn.forward"
+        case .pen: ToolKind.pen.symbol
+        case .highlighter: ToolKind.highlighter.symbol
+        case .eraser: ToolKind.eraser.symbol
+        case .lasso: ToolKind.lasso.symbol
+        case .ruler: "ruler"
+        case .favorites: "star"
+        }
+    }
+
+    var tool: ToolKind? {
+        switch self {
+        case .pen: .pen
+        case .highlighter: .highlighter
+        case .eraser: .eraser
+        case .lasso: .lasso
+        default: nil
+        }
+    }
+
+    /// The pen can't be hidden: something has to write.
+    var canHide: Bool { self != .pen }
+
+    /// Items of different groups get a separator between them.
+    var group: Int {
+        switch self {
+        case .undo, .redo: 0
+        case .pen, .highlighter, .eraser, .lasso, .ruler: 1
+        case .favorites: 2
+        }
+    }
+}
+
 struct ToolbarLayout: Codable, Equatable {
     var placement: ToolbarPlacement = .top
+    /// Every item, in the order shown; items added in later versions go last.
+    var order: [ToolbarItemKind] = ToolbarItemKind.allCases {
+        didSet { order = Self.normalized(order) }
+    }
+    var hidden: Set<ToolbarItemKind> = []
+
+    var visibleItems: [ToolbarItemKind] { order.filter { !hidden.contains($0) || !$0.canHide } }
+
+    static func normalized(_ order: [ToolbarItemKind]) -> [ToolbarItemKind] {
+        var seen: Set<ToolbarItemKind> = []
+        let known = order.filter { seen.insert($0).inserted }
+        return known + ToolbarItemKind.allCases.filter { !seen.contains($0) }
+    }
     /// Center of the floating bar as a fraction of the editor size, so it
     /// keeps a sensible spot across rotation and window sizes.
     var floatingCenter = CGPoint(x: 0.5, y: 0.85)
@@ -173,13 +241,17 @@ struct ToolbarLayout: Codable, Equatable {
 
     init() {}
 
-    private enum CodingKeys: String, CodingKey { case placement, floatingCenter, floatingVertical }
+    private enum CodingKeys: String, CodingKey { case placement, floatingCenter, floatingVertical, order, hidden }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         placement = try c.decodeIfPresent(ToolbarPlacement.self, forKey: .placement) ?? .top
         floatingCenter = try c.decodeIfPresent(CGPoint.self, forKey: .floatingCenter) ?? CGPoint(x: 0.5, y: 0.85)
         floatingVertical = try c.decodeIfPresent(Bool.self, forKey: .floatingVertical) ?? false
+        // Unknown item names (from a newer build) are skipped, not fatal.
+        let names = try c.decodeIfPresent([String].self, forKey: .order) ?? []
+        order = Self.normalized(names.compactMap(ToolbarItemKind.init(rawValue:)))
+        hidden = Set((try c.decodeIfPresent([String].self, forKey: .hidden) ?? []).compactMap(ToolbarItemKind.init(rawValue:)))
     }
 }
 

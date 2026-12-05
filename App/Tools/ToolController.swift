@@ -186,6 +186,10 @@ final class ToolController {
         settings.favorites.removeAll { $0.id == id }
     }
 
+    func moveFavorites(fromOffsets source: IndexSet, toOffset destination: Int) {
+        settings.favorites.move(fromOffsets: source, toOffset: destination)
+    }
+
     func isCurrent(_ favorite: FavoritePen) -> Bool {
         guard let ink = currentInk else { return false }
         return favorite.matches(settings.current, ink)

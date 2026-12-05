@@ -22,7 +22,8 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
   recent colors, favorite pens, two eraser modes.
 - **Draw and hold** to turn a rough line, circle, rectangle or triangle into a clean shape.
 - **Apple Pencil** double-tap and squeeze (quick palette), two-finger tap undo, three-finger redo.
-- **Movable tool bar**: dock it to any edge or let it float.
+- **Movable tool bar**: dock it to any edge or let it float; touch and hold it to choose and reorder its items.
+  Tap the pen again to switch between ballpoint, fountain pen, pencil and monoline.
 - **Photos and text boxes** on notes, with undo, font sizes, and the box kept above the keyboard.
 - **Library**: nested folders, favorites, sorting, and search across titles,
   handwriting (Vision, Korean and English) and PDF text.

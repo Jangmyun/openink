@@ -19,6 +19,7 @@ struct ToolBarView: View {
 
     @State private var showsPlacementMenu = false
     @State private var showsPenTypes = false
+    @State private var showsCustomizer = false
 
     enum ColorEdit: Equatable { case slot(Int), add }
     /// Which color slot's picker is open.
@@ -38,54 +39,31 @@ struct ToolBarView: View {
         stack {
             handle
 
-            group {
-                iconButton(String(localized: "실행 취소"), "arrow.uturn.backward", enabled: tools.canUndo) { tools.undo() }
-                iconButton(String(localized: "다시 실행"), "arrow.uturn.forward", enabled: tools.canRedo) { tools.redo() }
-            }
-
-            separator
-
-            group {
-                ForEach(ToolKind.allCases) { tool in
-                    Button {
-                        tools.select(tool)
-                    } label: {
-                        Image(systemName: tool.symbol)
-                            .font(.system(size: 18, weight: .medium))
-                            .frame(width: 40, height: 36)
-                            .background(tools.current == tool ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
-                            .foregroundStyle(tools.current == tool ? Color.accentColor : .primary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tool.label)
-                    .accessibilityAddTraits(tools.current == tool ? .isSelected : [])
-                    // ⌘1 pen, ⌘2 highlighter, ⌘3 eraser, ⌘4 lasso (hardware keyboard).
-                    .keyboardShortcut(KeyEquivalent(Character("\(ToolKind.allCases.firstIndex(of: tool)! + 1)")), modifiers: .command)
+            // Items in the user's order; a separator wherever the group changes.
+            let items = tools.layout.visibleItems
+            ForEach(Array(items.enumerated()), id: \.element) { index, kind in
+                if index > 0, items[index - 1].group != kind.group, kind != .favorites || hasFavorites {
+                    separator
                 }
-                Button {
-                    tools.isRulerActive.toggle()
-                } label: {
-                    Image(systemName: "ruler")
-                        .font(.system(size: 17, weight: .medium))
-                        .frame(width: 40, height: 36)
-                        .background(tools.isRulerActive ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
-                        .foregroundStyle(tools.isRulerActive ? Color.accentColor : .primary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("자")
-                .accessibilityAddTraits(tools.isRulerActive ? .isSelected : [])
+                item(kind)
             }
-
-            separator
-
-            favorites
+            if items.last.map({ $0 != .favorites || hasFavorites }) == true {
+                separator
+            }
 
             options
         }
         .animation(.snappy(duration: 0.2), value: tools.current)
+        .animation(.snappy(duration: 0.2), value: tools.layout.visibleItems)
         .padding(isVertical ? .vertical : .horizontal, style == .floating ? 12 : 16)
         .padding(isVertical ? .horizontal : .vertical, style == .floating ? 6 : 0)
         .modifier(BarChrome(style: style, axis: axis))
+        // Touch and hold anywhere on the bar to choose and order its items.
+        .contentShape(.rect)
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in showsCustomizer = true })
+        .sheet(isPresented: $showsCustomizer) {
+            ToolbarCustomizer(tools: tools)
+        }
         .task { await showDebugUI() }
     }
 
@@ -104,11 +82,6 @@ struct ToolBarView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "즐겨찾기 \(favorite.tool == .highlighter ? ToolKind.highlighter.label : favorite.inkType.penLabel)"))
-                    .contextMenu {
-                        Button(role: .destructive) { tools.removeFavorite(favorite.id) } label: {
-                            Label("즐겨찾기에서 제거", systemImage: "star.slash")
-                        }
-                    }
                 }
                 if tools.canAddFavorite {
                     Button { tools.addFavorite() } label: {
@@ -127,8 +100,83 @@ struct ToolBarView: View {
                     .accessibilityLabel("지금 펜을 즐겨찾기에 추가")
                 }
             }
-            separator
         }
+    }
+
+    private var hasFavorites: Bool { !tools.settings.favorites.isEmpty || tools.canAddFavorite }
+
+    @ViewBuilder
+    private func item(_ kind: ToolbarItemKind) -> some View {
+        switch kind {
+        case .undo:
+            iconButton(kind.label, kind.symbol, enabled: tools.canUndo) { tools.undo() }
+        case .redo:
+            iconButton(kind.label, kind.symbol, enabled: tools.canRedo) { tools.redo() }
+        case .pen:
+            penButton
+        case .highlighter, .eraser, .lasso:
+            if let tool = kind.tool { toolButton(tool) }
+        case .ruler:
+            Button {
+                tools.isRulerActive.toggle()
+            } label: {
+                Image(systemName: "ruler")
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 40, height: 36)
+                    .background(tools.isRulerActive ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
+                    .foregroundStyle(tools.isRulerActive ? Color.accentColor : .primary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("자")
+            .accessibilityAddTraits(tools.isRulerActive ? .isSelected : [])
+        case .favorites:
+            favorites
+        }
+    }
+
+    private func toolButton(_ tool: ToolKind) -> some View {
+        Button {
+            tools.select(tool)
+        } label: {
+            Image(systemName: tool.symbol)
+                .font(.system(size: 18, weight: .medium))
+                .frame(width: 40, height: 36)
+                .background(tools.current == tool ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
+                .foregroundStyle(tools.current == tool ? Color.accentColor : .primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tool.label)
+        .accessibilityAddTraits(tools.current == tool ? .isSelected : [])
+        // ⌘1 pen, ⌘2 highlighter, ⌘3 eraser, ⌘4 lasso (hardware keyboard).
+        .keyboardShortcut(KeyEquivalent(Character("\(ToolKind.allCases.firstIndex(of: tool)! + 1)")), modifiers: .command)
+    }
+
+    /// The pen shows the pen type in use. Tapping it while it's already
+    /// selected opens the pen types.
+    private var penButton: some View {
+        let selected = tools.current == .pen
+        return Button {
+            if selected { showsPenTypes = true } else { tools.select(.pen) }
+        } label: {
+            PenIcon(type: tools.settings.pen.inkType)
+                .frame(width: 14, height: 26)
+                .frame(width: 40, height: 36)
+                .overlay(alignment: .bottomTrailing) {
+                    if selected {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 7, weight: .bold))
+                            .padding(3)
+                    }
+                }
+                .background(selected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
+                .foregroundStyle(selected ? Color.accentColor : .primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(ToolKind.pen.label): \(tools.settings.pen.inkType.penLabel)")
+        .accessibilityHint(selected ? String(localized: "다시 누르면 펜 종류를 고릅니다") : "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .keyboardShortcut("1", modifiers: .command)
+        .popover(isPresented: $showsPenTypes) { penTypePicker }
     }
 
     private func showDebugUI() async {
@@ -152,6 +200,8 @@ struct ToolBarView: View {
             tools.paletteLocation = CGPoint(x: 700, y: 500)
         case "placement":
             showsPlacementMenu = true
+        case "toolbarEdit":
+            showsCustomizer = true
         default:
             break
         }
@@ -222,7 +272,17 @@ struct ToolBarView: View {
                 .padding(.horizontal, 12)
                 .frame(height: 40)
             }
-            Text("손잡이를 끌어서 옮길 수도 있습니다")
+            Button {
+                showsPlacementMenu = false
+                showsCustomizer = true
+            } label: {
+                Label("툴바 편집…", systemImage: "slider.horizontal.3")
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            Text("손잡이를 끌어서 옮길 수도 있습니다. 툴바를 길게 누르면 편집할 수 있습니다.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 12)
@@ -239,8 +299,6 @@ struct ToolBarView: View {
         switch tools.current {
         case .pen:
             stack {
-                penTypeMenu
-                separator
                 colorSwatches
                 separator
                 widthChips
@@ -296,27 +354,6 @@ struct ToolBarView: View {
             .pickerStyle(.segmented)
             .fixedSize()
         }
-    }
-
-    /// The selected pen type as an icon; tapping it opens a picker with all four.
-    private var penTypeMenu: some View {
-        Button {
-            showsPenTypes = true
-        } label: {
-            PenIcon(type: tools.settings.pen.inkType)
-                .frame(width: 16, height: 28)
-                .frame(width: 36, height: 36)
-                .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .padding(2)
-                }
-                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("펜 종류: \(tools.settings.pen.inkType.penLabel)")
-        .popover(isPresented: $showsPenTypes) { penTypePicker }
     }
 
     private var penTypePicker: some View {

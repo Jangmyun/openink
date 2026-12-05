@@ -21,6 +21,16 @@
         }
       }
     },
+    "%@: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@"
+          }
+        }
+      }
+    },
     "%lld": {
       "localizations": {
         "en": {
@@ -271,6 +281,16 @@
         }
       }
     },
+    "기본값으로 되돌리기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset to Default"
+          }
+        }
+      }
+    },
     "끌어서 프레임을 옮깁니다. 길게 누르면 메뉴가 열립니다.": {
       "localizations": {
         "en": {
@@ -397,6 +417,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tap again to change the color"
+          }
+        }
+      }
+    },
+    "다시 누르면 펜 종류를 고릅니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap again to choose the pen type"
           }
         }
       }
@@ -1042,11 +1072,22 @@
       }
     },
     "손잡이를 끌어서 옮길 수도 있습니다": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "You can also drag the handle to move it"
+          }
+        }
+      }
+    },
+    "손잡이를 끌어서 옮길 수도 있습니다. 툴바를 길게 누르면 편집할 수 있습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can also drag the handle to move it. Touch and hold the tool bar to edit it."
           }
         }
       }
@@ -1601,6 +1642,16 @@
         }
       }
     },
+    "즐겨찾기 펜": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorite Pens"
+          }
+        }
+      }
+    },
     "즐겨찾기 해제": {
       "localizations": {
         "en": {
@@ -1612,6 +1663,7 @@
       }
     },
     "즐겨찾기에서 제거": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1667,6 +1719,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom"
+          }
+        }
+      }
+    },
+    "체크한 항목이 이 순서대로 툴바에 보입니다. 오른쪽 손잡이를 끌어 순서를 바꾸세요. 펜은 숨길 수 없습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked items appear in the tool bar in this order. Drag the handles on the right to reorder. The pen can’t be hidden."
           }
         }
       }
@@ -1861,6 +1923,46 @@
         }
       }
     },
+    "툴바 편집": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Tool Bar"
+          }
+        }
+      }
+    },
+    "툴바 편집…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Tool Bar…"
+          }
+        }
+      }
+    },
+    "툴바 항목": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tool Bar Items"
+          }
+        }
+      }
+    },
+    "툴바에 보일지 고릅니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose whether it appears in the tool bar"
+          }
+        }
+      }
+    },
     "파일을 읽을 수 없습니다.": {
       "localizations": {
         "en": {
@@ -1962,11 +2064,22 @@
       }
     },
     "펜 종류: %@": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Pen type: %@"
+          }
+        }
+      }
+    },
+    "펜은 숨길 수 없습니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pen can’t be hidden"
           }
         }
       }

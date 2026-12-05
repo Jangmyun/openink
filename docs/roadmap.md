@@ -26,11 +26,12 @@ Gate: writing latency validated in a beta
 
 ### Writing
 - ✅ Tool bar (4 pens, highlighter, stroke and pixel erasers, lasso, undo)
-- ✅ Color and width remembered per tool, pen type popover with icons
+- ✅ Color and width remembered per tool; tap the selected pen again for pen types
 - ✅ Color slots (3 by default, up to 8 with +, tap the selected color again for the picker), recent colors
 - ✅ Pencil double-tap and squeeze (follows the system setting)
 - ✅ Two-finger tap to undo, three-finger tap to redo
 - ✅ Tool bar placement (dock to any edge, or float)
+- ✅ Tool bar editing: touch and hold to show, hide and reorder items
 - ✅ Favorite pens, squeeze palette
 - ✅ Shape snapping (draw and hold)
 - ✅ Zoom window
