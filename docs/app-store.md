@@ -27,7 +27,7 @@ listing is reviewed like code.
 | Age rating | 4+ (no objectionable content, no web access, no user-generated content shared with others) |
 | Support URL | https://github.com/Jangmyun/openink/issues |
 | Marketing URL | https://github.com/Jangmyun/openink |
-| Privacy policy URL | https://github.com/Jangmyun/openink/blob/main/PRIVACY.md |
+| Privacy policy URL | https://github.com/Jangmyun/openink/blob/main/PRIVACY.md (set for each localization: Korean and English) |
 | App privacy | Data not collected |
 | Export compliance | No non-exempt encryption (`ITSAppUsesNonExemptEncryption = NO`) |
 
@@ -103,4 +103,4 @@ the pencil still for half a second.
 
 | Date | Version (build) | What happened |
 | --- | --- | --- |
-| 2026-12-05 | 0.1.0 (1) | App record created, build uploaded; TestFlight internal group "Maintainers" |
+| 2026-12-05 | 0.1.0 (1) | App record created, build uploaded; TestFlight internal group "Maintainers"; submitted for review (release automatically after approval) |
