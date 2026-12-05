@@ -19,7 +19,7 @@ last_verified: 2026-12-05
 - [ ] GitHub settings: turn on private vulnerability reporting; confirm the first CI run (macos-26 runner)
 
 ### Check by hand on a device
-- [ ] Frames: drag a frame's title tab (contents follow on release), touch and hold the tab for the menu, View › Frames › share PDF/PNG
+- [ ] Frames: drag a frame's title tab (contents follow on release), drag the corner handle to resize, touch and hold the tab for the menu, View › Frames › share PDF/PNG
 - [ ] Photos: touch and hold to select, move, resize from each corner; resize then pinch-zoom keeps the size
 - [ ] Text boxes: typing, moving, font sizes
 - [ ] Zoom window: writing with the Pencil

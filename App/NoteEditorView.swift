@@ -223,6 +223,7 @@ private struct NoteEditorContent: View {
                 frames: document.frames,
                 frameActions: FrameActions(
                     move: { document.moveFrame($0, by: $1) },
+                    resize: { document.resizeFrame($0, to: $1) },
                     rename: { id in
                         frameTitle = document.frames.first { $0.id == id }?.title ?? ""
                         renamingFrame = id
@@ -509,7 +510,7 @@ private struct NoteEditorContent: View {
                     pasteImage()
                 }
             }
-            if DebugLaunch.ui == "frames" || DebugLaunch.ui == "frameMove" || DebugLaunch.ui == "frameMenu" {
+            if DebugLaunch.ui == "frames" || DebugLaunch.ui == "frameMove" || DebugLaunch.ui == "frameResize" || DebugLaunch.ui == "frameMenu" {
                 // A frame around the middle of the screen; frameMove then moves it with its ink.
                 try? await Task.sleep(for: .milliseconds(900))
                 if let canvas = tools.canvas, document.frames.isEmpty {
@@ -520,6 +521,10 @@ private struct NoteEditorContent: View {
                 if DebugLaunch.ui == "frameMove", let id = document.frames.first?.id {
                     try? await Task.sleep(for: .milliseconds(1200))
                     document.moveFrame(id, by: CGPoint(x: -150, y: 220))
+                }
+                if DebugLaunch.ui == "frameResize", let id = document.frames.last?.id {
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    document.resizeFrame(id, to: CGSize(width: 500, height: 200))
                 }
                 if DebugLaunch.ui == "frameMenu", let id = document.frames.first?.id {
                     try? await Task.sleep(for: .milliseconds(600))

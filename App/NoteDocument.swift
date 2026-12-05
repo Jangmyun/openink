@@ -221,6 +221,17 @@ final class NoteDocument {
         apply(state, undoName: String(localized: "프레임 이름 변경"))
     }
 
+    /// Changes a frame's size, keeping its top-left corner. Contents don't move.
+    func resizeFrame(_ id: BlockID, to size: CGSize) {
+        guard let index = frames.firstIndex(where: { $0.id == id }) else { return }
+        let minimum = Double(FrameLayerView.minimumSize)
+        var state = canvasState
+        state.frames[index].rect.width = max(size.width, minimum)
+        state.frames[index].rect.height = max(size.height, minimum)
+        guard state.frames[index] != frames[index] else { return }
+        apply(state, undoName: String(localized: "프레임 크기 조절"))
+    }
+
     /// Removes the frame; what was inside stays where it is.
     func deleteFrame(_ id: BlockID) {
         var state = canvasState

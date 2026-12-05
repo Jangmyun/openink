@@ -4,6 +4,8 @@ import UIKit
 /// What the frame layer can ask the note to do with a frame.
 struct FrameActions {
     var move: (BlockID, CGPoint) -> Void = { _, _ in }
+    /// New size in canvas points; the top-left corner stays.
+    var resize: (BlockID, CGSize) -> Void = { _, _ in }
     var rename: (BlockID) -> Void = { _ in }
     var delete: (BlockID) -> Void = { _ in }
     var focus: (BlockID) -> Void = { _ in }
@@ -19,10 +21,14 @@ final class FrameLayerView: UIView {
     private var dark = false
     private let outlines = CAShapeLayer()
     private var tabs: [BlockID: FrameTab] = [:]
+    private var grips: [BlockID: FrameGrip] = [:]
     private var contentOffset: CGPoint = .zero
     private var zoomScale: CGFloat = 1
     /// The frame being dragged and how far, in canvas points.
     private var drag: (id: BlockID, delta: CGPoint)?
+    /// The frame being resized and its live size, in canvas points.
+    private var sizing: (id: BlockID, size: CGSize)?
+    static let minimumSize: CGFloat = 80
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -43,6 +49,8 @@ final class FrameLayerView: UIView {
         for (id, tab) in tabs where !ids.contains(id) {
             tab.removeFromSuperview()
             tabs[id] = nil
+            grips[id]?.removeFromSuperview()
+            grips[id] = nil
         }
         for frame in frames {
             let tab = tabs[frame.id] ?? {
@@ -53,6 +61,14 @@ final class FrameLayerView: UIView {
                 return tab
             }()
             tab.set(title: frame.title, dark: dark)
+            let grip = grips[frame.id] ?? {
+                let grip = FrameGrip(id: frame.id)
+                grip.owner = self
+                addSubview(grip)
+                grips[frame.id] = grip
+                return grip
+            }()
+            grip.set(dark: dark)
         }
         outlines.strokeColor = (dark ? UIColor.white : UIColor.black).withAlphaComponent(0.35).cgColor
         layoutFrames()
@@ -67,6 +83,7 @@ final class FrameLayerView: UIView {
     private func onScreen(_ frame: CanvasFrame) -> CGRect {
         var rect = CGRect(frame.rect)
         if let drag, drag.id == frame.id { rect = rect.offsetBy(dx: drag.delta.x, dy: drag.delta.y) }
+        if let sizing, sizing.id == frame.id { rect.size = sizing.size }
         return CGRect(x: rect.minX * zoomScale - contentOffset.x, y: rect.minY * zoomScale - contentOffset.y,
                       width: rect.width * zoomScale, height: rect.height * zoomScale)
     }
@@ -82,6 +99,10 @@ final class FrameLayerView: UIView {
                 let size = tab.fittingSize(maxWidth: max(rect.width, 80))
                 tab.frame = CGRect(x: rect.minX, y: rect.minY - size.height - 4, width: size.width, height: size.height)
             }
+            if let grip = grips[frame.id] {
+                let side = FrameGrip.side
+                grip.frame = CGRect(x: rect.maxX - side / 2, y: rect.maxY - side / 2, width: side, height: side)
+            }
         }
         outlines.frame = bounds
         outlines.path = path
@@ -90,7 +111,7 @@ final class FrameLayerView: UIView {
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
-        return hit is FrameTab ? hit : nil
+        return hit is FrameTab || hit is FrameGrip ? hit : nil
     }
 
     // MARK: Tab callbacks
@@ -113,6 +134,30 @@ final class FrameLayerView: UIView {
 
     fileprivate func dragCancelled() {
         drag = nil
+        layoutFrames()
+    }
+
+    fileprivate func resizeChanged(_ id: BlockID, translation: CGPoint) {
+        guard let frame = frames.first(where: { $0.id == id }) else { return }
+        let minimum = Self.minimumSize
+        sizing = (id, CGSize(width: max(frame.rect.width + translation.x / zoomScale, minimum),
+                             height: max(frame.rect.height + translation.y / zoomScale, minimum)))
+        layoutFrames()
+    }
+
+    fileprivate func resizeEnded(_ id: BlockID) {
+        guard let sizing, sizing.id == id else { return }
+        self.sizing = nil
+        if let index = frames.firstIndex(where: { $0.id == id }) {
+            frames[index].rect.width = sizing.size.width
+            frames[index].rect.height = sizing.size.height
+        }
+        layoutFrames()
+        actions.resize(id, sizing.size)
+    }
+
+    fileprivate func resizeCancelled() {
+        sizing = nil
         layoutFrames()
     }
 
@@ -189,5 +234,41 @@ private final class FrameTab: UIView, UIContextMenuInteractionDelegate {
         guard let owner else { return nil }
         let id = id
         return UIContextMenuConfiguration(actionProvider: { [weak owner] _ in owner?.menu(for: id) })
+    }
+}
+
+/// The handle on a frame's bottom-right corner: drag to resize.
+private final class FrameGrip: UIView {
+    static let side: CGFloat = 28
+    let id: BlockID
+    weak var owner: FrameLayerView?
+    private let dot = CAShapeLayer()
+
+    init(id: BlockID) {
+        self.id = id
+        super.init(frame: .zero)
+        dot.path = UIBezierPath(ovalIn: CGRect(x: Self.side / 2 - 6, y: Self.side / 2 - 6, width: 12, height: 12)).cgPath
+        dot.lineWidth = 1.5
+        layer.addSublayer(dot)
+        isAccessibilityElement = true
+        accessibilityLabel = String(localized: "프레임 크기 조절")
+        addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(pan(_:))))
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func set(dark: Bool) {
+        dot.fillColor = (dark ? UIColor.black : UIColor.white).cgColor
+        dot.strokeColor = (dark ? UIColor.white : UIColor.black).withAlphaComponent(0.5).cgColor
+    }
+
+    @objc private func pan(_ recognizer: UIPanGestureRecognizer) {
+        guard let owner else { return }
+        switch recognizer.state {
+        case .changed: owner.resizeChanged(id, translation: recognizer.translation(in: owner))
+        case .ended: owner.resizeEnded(id)
+        case .cancelled, .failed: owner.resizeCancelled()
+        default: break
+        }
     }
 }

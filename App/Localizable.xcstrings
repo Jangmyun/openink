@@ -2111,6 +2111,16 @@
         }
       }
     },
+    "프레임 크기 조절": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resize Frame"
+          }
+        }
+      }
+    },
     "프레임에 맞춰 보기": {
       "localizations": {
         "en": {
