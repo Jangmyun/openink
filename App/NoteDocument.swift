@@ -164,6 +164,12 @@ final class NoteDocument {
         textsChanged()
     }
 
+    func setTextStyle(_ id: BlockID, _ style: TextBoxStyle?) {
+        guard let index = texts.firstIndex(where: { $0.id == id }) else { return }
+        texts[index].style = style
+        textsChanged()
+    }
+
     /// Stops editing; a box left empty is removed.
     func endText(_ id: BlockID) {
         guard editingText == id else { return }
@@ -717,7 +723,7 @@ final class NoteDocument {
     private static func loadTexts(from note: Note) -> [CanvasText] {
         let layout = note.kind == .page ? note.pageLayout : nil
         return note.blocks.values.compactMap { block -> CanvasText? in
-            guard case .textBox(let text, let width, let fontSize) = block.content else { return nil }
+            guard case .textBox(let text, let width, let fontSize, let style) = block.content else { return nil }
             let origin: CGPoint
             switch block.placement {
             case .canvas(let point):
@@ -728,7 +734,7 @@ final class NoteDocument {
             case .flow:
                 return nil
             }
-            return CanvasText(id: block.id, text: text, origin: origin, width: width, fontSize: fontSize)
+            return CanvasText(id: block.id, text: text, origin: origin, width: width, fontSize: fontSize, style: style)
         }
         .sorted { $0.id.description < $1.id.description }
     }
@@ -747,7 +753,7 @@ final class NoteDocument {
                 placement = .canvas(origin: Point(x: text.origin.x, y: text.origin.y))
             }
             try note.insert(Block(id: text.id, placement: placement,
-                                  content: .textBox(text: text.text, width: text.width, fontSize: text.fontSize)))
+                                  content: .textBox(text: text.text, width: text.width, fontSize: text.fontSize, style: text.style)))
         }
     }
 

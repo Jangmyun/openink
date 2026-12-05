@@ -79,7 +79,7 @@ Gate: App Store release
 - ⬜ Mind map blocks
 - ⬜ Flowchart and diagram blocks
 - ⬜ Table and database blocks
-- ⬜ Math (LaTeX) and code blocks
+- 🚧 Math (LaTeX) and code blocks — code: text boxes in a code style (monospaced, tinted, no autocorrect); LaTeX planned
 - ⬜ FigJam-style board elements
 - ⬜ Audio recording synced with ink, dictation
 - ⬜ Text document format

@@ -42,6 +42,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var onChangeText: ((BlockID, String) -> Void)? = nil
     var onMoveText: ((BlockID, CGPoint) -> Void)? = nil
     var onTextFontSize: ((BlockID, CGFloat) -> Void)? = nil
+    var onTextStyle: ((BlockID, TextBoxStyle?) -> Void)? = nil
     var onEndText: ((BlockID) -> Void)? = nil
     /// The page under the middle of the screen, for page notes.
     var onVisiblePage: ((Int) -> Void)? = nil
@@ -132,6 +133,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         editor.onMove = onMoveText
         editor.onEnd = onEndText
         editor.onFontSize = onTextFontSize
+        editor.onStyle = onTextStyle
         let edited = editingText.flatMap { id in texts.first { $0.id == id } }
         if edited?.id != editor.editing?.id { editor.edit(edited, color: textColor) }
         container.imageView.show(images, url: imageURL)

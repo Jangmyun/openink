@@ -1863,6 +1863,16 @@
         }
       }
     },
+    "코드": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        }
+      }
+    },
     "크게": {
       "localizations": {
         "en": {

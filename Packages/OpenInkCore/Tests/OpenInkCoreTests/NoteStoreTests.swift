@@ -301,4 +301,12 @@ import Testing
         #expect(try spaced.restore(from: other.directory) == 0)   // already there: not copied again
         #expect(FileManager.default.fileExists(atPath: spaced.thumbnailURL(for: note.id).path(percentEncoded: false)))
     }
+
+    /// Code boxes keep their style; text boxes saved before styles existed read as plain.
+    @Test func textBoxStyleRoundTripsAndOldBoxesStayPlain() throws {
+        let code = BlockContent.textBox(text: "let x = 1", width: 300, fontSize: 18, style: .code)
+        #expect(try JSONDecoder().decode(BlockContent.self, from: JSONEncoder().encode(code)) == code)
+        let old = Data(#"{"textBox":{"text":"hi","width":200,"fontSize":20}}"#.utf8)
+        #expect(try JSONDecoder().decode(BlockContent.self, from: old) == .textBox(text: "hi", width: 200, fontSize: 20, style: nil))
+    }
 }

@@ -17,7 +17,7 @@ import Testing
     }
 
     private func textBox(_ note: Note) -> [String] {
-        note.blocks.values.compactMap { if case .textBox(let text, _, _) = $0.content { text } else { nil } }.sorted()
+        note.blocks.values.compactMap { if case .textBox(let text, _, _, _) = $0.content { text } else { nil } }.sorted()
     }
 
     @Test func editsInDifferentTilesBothSurvive() throws {
@@ -52,7 +52,7 @@ import Testing
         let result = NoteMerge.merge(base: b, local: l, remote: r)
         #expect(result.conflicts == 1)
         #expect(textBox(result.note) == ["hello from Mac", "hello from iPad"])
-        #expect(result.note[id].map { if case .textBox(let t, _, _) = $0.content { t } else { "" } } == "hello from iPad")
+        #expect(result.note[id].map { if case .textBox(let t, _, _, _) = $0.content { t } else { "" } } == "hello from iPad")
         // The tree stays consistent.
         for block in result.note.blocks.values where block.id != result.note.rootID {
             #expect(result.note[block.parent!]?.children.contains(block.id) == true)

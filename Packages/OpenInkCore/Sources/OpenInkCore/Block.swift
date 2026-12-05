@@ -58,8 +58,9 @@ public enum BlockContent: Codable, Hashable, Sendable {
     case frame(title: String, size: Rect)
     /// A picture stored as a file in the note's folder, shown at `size`.
     case image(file: String, size: Size)
-    /// Typed text in a box `width` points wide that grows downward.
-    case textBox(text: String, width: Double, fontSize: Double)
+    /// Typed text in a box `width` points wide that grows downward. `style`
+    /// is absent in notes written before styles existed (plain text).
+    case textBox(text: String, width: Double, fontSize: Double, style: TextBoxStyle? = nil)
 }
 
 public struct Block: Codable, Hashable, Sendable, Identifiable {
@@ -76,4 +77,11 @@ public struct Block: Codable, Hashable, Sendable, Identifiable {
         self.placement = placement
         self.content = content
     }
+}
+
+/// How a text box's text is set.
+public enum TextBoxStyle: String, Codable, Hashable, Sendable {
+    case plain
+    /// Monospaced on a tinted background, for code.
+    case code
 }

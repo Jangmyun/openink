@@ -226,6 +226,7 @@ private struct NoteEditorContent: View {
                 onChangeText: { document.changeText($0, to: $1) },
                 onMoveText: { document.moveText($0, to: $1) },
                 onTextFontSize: { document.setTextFontSize($0, $1) },
+                onTextStyle: { document.setTextStyle($0, $1) },
                 onEndText: { document.endText($0) },
                 onVisiblePage: { document.visiblePageChanged($0) },
                 zoomWindow: showsZoomWindow,
@@ -494,6 +495,16 @@ private struct NoteEditorContent: View {
                 if let id = document.editingText { document.setTextFontSize(id, 30) }
                 document.addText(at: CGPoint(x: center.x, y: center.y + 150))
                 if let id = document.editingText { document.changeText(id, to: "편집 중인 상자") }
+            }
+            if DebugLaunch.ui == "codeBox" {
+                try? await Task.sleep(for: .milliseconds(1200))
+                let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+                document.addText(at: CGPoint(x: center.x, y: center.y - 250))
+                if let id = document.editingText {
+                    document.changeText(id, to: "func greet(_ name: String) -> String {\n    \"Hello, \\(name)!\"\n}")
+                    document.setTextStyle(id, .code)
+                    document.endText(id)
+                }
             }
             if DebugLaunch.ui == "image" {
                 try? await Task.sleep(for: .milliseconds(1200))

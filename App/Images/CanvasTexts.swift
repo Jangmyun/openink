@@ -9,13 +9,20 @@ struct CanvasText: Identifiable, Equatable, Sendable {
     var origin: CGPoint
     var width: CGFloat
     var fontSize: CGFloat
+    var style: TextBoxStyle? = nil
+
+    var isCode: Bool { style == .code }
 
     static let defaultWidth: CGFloat = 420
     static let defaultFontSize: CGFloat = 22
 
     nonisolated func font(scale: CGFloat = 1) -> UIFont {
-        UIFont.systemFont(ofSize: fontSize * scale)
+        isCode ? UIFont.monospacedSystemFont(ofSize: fontSize * 0.85 * scale, weight: .regular)
+               : UIFont.systemFont(ofSize: fontSize * scale)
     }
+
+    /// Background behind code, readable on light and dark paper.
+    nonisolated static let codeBackground = UIColor.gray.withAlphaComponent(0.14)
 
     /// Frame at 100% zoom, sized to the text (at least one line).
     nonisolated var frame: CGRect {
@@ -29,6 +36,12 @@ struct CanvasText: Identifiable, Equatable, Sendable {
     nonisolated func draw(in region: CGRect, scale: CGFloat, color: UIColor) {
         let rect = CGRect(x: (origin.x - region.minX) * scale, y: (origin.y - region.minY) * scale,
                           width: width * scale, height: frame.height * scale + 4)
+        if isCode {
+            Self.codeBackground.setFill()
+            UIBezierPath(roundedRect: CGRect(x: rect.minX - 8 * scale, y: rect.minY - 6 * scale,
+                                             width: rect.width + 16 * scale, height: frame.height * scale + 12 * scale),
+                         cornerRadius: 6 * scale).fill()
+        }
         (text as NSString).draw(with: rect, options: [.usesLineFragmentOrigin],
                                 attributes: [.font: font(scale: scale), .foregroundColor: color], context: nil)
     }
@@ -38,6 +51,7 @@ struct CanvasText: Identifiable, Equatable, Sendable {
 final class TextLayerView: UIView {
     private let content = UIView()
     private var labels: [BlockID: UILabel] = [:]
+    private var backgrounds: [BlockID: UIView] = [:]
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -54,6 +68,8 @@ final class TextLayerView: UIView {
         for (id, label) in labels where !ids.contains(id) {
             label.removeFromSuperview()
             labels[id] = nil
+            backgrounds[id]?.removeFromSuperview()
+            backgrounds[id] = nil
         }
         for text in texts {
             let label = labels[text.id] ?? {
@@ -66,6 +82,17 @@ final class TextLayerView: UIView {
             label.text = text.text
             label.font = text.font()
             label.textColor = color
+            // Code sits on a tinted panel a little larger than the text (same as in exports).
+            let panel = backgrounds[text.id] ?? {
+                let panel = UIView()
+                panel.backgroundColor = CanvasText.codeBackground
+                panel.layer.cornerRadius = 6
+                content.insertSubview(panel, at: 0)
+                backgrounds[text.id] = panel
+                return panel
+            }()
+            panel.frame = text.frame.insetBy(dx: -8, dy: -6)
+            panel.isHidden = !text.isCode || text.id == editing
             label.frame = text.frame
             label.isHidden = text.id == editing
         }
@@ -89,6 +116,7 @@ final class TextEditingView: UIView, UITextViewDelegate {
     /// The box moved or grew on screen.
     var onLayout: (() -> Void)?
     var onFontSize: ((BlockID, CGFloat) -> Void)?
+    var onStyle: ((BlockID, TextBoxStyle?) -> Void)?
 
     static let fontSizes: [(name: String, size: CGFloat)] = [(String(localized: "작게"), 16), (String(localized: "보통"), 22), (String(localized: "크게"), 30), (String(localized: "제목"), 40)]
 
@@ -144,8 +172,13 @@ final class TextEditingView: UIView, UITextViewDelegate {
                 self?.setFontSize(option.size)
             }
         }
+        let code = UIAction(title: String(localized: "코드"), image: UIImage(systemName: "chevron.left.forwardslash.chevron.right"),
+                            state: editing.isCode ? .on : .off) { [weak self] _ in
+            self?.setStyle(editing.isCode ? nil : .code)
+        }
         styleButton.menu = UIMenu(children: [
             UIMenu(title: String(localized: "글자 크기"), options: .displayInline, children: sizes),
+            UIMenu(options: .displayInline, children: [code]),
             UIAction(title: String(localized: "상자 삭제"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                 self?.deleteBox()
             },
@@ -159,6 +192,26 @@ final class TextEditingView: UIView, UITextViewDelegate {
         updateMenu()
         onFontSize?(id, size)
         onLayout?()
+    }
+
+    private func setStyle(_ style: TextBoxStyle?) {
+        guard let id = editing?.id else { return }
+        editing?.style = style
+        applyStyle()
+        layout()
+        updateMenu()
+        onStyle?(id, style)
+        onLayout?()
+    }
+
+    /// Code boxes edit on their tinted background, without autocorrection.
+    private func applyStyle() {
+        let code = editing?.isCode ?? false
+        textView.backgroundColor = code ? CanvasText.codeBackground : .clear
+        textView.autocorrectionType = code ? .no : .default
+        textView.autocapitalizationType = code ? .none : .sentences
+        textView.smartQuotesType = code ? .no : .default
+        textView.smartDashesType = code ? .no : .default
     }
 
     /// An emptied box is removed when editing ends.
@@ -183,6 +236,7 @@ final class TextEditingView: UIView, UITextViewDelegate {
         }
         if started || textView.text != text.text { textView.text = text.text }
         textView.textColor = color
+        applyStyle()
         layout()
         updateMenu()
         if started {
