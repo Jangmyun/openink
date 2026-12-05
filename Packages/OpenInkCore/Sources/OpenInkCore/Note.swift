@@ -162,7 +162,10 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
 /// listing never decodes stroke data.
 public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     /// 1: first format. 2: ink points packed as Float32 (decision 0019).
-    public static let currentFormatVersion = 2
+    /// 3: table blocks, which 0.1.0 can't read. Versions after that keep
+    /// block kinds they don't know (`BlockContent.unknown`), so new kinds
+    /// no longer need a bump.
+    public static let currentFormatVersion = 3
 
     public var formatVersion: Int
     public let id: UUID
@@ -220,9 +223,16 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
 
 extension Note {
     public var metadata: NoteMetadata {
-        NoteMetadata(formatVersion: NoteMetadata.currentFormatVersion, id: id, title: title, kind: kind, paper: paper,
+        NoteMetadata(formatVersion: formatVersion, id: id, title: title, kind: kind, paper: paper,
                      folderID: folderID, isFavorite: isFavorite, recognizedText: recognizedText, pdfText: pdfText,
                      tags: tags, createdAt: createdAt, updatedAt: updatedAt)
+    }
+}
+
+extension Note {
+    /// The oldest format that can read this note: 3 if it has a table, else 2.
+    public var formatVersion: Int {
+        blocks.values.contains { if case .table = $0.content { true } else { false } } ? 3 : 2
     }
 }
 

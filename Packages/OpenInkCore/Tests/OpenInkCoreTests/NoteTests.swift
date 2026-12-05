@@ -98,16 +98,16 @@ import Testing
 
     /// A block kind from a newer version survives being read, saved and read again.
     @Test func unknownBlockKindsArePreserved() throws {
-        let future = #"{"table":{"columns":[120,80],"rows":[["a","b"],["c",null]],"header":true}}"#
+        let future = #"{"mindMap":{"columns":[120,80],"rows":[["a","b"],["c",null]],"header":true}}"#
         let content = try JSONDecoder().decode(BlockContent.self, from: Data(future.utf8))
         guard case .unknown(let kind, _) = content else { Issue.record("not unknown: \(content)"); return }
-        #expect(kind == "table")
+        #expect(kind == "mindMap")
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let again = try JSONDecoder().decode(BlockContent.self, from: encoder.encode(content))
         #expect(again == content)
         #expect(String(decoding: try encoder.encode(content), as: UTF8.self)
-                == #"{"table":{"columns":[120,80],"header":true,"rows":[["a","b"],["c",null]]}}"#)
+                == #"{"mindMap":{"columns":[120,80],"header":true,"rows":[["a","b"],["c",null]]}}"#)
 
         // A whole note with such a block opens and keeps it.
         var note = Note(title: "Future", kind: .infinite)

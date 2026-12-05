@@ -65,6 +65,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
     /// Typed text in a box `width` points wide that grows downward. `style`
     /// is absent in notes written before styles existed (plain text).
     case textBox(text: String, width: Double, fontSize: Double, style: TextBoxStyle? = nil)
+    /// A grid of typed cells.
+    case table(TableContent)
     /// A block kind from a newer version, kept as it was read.
     case unknown(kind: String, payload: JSONValue)
 
@@ -96,6 +98,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
         case "image":
             let c = try outer.nestedContainer(keyedBy: Fields.self, forKey: key)
             self = .image(file: try c.decode(String.self, forKey: .file), size: try c.decode(Size.self, forKey: .size))
+        case "table":
+            self = .table(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(TableContent.self, forKey: ._0))
         case "textBox":
             let c = try outer.nestedContainer(keyedBy: Fields.self, forKey: key)
             self = .textBox(text: try c.decode(String.self, forKey: .text), width: try c.decode(Double.self, forKey: .width),
@@ -129,6 +133,9 @@ public enum BlockContent: Codable, Hashable, Sendable {
             try c.encode(width, forKey: .width)
             try c.encode(fontSize, forKey: .fontSize)
             try c.encodeIfPresent(style, forKey: .style)
+        case .table(let table):
+            var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("table"))
+            try c.encode(table, forKey: ._0)
         case .unknown(let kind, let payload):
             try outer.encode(payload, forKey: Key(kind))
         }
