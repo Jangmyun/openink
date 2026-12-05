@@ -39,7 +39,7 @@ import Testing
     }
 
     @Test func recognizesCircle() {
-        guard case .ellipse(_, let rx, let ry)? = ShapeRecognizer.recognize(handEllipse(rx: 100, ry: 104)) else {
+        guard case .ellipse(_, let rx, let ry, _)? = ShapeRecognizer.recognize(handEllipse(rx: 100, ry: 104)) else {
             Issue.record("not an ellipse"); return
         }
         #expect(rx == ry)
@@ -47,7 +47,7 @@ import Testing
     }
 
     @Test func recognizesEllipse() {
-        guard case .ellipse(_, let rx, let ry)? = ShapeRecognizer.recognize(handEllipse(rx: 160, ry: 80)) else {
+        guard case .ellipse(_, let rx, let ry, _)? = ShapeRecognizer.recognize(handEllipse(rx: 160, ry: 80)) else {
             Issue.record("not an ellipse"); return
         }
         #expect(rx > ry * 1.5)
@@ -88,5 +88,32 @@ import Testing
         let square = ShapeRecognizer.outline(of: .polygon([.zero, Point(x: 100, y: 0), Point(x: 100, y: 100), Point(x: 0, y: 100)]))
         #expect(square.first == square.last)
         #expect(square.count > 90)
+    }
+
+    /// A long ellipse drawn on a slant (like a hand-drawn oval at -35°) stays an ellipse with that tilt.
+    @Test func recognizesTiltedEllipse() throws {
+        let tilt = -35 * Double.pi / 180
+        let points = handEllipse(rx: 180, ry: 60).map { p -> Point in
+            let x = p.x - 300, y = p.y - 300
+            return Point(x: 300 + x * cos(tilt) - y * sin(tilt), y: 300 + x * sin(tilt) + y * cos(tilt))
+        }
+        guard case .ellipse(let center, let rx, let ry, let rotation)? = ShapeRecognizer.recognize(points) else {
+            Issue.record("not an ellipse: \(String(describing: ShapeRecognizer.recognize(points)))"); return
+        }
+        #expect(abs(center.x - 300) < 8 && abs(center.y - 300) < 8)
+        #expect(abs(rx - 180) < 10 && abs(ry - 60) < 10)
+        // The axis direction is the same line either way round.
+        let degrees = (rotation * 180 / .pi).truncatingRemainder(dividingBy: 180)
+        #expect(abs(degrees + 35) < 4 || abs(degrees - 145) < 4)
+    }
+
+    @Test func nearlyLevelEllipseIsLevelled() throws {
+        let tilt = 4 * Double.pi / 180
+        let points = handEllipse(rx: 160, ry: 80).map { p -> Point in
+            let x = p.x - 300, y = p.y - 300
+            return Point(x: 300 + x * cos(tilt) - y * sin(tilt), y: 300 + x * sin(tilt) + y * cos(tilt))
+        }
+        guard case .ellipse(_, _, _, let rotation)? = ShapeRecognizer.recognize(points) else { Issue.record("not an ellipse"); return }
+        #expect(abs(rotation.truncatingRemainder(dividingBy: .pi / 2)) < 1e-9)
     }
 }

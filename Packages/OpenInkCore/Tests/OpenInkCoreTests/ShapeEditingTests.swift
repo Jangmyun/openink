@@ -35,4 +35,11 @@ import Testing
         let line = RecognizedShape.line(Point(x: 0, y: 10), Point(x: 100, y: 10))
         #expect(line.moved(by: Point(x: 5, y: 5)) == .line(Point(x: 5, y: 15), Point(x: 105, y: 15)))
     }
+
+    @Test func stretchedTiltedEllipseFillsTheNewBounds() {
+        let tilted = RecognizedShape.ellipse(center: Point(x: 0, y: 0), radiusX: 100, radiusY: 30, rotation: .pi / 5)
+        let target = Rect(x: 10, y: 20, width: 300, height: 120)
+        let b = tilted.mapped(from: tilted.bounds, to: target).bounds
+        #expect(abs(b.minX - 10) < 0.01 && abs(b.minY - 20) < 0.01 && abs(b.width - 300) < 0.01 && abs(b.height - 120) < 0.01)
+    }
 }

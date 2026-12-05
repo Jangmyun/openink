@@ -84,16 +84,58 @@ final class HoldToSnapRecognizer: UIGestureRecognizer {
     }
 }
 
-/// How a shape stroke looks: taken from the pen in use.
+/// How a shape stroke looks. PencilKit doesn't draw a point at the tool's
+/// width: a pencil at width 4 draws points about 1.5 pt wide at half opacity,
+/// for example. So the look is copied from a real stroke of the same pen.
 struct ShapeStyle {
+    struct Sample {
+        var size: CGSize
+        var opacity: CGFloat
+        var force: CGFloat
+        var azimuth: CGFloat
+        var altitude: CGFloat
+
+        /// Typical values along a stroke (medians, so the ends don't skew them).
+        init?(_ stroke: PKStroke) {
+            let points = Array(stroke.path)
+            guard !points.isEmpty else { return nil }
+            func median(_ values: [CGFloat]) -> CGFloat { values.sorted()[values.count / 2] }
+            let scale = sqrt(abs(stroke.transform.a * stroke.transform.d - stroke.transform.b * stroke.transform.c))
+            size = CGSize(width: median(points.map(\.size.width)) * scale, height: median(points.map(\.size.height)) * scale)
+            opacity = median(points.map(\.opacity))
+            force = median(points.map(\.force))
+            azimuth = median(points.map(\.azimuth))
+            altitude = median(points.map(\.altitude))
+        }
+
+        /// A guess for a pen nothing has been drawn with yet.
+        init(ink: PKInk.InkType, width: CGFloat) {
+            switch ink {
+            case .pencil, .crayon:
+                size = CGSize(width: width * 0.4, height: width * 0.4)
+                opacity = 0.5
+            default:
+                size = CGSize(width: width, height: width)
+                opacity = 1
+            }
+            force = 1
+            azimuth = 0
+            altitude = .pi / 3
+        }
+    }
+
     var ink: PKInk
-    var width: CGFloat
+    var sample: Sample
+
+    /// Line width to preview the shape with.
+    var width: CGFloat { sample.size.width }
 
     func stroke(_ shape: RecognizedShape, creationDate: Date = .now) -> PKStroke {
         let outline = ShapeRecognizer.outline(of: shape, spacing: 3)
         let points = outline.enumerated().map { index, point in
             PKStrokePoint(location: CGPoint(x: point.x, y: point.y), timeOffset: 0.004 * Double(index),
-                          size: CGSize(width: width, height: width), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+                          size: sample.size, opacity: sample.opacity, force: sample.force,
+                          azimuth: sample.azimuth, altitude: sample.altitude)
         }
         return PKStroke(ink: ink, path: PKStrokePath(controlPoints: points, creationDate: creationDate))
     }
@@ -103,10 +145,9 @@ extension PKStroke {
     /// This stroke redrawn as a clean shape, or `nil` if it isn't one.
     func snappedToShape() -> PKStroke? {
         let points = path.map { $0.location.applying(transform) }
-        guard let shape = ShapeRecognizer.recognize(points.map { Point(x: $0.x, y: $0.y) }) else { return nil }
-        let samples = Array(path)
-        let width = samples.map(\.size.width).reduce(0, +) / CGFloat(max(samples.count, 1))
-        return ShapeStyle(ink: ink, width: width).stroke(shape, creationDate: path.creationDate)
+        guard let shape = ShapeRecognizer.recognize(points.map { Point(x: $0.x, y: $0.y) }),
+              let sample = ShapeStyle.Sample(self) else { return nil }
+        return ShapeStyle(ink: ink, sample: sample).stroke(shape, creationDate: path.creationDate)
     }
 }
 

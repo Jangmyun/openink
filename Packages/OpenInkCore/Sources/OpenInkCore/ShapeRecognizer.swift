@@ -5,7 +5,8 @@ public enum RecognizedShape: Equatable, Sendable {
     case line(Point, Point)
     /// Closed polygon (triangle, rectangle, …), corners in drawing order.
     case polygon([Point])
-    case ellipse(center: Point, radiusX: Double, radiusY: Double)
+    /// `rotation` (radians) turns the x radius away from the horizontal.
+    case ellipse(center: Point, radiusX: Double, radiusY: Double, rotation: Double = 0)
 }
 
 /// Recognizes lines, polygons and ellipses in a stroke's centerline. Used
@@ -31,20 +32,22 @@ public enum ShapeRecognizer {
         let polygonError = polygon.count >= 3 && polygon.count <= 6
             ? meanDistance(points, toPolygon: polygon) / diagonal : .infinity
 
-        let center = Point(x: bounds.minX + bounds.width / 2, y: bounds.minY + bounds.height / 2)
-        var radiusX = bounds.width / 2, radiusY = bounds.height / 2
-        let ellipseError = radiusX > 0 && radiusY > 0
-            ? meanEllipseDistance(points, center: center, radiusX: radiusX, radiusY: radiusY) / diagonal : .infinity
+        // Ellipse along the stroke's main axes, so tilted ellipses are found too.
+        var fit = fitEllipse(points)
+        let ellipseError = fit.map { meanEllipseDistance(points, $0) / diagonal } ?? .infinity
 
         let threshold = 0.035
-        if ellipseError < polygonError, ellipseError < threshold {
-            // Nearly round: make it a circle.
-            if max(radiusX, radiusY) / min(radiusX, radiusY) < 1.15 {
-                let radius = (radiusX + radiusY) / 2
-                radiusX = radius
-                radiusY = radius
+        if var ellipse = fit, ellipseError < polygonError, ellipseError < threshold {
+            if max(ellipse.radiusX, ellipse.radiusY) / min(ellipse.radiusX, ellipse.radiusY) < 1.15 {
+                // Nearly round: make it a circle.
+                let radius = (ellipse.radiusX + ellipse.radiusY) / 2
+                ellipse = EllipseFit(center: ellipse.center, radiusX: radius, radiusY: radius, rotation: 0)
+            } else if let level = levelRotation(ellipse.rotation) {
+                // Nearly level or upright: make it exactly so.
+                ellipse.rotation = level
             }
-            return .ellipse(center: center, radiusX: radiusX, radiusY: radiusY)
+            fit = ellipse
+            return .ellipse(center: ellipse.center, radiusX: ellipse.radiusX, radiusY: ellipse.radiusY, rotation: ellipse.rotation)
         }
         if polygonError < threshold {
             return .polygon(squared(polygon))
@@ -60,7 +63,7 @@ public enum ShapeRecognizer {
             return resample([a, b], spacing: spacing)
         case .polygon(let corners):
             return resample(corners + [corners[0]], spacing: spacing)
-        case .ellipse(let center, let rx, let ry):
+        case .ellipse(let center, let rx, let ry, let rotation):
             // Ramanujan's approximation.
             let product: Double = (3 * rx + ry) * (rx + 3 * ry)
             let circumference: Double = Double.pi * (3 * (rx + ry) - product.squareRoot())
@@ -68,7 +71,9 @@ public enum ShapeRecognizer {
             return (0...count).map { i in
                 // Start at the top so the stroke closes there.
                 let angle = -Double.pi / 2 + 2 * Double.pi * Double(i) / Double(count)
-                return Point(x: center.x + rx * cos(angle), y: center.y + ry * sin(angle))
+                let x = rx * cos(angle), y = ry * sin(angle)
+                return Point(x: center.x + x * cos(rotation) - y * sin(rotation),
+                             y: center.y + x * sin(rotation) + y * cos(rotation))
             }
         }
     }
@@ -159,11 +164,51 @@ public enum ShapeRecognizer {
         return total / Double(points.count)
     }
 
-    static func meanEllipseDistance(_ points: [Point], center: Point, radiusX: Double, radiusY: Double) -> Double {
-        let mean = (radiusX + radiusY) / 2
+    struct EllipseFit {
+        var center: Point
+        var radiusX: Double
+        var radiusY: Double
+        var rotation: Double
+    }
+
+    /// The ellipse along the points' principal axes (from their covariance),
+    /// sized to their extent along each axis.
+    static func fitEllipse(_ points: [Point]) -> EllipseFit? {
+        let n = Double(points.count)
+        let mx = points.map(\.x).reduce(0, +) / n, my = points.map(\.y).reduce(0, +) / n
+        var sxx = 0.0, syy = 0.0, sxy = 0.0
+        for p in points {
+            sxx += (p.x - mx) * (p.x - mx); syy += (p.y - my) * (p.y - my); sxy += (p.x - mx) * (p.y - my)
+        }
+        let rotation = 0.5 * atan2(2 * sxy, sxx - syy)
+        let c = cos(rotation), s = sin(rotation)
+        var minU = Double.infinity, maxU = -Double.infinity, minV = Double.infinity, maxV = -Double.infinity
+        for p in points {
+            let u = (p.x - mx) * c + (p.y - my) * s
+            let v = -(p.x - mx) * s + (p.y - my) * c
+            minU = min(minU, u); maxU = max(maxU, u); minV = min(minV, v); maxV = max(maxV, v)
+        }
+        let rx = (maxU - minU) / 2, ry = (maxV - minV) / 2
+        guard rx > 0, ry > 0 else { return nil }
+        // Center of the extent, back in drawing coordinates.
+        let cu = (maxU + minU) / 2, cv = (maxV + minV) / 2
+        return EllipseFit(center: Point(x: mx + cu * c - cv * s, y: my + cu * s + cv * c), radiusX: rx, radiusY: ry, rotation: rotation)
+    }
+
+    /// 0 or π/2 when `rotation` is within 8° of level or upright.
+    static func levelRotation(_ rotation: Double) -> Double? {
+        let quarter = Double.pi / 2
+        let nearest = (rotation / quarter).rounded() * quarter
+        return abs(rotation - nearest) < 8 * .pi / 180 ? nearest : nil
+    }
+
+    static func meanEllipseDistance(_ points: [Point], _ e: EllipseFit) -> Double {
+        let mean = (e.radiusX + e.radiusY) / 2
+        let c = cos(e.rotation), s = sin(e.rotation)
         let total = points.reduce(0.0) { sum, p in
-            let r = hypot((p.x - center.x) / radiusX, (p.y - center.y) / radiusY)
-            return sum + abs(r - 1) * mean
+            let u = (p.x - e.center.x) * c + (p.y - e.center.y) * s
+            let v = -(p.x - e.center.x) * s + (p.y - e.center.y) * c
+            return sum + abs(hypot(u / e.radiusX, v / e.radiusY) - 1) * mean
         }
         return total / Double(points.count)
     }

@@ -252,6 +252,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
             let count = canvasView.drawing.strokes.count
             if count > strokeCount {
                 tools.noteColorUsed()
+                if !changingShape, liveShape == nil { rememberLook(of: canvasView) }
             }
             strokeCount = count
             // Any change but the shape's own (a new stroke, undo, erasing) ends the shape edit.
@@ -301,14 +302,39 @@ struct InfiniteCanvasView: UIViewRepresentable {
             feedback.prepare()
         }
 
+        /// How the newest stroke of each pen and width looked, so a shape drawn
+        /// with that pen looks the same.
+        private var looks: [String: ShapeStyle.Sample] = [:]
+
+        private func lookKey(_ tool: PKInkingTool) -> String { "\(tool.inkType.rawValue)|\(tool.width)" }
+
+        private func rememberLook(of canvas: PKCanvasView) {
+            guard let tool = canvas.tool as? PKInkingTool, let stroke = canvas.drawing.strokes.last,
+                  stroke.ink.inkType == tool.inkType, let sample = ShapeStyle.Sample(stroke) else { return }
+            looks[lookKey(tool)] = sample
+        }
+
+        /// The look of this pen: from a stroke just drawn with it, else the
+        /// newest stroke in the note with the same ink, else a guess.
+        private func sample(for tool: PKInkingTool, in canvas: PKCanvasView) -> ShapeStyle.Sample {
+            if let look = looks[lookKey(tool)] { return look }
+            if let stroke = canvas.drawing.strokes.last(where: { $0.ink.inkType == tool.inkType }),
+               let sample = ShapeStyle.Sample(stroke) { return sample }
+            return ShapeStyle.Sample(ink: tool.inkType, width: tool.width)
+        }
+
         /// A point in the canvas view's coordinates → drawing coordinates.
         private func drawingPoint(_ point: CGPoint, _ canvas: PKCanvasView) -> Point {
             Point(x: point.x / canvas.zoomScale, y: point.y / canvas.zoomScale)
         }
 
-        /// Ink as PencilKit shows it on this paper.
-        private func displayColor(_ ink: PKInk, on canvas: PKCanvasView) -> UIColor {
-            canvas.overrideUserInterfaceStyle == .dark ? PKInkingTool.convertColor(ink.color, from: .light, to: .dark) : ink.color
+        /// The shape's ink as PencilKit shows it on this paper, for the preview.
+        private func previewColor(_ style: ShapeStyle, on canvas: PKCanvasView) -> UIColor {
+            let color = canvas.overrideUserInterfaceStyle == .dark
+                ? PKInkingTool.convertColor(style.ink.color, from: .light, to: .dark) : style.ink.color
+            var alpha: CGFloat = 1
+            color.getRed(nil, green: nil, blue: nil, alpha: &alpha)
+            return color.withAlphaComponent(alpha * style.sample.opacity)
         }
 
         /// The pencil is held still mid-stroke: if the stroke so far is a
@@ -321,10 +347,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
             // Cancels the stroke in progress.
             canvas.drawingGestureRecognizer.isEnabled = false
             canvas.drawingGestureRecognizer.isEnabled = true
-            let style = ShapeStyle(ink: tool.ink, width: tool.width)
+            let style = ShapeStyle(ink: tool.ink, sample: sample(for: tool, in: canvas))
             shapeStyle = style
             liveShape = (shape, shape, hold, count)
-            container?.shapeEditor.preview(shape, color: displayColor(style.ink, on: canvas), width: style.width)
+            container?.shapeEditor.preview(shape, color: previewColor(style, on: canvas), width: style.width)
             feedback.alignmentOccurred(at: location)
             return true
         }
@@ -333,7 +359,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
             guard var live = liveShape, let style = shapeStyle, let canvas = container?.canvas else { return }
             live.current = live.original.dragged(from: live.hold, to: point)
             liveShape = live
-            container?.shapeEditor.preview(live.current, color: displayColor(style.ink, on: canvas), width: style.width)
+            container?.shapeEditor.preview(live.current, color: previewColor(style, on: canvas), width: style.width)
         }
 
         /// The pencil lifted: the shape becomes a stroke and stays selected.
@@ -365,7 +391,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
             canvas.drawing = lifted
             changingShape = false
             if let style = shapeStyle {
-                container?.shapeEditor.preview(selected.shape, color: displayColor(style.ink, on: canvas), width: style.width)
+                container?.shapeEditor.preview(selected.shape, color: previewColor(style, on: canvas), width: style.width)
                 container?.shapeEditor.select(selected.shape)
             }
         }
@@ -410,7 +436,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
             let c = canvas.visibleCenter
             let rect = RecognizedShape.polygon([Point(x: c.x - 150, y: c.y - 100), Point(x: c.x + 150, y: c.y - 100),
                                                 Point(x: c.x + 150, y: c.y + 100), Point(x: c.x - 150, y: c.y + 100)])
-            shapeStyle = ShapeStyle(ink: tool.ink, width: tool.width)
+            shapeStyle = ShapeStyle(ink: tool.ink, sample: sample(for: tool, in: canvas))
             liveShape = (rect, rect, Point(x: c.x + 150, y: c.y + 100), canvas.drawing.strokes.count)
             adjustLive(to: Point(x: c.x + 220, y: c.y + 140))
             placeLive(in: canvas)

@@ -7,11 +7,14 @@ extension RecognizedShape {
     public var bounds: Rect {
         switch self {
         case .line(let a, let b):
-            Rect.bounding([a, b])!
+            return Rect.bounding([a, b])!
         case .polygon(let corners):
-            Rect.bounding(corners) ?? .zero
-        case .ellipse(let c, let rx, let ry):
-            Rect(x: c.x - rx, y: c.y - ry, width: 2 * rx, height: 2 * ry)
+            return Rect.bounding(corners) ?? .zero
+        case .ellipse(let c, let rx, let ry, let rotation):
+            // Half extents of a turned ellipse.
+            let w = ((rx * cos(rotation)) * (rx * cos(rotation)) + (ry * sin(rotation)) * (ry * sin(rotation))).squareRoot()
+            let h = ((rx * sin(rotation)) * (rx * sin(rotation)) + (ry * cos(rotation)) * (ry * cos(rotation))).squareRoot()
+            return Rect(x: c.x - w, y: c.y - h, width: 2 * w, height: 2 * h)
         }
     }
 
@@ -28,10 +31,21 @@ extension RecognizedShape {
             return .line(map(a), map(b))
         case .polygon(let corners):
             return .polygon(corners.map(map))
-        case .ellipse(let c, let rx, let ry):
+        case .ellipse(let c, let rx, let ry, let rotation):
             let sx = from.width == 0 ? 1 : to.width / from.width
             let sy = from.height == 0 ? 1 : to.height / from.height
-            return .ellipse(center: map(c), radiusX: abs(rx * sx), radiusY: abs(ry * sy))
+            if rotation == 0 || abs(sx - sy) < 1e-9 {
+                return .ellipse(center: map(c), radiusX: abs(rx * sx), radiusY: abs(ry * sy), rotation: rotation)
+            }
+            // Stretching a turned ellipse gives another ellipse: A = S·R·D, its axes are the eigenvectors of A·Aᵀ.
+            let cr = cos(rotation), sr = sin(rotation)
+            let a11 = sx * cr * rx, a12 = -sx * sr * ry, a21 = sy * sr * rx, a22 = sy * cr * ry
+            let c11 = a11 * a11 + a12 * a12, c22 = a21 * a21 + a22 * a22, c12 = a11 * a21 + a12 * a22
+            let angle = 0.5 * atan2(2 * c12, c11 - c22)
+            let ca = cos(angle), sa = sin(angle)
+            let along = c11 * ca * ca + 2 * c12 * sa * ca + c22 * sa * sa
+            let across = c11 * sa * sa - 2 * c12 * sa * ca + c22 * ca * ca
+            return .ellipse(center: map(c), radiusX: max(along, 0).squareRoot(), radiusY: max(across, 0).squareRoot(), rotation: angle)
         }
     }
 
