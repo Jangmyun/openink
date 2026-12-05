@@ -12,10 +12,14 @@ public enum RecognizedShape: Equatable, Sendable {
 /// Recognizes lines, polygons and ellipses in a stroke's centerline. Used
 /// for "draw and hold" shape correction.
 public enum ShapeRecognizer {
-    public static func recognize(_ points: [Point]) -> RecognizedShape? {
-        guard points.count >= 4, let bounds = Rect.bounding(points) else { return nil }
+    public static func recognize(_ input: [Point]) -> RecognizedShape? {
+        guard input.count >= 4, let bounds = Rect.bounding(input) else { return nil }
         let diagonal = hypot(bounds.width, bounds.height)
         guard diagonal > 12 else { return nil }
+        // Evenly spaced along the stroke: holding the pencil still piles up
+        // samples in one spot, which would pull every fit toward it.
+        let points = evenlySpaced(input, spacing: max(diagonal / 200, 0.5))
+        guard points.count >= 4 else { return nil }
         let first = points[0], last = points[points.count - 1]
 
         // Straight line: everything stays close to the chord.
@@ -211,6 +215,29 @@ public enum ShapeRecognizer {
             return sum + abs(hypot(u / e.radiusX, v / e.radiusY) - 1) * mean
         }
         return total / Double(points.count)
+    }
+
+    /// Points every `spacing` along the path, plus its last point.
+    static func evenlySpaced(_ path: [Point], spacing: Double) -> [Point] {
+        guard var previous = path.first else { return [] }
+        var result = [previous]
+        var carried = 0.0
+        for next in path.dropFirst() {
+            var segment = distance(previous, next)
+            var start = previous
+            while carried + segment >= spacing {
+                let t = (spacing - carried) / segment
+                let point = Point(x: start.x + (next.x - start.x) * t, y: start.y + (next.y - start.y) * t)
+                result.append(point)
+                segment -= spacing - carried
+                start = point
+                carried = 0
+            }
+            carried += segment
+            previous = next
+        }
+        if let last = path.last, result.last != last, carried > spacing * 0.1 { result.append(last) }
+        return result
     }
 
     static func resample(_ path: [Point], spacing: Double) -> [Point] {

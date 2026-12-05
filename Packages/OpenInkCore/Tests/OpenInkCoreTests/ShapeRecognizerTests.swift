@@ -116,4 +116,24 @@ import Testing
         guard case .ellipse(_, _, _, let rotation)? = ShapeRecognizer.recognize(points) else { Issue.record("not an ellipse"); return }
         #expect(abs(rotation.truncatingRemainder(dividingBy: .pi / 2)) < 1e-9)
     }
+
+    /// Real hand-drawn ovals, also with the pile of samples that holding the
+    /// pencil still at the end adds, stay ellipses.
+    @Test func handDrawnOvalsStayEllipsesWhenHeld() {
+        for (index, oval) in handDrawnOvals.enumerated() {
+            for held in [oval, oval + Array(repeating: oval.last!, count: 150)] {
+                guard case .ellipse? = ShapeRecognizer.recognize(held) else {
+                    Issue.record("oval \(index) (\(held.count) points): \(String(describing: ShapeRecognizer.recognize(held)))")
+                    continue
+                }
+            }
+        }
+    }
+
+    @Test func evenlySpacedDropsPiles() {
+        let path = [Point(x: 0, y: 0)] + Array(repeating: Point(x: 10, y: 0), count: 50)
+        let spaced = ShapeRecognizer.evenlySpaced(path, spacing: 1)
+        #expect(spaced.count == 11)
+        #expect(spaced.last == Point(x: 10, y: 0))
+    }
 }
