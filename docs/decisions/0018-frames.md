@@ -61,4 +61,4 @@ page ↔ frame conversion. Each step is one verified commit.
 - View › Frames lists them: go to a frame, or share it alone as PDF or PNG.
 - Every frame edit is one undo step that restores ink, photos, text boxes and frames exactly.
 - The handle on the bottom-right corner resizes a frame (top-left stays; contents don't move).
-- Not done yet: creating a frame from a preset size (A4, Letter, 16:9).
+- Insert › Frame also offers preset sizes (A4 portrait and landscape, Letter, 16:9 slide, square), placed in the middle of the screen and fitted into view.

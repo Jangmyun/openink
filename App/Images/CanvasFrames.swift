@@ -1,6 +1,42 @@
 import OpenInkCore
 import UIKit
 
+/// Standard frame sizes, in points (A4 and Letter at 72 pt per inch).
+enum FramePreset: String, CaseIterable, Identifiable {
+    case a4Portrait, a4Landscape, letterPortrait, widescreen, square
+
+    var id: Self { self }
+
+    var size: CGSize {
+        switch self {
+        case .a4Portrait: CGSize(width: 595, height: 842)
+        case .a4Landscape: CGSize(width: 842, height: 595)
+        case .letterPortrait: CGSize(width: 612, height: 792)
+        case .widescreen: CGSize(width: 1280, height: 720)
+        case .square: CGSize(width: 800, height: 800)
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .a4Portrait: String(localized: "A4 세로")
+        case .a4Landscape: String(localized: "A4 가로")
+        case .letterPortrait: String(localized: "Letter 세로")
+        case .widescreen: String(localized: "16:9 슬라이드")
+        case .square: String(localized: "정사각형")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .a4Portrait, .letterPortrait: "rectangle.portrait"
+        case .a4Landscape: "rectangle"
+        case .widescreen: "rectangle.ratio.16.to.9"
+        case .square: "square"
+        }
+    }
+}
+
 /// What the frame layer can ask the note to do with a frame.
 struct FrameActions {
     var move: (BlockID, CGPoint) -> Void = { _, _ in }

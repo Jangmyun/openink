@@ -121,12 +121,52 @@
         }
       }
     },
+    "16:9 슬라이드": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "16:9 Slide"
+          }
+        }
+      }
+    },
+    "A4 가로": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A4 Landscape"
+          }
+        }
+      }
+    },
+    "A4 세로": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A4 Portrait"
+          }
+        }
+      }
+    },
     "GitHub에서 소스 보기": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "View Source on GitHub"
+          }
+        }
+      }
+    },
+    "Letter 세로": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letter Portrait"
           }
         }
       }
@@ -1252,6 +1292,16 @@
         }
       }
     },
+    "영역을 끌어서 만들기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag Out an Area"
+          }
+        }
+      }
+    },
     "오류": {
       "localizations": {
         "en": {
@@ -1538,6 +1588,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "About"
+          }
+        }
+      }
+    },
+    "정사각형": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Square"
           }
         }
       }

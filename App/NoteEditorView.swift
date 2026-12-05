@@ -171,6 +171,16 @@ private struct NoteEditorContent: View {
         document.addImage(image, at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000))
     }
 
+    /// A frame of a standard size in the middle of the screen, shown whole.
+    private func addFrame(_ preset: FramePreset) {
+        guard let canvas = tools.canvas else { return }
+        let center = canvas.visibleCenter
+        let size = preset.size
+        let rect = CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+        document.addFrame(rect)
+        viewCommand = CanvasViewCommand(kind: .fit(rect.insetBy(dx: -30, dy: -50)))
+    }
+
     private func focus(frame id: BlockID) {
         guard let frame = document.frames.first(where: { $0.id == id }) else { return }
         // Room for the title tab above the frame.
@@ -346,7 +356,17 @@ private struct NoteEditorContent: View {
                         Label("사진", systemImage: "photo")
                     }
                     if document.pages == nil {
-                        Button { framing = true } label: {
+                        Menu {
+                            Button { framing = true } label: {
+                                Label("영역을 끌어서 만들기", systemImage: "rectangle.dashed")
+                            }
+                            Divider()
+                            ForEach(FramePreset.allCases) { preset in
+                                Button { addFrame(preset) } label: {
+                                    Label(preset.label, systemImage: preset.symbol)
+                                }
+                            }
+                        } label: {
                             Label("프레임", systemImage: "rectangle.dashed")
                         }
                     }
@@ -531,6 +551,10 @@ private struct NoteEditorContent: View {
                     frameTitle = document.frames.first?.title ?? ""
                     renamingFrame = id
                 }
+            }
+            if DebugLaunch.ui == "framePreset" {
+                try? await Task.sleep(for: .milliseconds(900))
+                addFrame(.a4Portrait)
             }
             if DebugLaunch.ui == "frameOverlay" {
                 try? await Task.sleep(for: .milliseconds(700))
