@@ -21,9 +21,14 @@ public struct NoteStore: Sendable {
     static let foldersFile = "folders.json"
 
     public let directory: URL
+    /// Reads and writes go through file coordination, for a folder that
+    /// iCloud Drive syncs (decision 0016).
+    public let coordinated: Bool
+    var io: FileAccess { FileAccess(coordinated: coordinated) }
 
-    public init(directory: URL) throws {
+    public init(directory: URL, coordinated: Bool = false) throws {
         self.directory = directory
+        self.coordinated = coordinated
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
@@ -42,20 +47,33 @@ public struct NoteStore: Sendable {
         let decoder = JSONDecoder()
         return folders
             .compactMap { folder in
-                guard let data = try? Data(contentsOf: folder.appending(path: Self.metaFile)) else { return nil }
+                guard let data = try? io.read(folder.appending(path: Self.metaFile)) else { return nil }
                 return try? decoder.decode(NoteMetadata.self, from: data)
             }
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
     public func load(_ id: UUID) throws -> Note {
-        if let meta = try? Data(contentsOf: folder(for: id).appending(path: Self.metaFile)),
+        if let meta = try? io.read(folder(for: id).appending(path: Self.metaFile)),
            let version = try? JSONDecoder().decode(FormatVersion.self, from: meta).formatVersion,
            version > NoteMetadata.currentFormatVersion {
             throw NoteError.newerFormat(version)
         }
-        let data = try Data(contentsOf: folder(for: id).appending(path: Self.noteFile))
+        let data = try io.read(folder(for: id).appending(path: Self.noteFile))
         return try JSONDecoder().decode(Note.self, from: data)
+    }
+
+    /// When the note's body was last written, by this device or a synced one.
+    public func modificationDate(of id: UUID) -> Date? {
+        let url = folder(for: id).appending(path: Self.noteFile)
+        return (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+
+    /// Writes only the metadata derived from `note` (after a merge rewrote the body elsewhere).
+    public func saveMetadata(of note: Note) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try io.write(encoder.encode(note.metadata), to: folder(for: note.id).appending(path: Self.metaFile))
     }
 
     public func save(_ note: Note, thumbnail: ThumbnailUpdate = .keep) throws {
@@ -66,16 +84,16 @@ public struct NoteStore: Sendable {
 
         // Note body first, metadata last: a note only shows up in `list()`
         // once its body is fully written.
-        try encoder.encode(note).write(to: folder.appending(path: Self.noteFile), options: .atomic)
+        try io.write(encoder.encode(note), to: folder.appending(path: Self.noteFile))
 
         let thumbURL = folder.appending(path: Self.thumbnailFile)
         switch thumbnail {
         case .keep: break
-        case .remove: try? FileManager.default.removeItem(at: thumbURL)
-        case .replace(let data): try data.write(to: thumbURL, options: .atomic)
+        case .remove: try? io.remove(thumbURL)
+        case .replace(let data): try io.write(data, to: thumbURL)
         }
 
-        try encoder.encode(note.metadata).write(to: folder.appending(path: Self.metaFile), options: .atomic)
+        try io.write(encoder.encode(note.metadata), to: folder.appending(path: Self.metaFile))
     }
 
     /// Loads a note, applies `change`, and saves it, keeping its thumbnail.
@@ -101,14 +119,33 @@ public struct NoteStore: Sendable {
             let target = directory.appending(path: item.lastPathComponent, directoryHint: .isDirectory)
             guard !manager.fileExists(atPath: target.path()),
                   manager.fileExists(atPath: item.appending(path: Self.metaFile).path()) else { continue }
-            try manager.copyItem(at: item, to: target)
+            try io.copy(item, to: target)
             added += 1
         }
-        let backupFolders = (try? JSONDecoder().decode([Folder].self, from: Data(contentsOf: backup.appending(path: Self.foldersFile)))) ?? []
+        let backupFolders = (try? JSONDecoder().decode([Folder].self, from: io.read(backup.appending(path: Self.foldersFile)))) ?? []
         if !backupFolders.isEmpty {
             let current = try listFolders()
             let known = Set(current.map(\.id))
             try saveFolders(current + backupFolders.filter { !known.contains($0.id) })
+        }
+        return added
+    }
+
+    /// Adds the deleted notes of a backup (or an older library folder) that
+    /// this store's trash doesn't have. Returns how many.
+    @discardableResult
+    public func restoreTrash(from backup: URL) throws -> Int {
+        let manager = FileManager.default
+        let source = backup.appending(path: Self.trashFolder, directoryHint: .isDirectory)
+        guard manager.fileExists(atPath: source.path()) else { return 0 }
+        try manager.createDirectory(at: trashDirectory, withIntermediateDirectories: true)
+        var added = 0
+        for item in try manager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
+        where item.pathExtension == Self.folderExtension {
+            let target = trashDirectory.appending(path: item.lastPathComponent, directoryHint: .isDirectory)
+            guard !manager.fileExists(atPath: target.path()) else { continue }
+            try io.copy(item, to: target)
+            added += 1
         }
         return added
     }
@@ -118,13 +155,13 @@ public struct NoteStore: Sendable {
     public func listFolders() throws -> [Folder] {
         let url = directory.appending(path: Self.foldersFile)
         guard FileManager.default.fileExists(atPath: url.path()) else { return [] }
-        return try JSONDecoder().decode([Folder].self, from: Data(contentsOf: url))
+        return try JSONDecoder().decode([Folder].self, from: io.read(url))
     }
 
     public func saveFolders(_ folders: [Folder]) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(folders).write(to: directory.appending(path: Self.foldersFile), options: .atomic)
+        try io.write(encoder.encode(folders), to: directory.appending(path: Self.foldersFile))
     }
 
     // MARK: Trash
@@ -139,9 +176,9 @@ public struct NoteStore: Sendable {
         let manager = FileManager.default
         try manager.createDirectory(at: trashDirectory, withIntermediateDirectories: true)
         let target = trashDirectory.appending(path: folder(for: id).lastPathComponent, directoryHint: .isDirectory)
-        if manager.fileExists(atPath: target.path()) { try manager.removeItem(at: target) }
-        try manager.moveItem(at: folder(for: id), to: target)
-        try Data(ISO8601DateFormatter().string(from: date).utf8).write(to: target.appending(path: Self.deletedAtFile))
+        if manager.fileExists(atPath: target.path()) { try io.remove(target) }
+        try io.move(folder(for: id), to: target)
+        try io.write(Data(ISO8601DateFormatter().string(from: date).utf8), to: target.appending(path: Self.deletedAtFile))
     }
 
     /// Notes in the trash with when they were deleted, most recent first.
@@ -153,7 +190,7 @@ public struct NoteStore: Sendable {
         return try manager.contentsOfDirectory(at: trashDirectory, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == Self.folderExtension }
             .compactMap { folder in
-                guard let data = try? Data(contentsOf: folder.appending(path: Self.metaFile)),
+                guard let data = try? io.read(folder.appending(path: Self.metaFile)),
                       let meta = try? decoder.decode(NoteMetadata.self, from: data) else { return nil }
                 let stamp = (try? String(contentsOf: folder.appending(path: Self.deletedAtFile), encoding: .utf8)).flatMap(parser.date(from:))
                 return (meta, stamp ?? meta.updatedAt)
@@ -168,12 +205,12 @@ public struct NoteStore: Sendable {
     /// Puts a trashed note back in the library.
     public func restoreFromTrash(_ id: UUID) throws {
         let source = trashDirectory.appending(path: folder(for: id).lastPathComponent, directoryHint: .isDirectory)
-        try? FileManager.default.removeItem(at: source.appending(path: Self.deletedAtFile))
-        try FileManager.default.moveItem(at: source, to: folder(for: id))
+        try? io.remove(source.appending(path: Self.deletedAtFile))
+        try io.move(source, to: folder(for: id))
     }
 
     public func deleteFromTrash(_ id: UUID) throws {
-        try FileManager.default.removeItem(at: trashDirectory.appending(path: folder(for: id).lastPathComponent))
+        try io.remove(trashDirectory.appending(path: folder(for: id).lastPathComponent))
     }
 
     /// Permanently deletes notes trashed before `date`. Returns how many.
@@ -188,7 +225,7 @@ public struct NoteStore: Sendable {
     }
 
     public func delete(_ id: UUID) throws {
-        try FileManager.default.removeItem(at: folder(for: id))
+        try io.remove(folder(for: id))
     }
 
     @discardableResult
@@ -199,10 +236,10 @@ public struct NoteStore: Sendable {
         if !files.isEmpty {
             try FileManager.default.createDirectory(at: folder(for: copy.id), withIntermediateDirectories: true)
             for file in files {
-                try FileManager.default.copyItem(at: attachmentURL(file, of: id), to: attachmentURL(file, of: copy.id))
+                try io.copy(attachmentURL(file, of: id), to: attachmentURL(file, of: copy.id))
             }
         }
-        let thumbnail = try? Data(contentsOf: thumbnailURL(for: id))
+        let thumbnail = try? io.read(thumbnailURL(for: id))
         try save(copy, thumbnail: thumbnail.map { .replace($0) } ?? .keep)
         return copy.metadata
     }
@@ -216,11 +253,11 @@ public struct NoteStore: Sendable {
     /// Writes data into the note's folder under `name`.
     public func attach(_ data: Data, as name: String, to id: UUID) throws {
         try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
-        try data.write(to: attachmentURL(name, of: id), options: .atomic)
+        try io.write(data, to: attachmentURL(name, of: id))
     }
 
     public func removeAttachment(_ name: String, of id: UUID) {
-        try? FileManager.default.removeItem(at: attachmentURL(name, of: id))
+        try? io.remove(attachmentURL(name, of: id))
     }
 
     /// Copies a file into the note's folder under `name`.
@@ -228,9 +265,9 @@ public struct NoteStore: Sendable {
         let destination = attachmentURL(name, of: id)
         try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: destination.path()) {
-            try FileManager.default.removeItem(at: destination)
+            try io.remove(destination)
         }
-        try FileManager.default.copyItem(at: source, to: destination)
+        try io.copy(source, to: destination)
     }
 }
 

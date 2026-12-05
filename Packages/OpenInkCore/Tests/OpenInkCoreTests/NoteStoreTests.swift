@@ -260,4 +260,30 @@ import Testing
         #expect(try store.load(kept.id) == kept)
         #expect(try store.listTrash().isEmpty)
     }
+
+    @Test func coordinatedStoreWorksTheSame() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "OpenInkTests-\(UUID().uuidString)")
+        let coordinated = try NoteStore(directory: dir, coordinated: true)
+        let note = try sampleNote()
+        try coordinated.save(note, thumbnail: .replace(Data([7])))
+        #expect(try coordinated.load(note.id) == note)
+        #expect(coordinated.modificationDate(of: note.id) != nil)
+        try coordinated.trash(note.id)
+        #expect(try coordinated.list().isEmpty)
+        try coordinated.restoreFromTrash(note.id)
+        let copy = try coordinated.duplicate(note.id, title: "Copy")
+        #expect(try coordinated.list().count == 2)
+        try coordinated.delete(copy.id)
+        #expect(try coordinated.list().map(\.id) == [note.id])
+    }
+
+    @Test func restoreTrashCopiesOnlyMissingNotes() throws {
+        let note = try sampleNote()
+        try store.save(note)
+        try store.trash(note.id)
+        let other = try NoteStore(directory: FileManager.default.temporaryDirectory.appending(path: "OpenInkTests-\(UUID().uuidString)"))
+        #expect(try other.restoreTrash(from: store.directory) == 1)
+        #expect(try other.restoreTrash(from: store.directory) == 0)
+        #expect(try other.listTrash().map(\.note.id) == [note.id])
+    }
 }

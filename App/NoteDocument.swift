@@ -463,9 +463,15 @@ final class NoteDocument {
     @ObservationIgnored private var recognitionIsStale = false
     private static let recognitionDelay: Duration = .seconds(4)
     @ObservationIgnored private var lastWrite: Task<Void, Never>?
+    /// The note as this editor last read or wrote it, and when the file was
+    /// written: the base for merging changes synced from another device (0016).
+    @ObservationIgnored private var diskBase: Note
+    @ObservationIgnored private var diskDate: Date?
 
     init(note: Note, store: NoteStore, onSaved: @escaping @MainActor (NoteMetadata) -> Void) {
         self.note = note
+        diskBase = note
+        diskDate = store.modificationDate(of: note.id)
         self.title = note.title
         self.paper = note.paper
         self.store = store
@@ -600,7 +606,9 @@ final class NoteDocument {
             // Start from the blocks the previous save wrote, so tiles and pages keep their ids.
             var base = snapshot
             base.adoptBlocks(of: self.note)
-            let result = await Task.detached(priority: .utility) { [base] in
+            let diskBase = self.diskBase
+            let diskDate = self.diskDate
+            let result = await Task.detached(priority: .utility) { [base] () throws -> (note: Note, date: Date?, merged: Bool) in
                 var snapshot = base
                 if let pages {
                     let strokes = InkContent(drawing).strokes
@@ -614,14 +622,76 @@ final class NoteDocument {
                 let thumbnail: NoteStore.ThumbnailUpdate =
                     renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL,
                                                               images: imageFiles, texts: texts)) : .keep
+                // Another device changed the note since this editor read it: merge, don't overwrite.
+                var merged = false
+                if store.coordinated, store.modificationDate(of: snapshot.id) != diskDate,
+                   let disk = try? store.load(snapshot.id), disk != diskBase {
+                    snapshot = NoteMerge.merge(base: diskBase, local: snapshot, remote: disk).note
+                    merged = true
+                }
                 try store.save(snapshot, thumbnail: thumbnail)
-                return snapshot
+                return (snapshot, store.modificationDate(of: snapshot.id), merged)
             }.result
             if case .success(let saved) = result {
-                self.note.adoptBlocks(of: saved)
-                onSaved(saved.metadata)
+                self.diskBase = saved.note
+                self.diskDate = saved.date
+                if saved.merged {
+                    self.adopt(saved.note)
+                    self.scheduleSave()   // writes a thumbnail of the merged note
+                } else {
+                    self.note.adoptBlocks(of: saved.note)
+                }
+                onSaved(saved.note.metadata)
             }
         }
+    }
+
+    // MARK: Sync
+
+    /// Called when synced files changed: if this note was written by another
+    /// device and there are no unsaved edits here, shows the new version.
+    /// Unsaved edits are merged when they are saved instead.
+    func reloadIfChangedOnDisk() {
+        guard store.coordinated, !isDirty, editingText == nil else { return }
+        let id = note.id
+        let store = store
+        let known = diskDate
+        guard store.modificationDate(of: id) != known else { return }
+        let previous = lastWrite
+        Task {
+            await previous?.value
+            guard let disk = await Task.detached(operation: { try? store.load(id) }).value,
+                  !self.isDirty, disk != self.diskBase else { return }
+            self.diskBase = disk
+            self.diskDate = store.modificationDate(of: id)
+            self.adopt(disk)
+            self.onSaved(disk.metadata)
+        }
+    }
+
+    /// Shows `note` (a merged or synced version) in place of what's on screen.
+    /// Undo history is cleared: its steps refer to the replaced state.
+    private func adopt(_ newNote: Note) {
+        note = newNote
+        if title != newNote.title { title = newNote.title }
+        if paper != newNote.paper { paper = newNote.paper }
+        pdfPages = newNote.pdfPages
+        bookmarks = newNote.bookmarks
+        if let pageLayout {
+            pageCount = max(newNote.pages.count, 1)
+            drawing = PKDrawing(InkContent(strokes: pageLayout.join(newNote.pageInk)))
+        } else {
+            drawing = PKDrawing(InkContent(strokes: newNote.canvasInk()))
+        }
+        replacement = DrawingReplacement(drawing: drawing)
+        images = Self.loadImages(from: newNote)
+        texts = Self.loadTexts(from: newNote)
+        frames = newNote.kind == .infinite ? newNote.canvasFrames : []
+        if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
+        undoManager()?.removeAllActions()
+        onUndoChange()
+        thumbnailIsStale = true
+        scheduleRecognition()
     }
 
     /// Image blocks as canvas pictures: page placements are relative to their page.

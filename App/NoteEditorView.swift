@@ -575,6 +575,9 @@ private struct NoteEditorContent: View {
                 showsPages = true
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openInkSyncedFilesChanged)) { _ in
+            document.reloadIfChangedOnDisk()
+        }
         .onAppear { library.didOpen(document.note.id) }
         .onDisappear {
             document.close()

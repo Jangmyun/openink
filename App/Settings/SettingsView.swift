@@ -32,6 +32,22 @@ struct SettingsView: View {
                     Text("손가락으로 그리기를 끄면 Apple Pencil로만 쓰고 손가락으로는 화면을 움직입니다.")
                 }
 
+                Section {
+                    Label {
+                        Text(library.isCloud ? String(localized: "iCloud Drive에 저장하고 다른 기기와 동기화합니다") : String(localized: "이 기기에만 저장합니다"))
+                    } icon: {
+                        Image(systemName: library.isCloud ? "icloud" : "ipad")
+                    }
+                } header: {
+                    Text("저장 위치")
+                } footer: {
+                    if !library.isCloud {
+                        Text("iCloud에 로그인하고 iCloud Drive를 켜면 다음 실행부터 노트가 iCloud로 옮겨집니다.")
+                    } else {
+                        Text("두 기기에서 같은 노트를 고치면 블록 단위로 합쳐집니다. 양쪽에서 같은 텍스트 상자를 고친 경우 둘 다 남습니다.")
+                    }
+                }
+
                 Section("새 노트") {
                     NavigationLink {
                         PaperSettingsView(paper: $library.defaultPaper, isDefault: true, makeDefault: {}, showsDefaultButton: false)

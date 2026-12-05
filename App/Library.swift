@@ -31,23 +31,33 @@ final class Library {
     private static let defaultPaperKey = "defaultPaper"
     private static let sortKey = "librarySort"
 
-    init(store: NoteStore) {
+    /// The library is in iCloud Drive and syncs with the user's other devices.
+    let isCloud: Bool
+    @ObservationIgnored private var sync: CloudSync?
+
+    init(store: NoteStore, isCloud: Bool = false) {
         self.store = store
+        self.isCloud = isCloud
         self.defaultPaper = UserDefaults.standard.data(forKey: Self.defaultPaperKey)
             .flatMap { try? JSONDecoder().decode(PaperStyle.self, from: $0) } ?? .default
         self.sort = UserDefaults.standard.string(forKey: Self.sortKey).flatMap(NoteSort.init) ?? .updated
         reload()
+        if isCloud {
+            let sync = CloudSync(store: store) { [weak self] in self?.reload() }
+            self.sync = sync
+            sync.start()
+        }
     }
 
     static func live() -> Library {
         #if DEBUG
         if DebugLaunch.sampleLibrary { return DebugSampleLibrary.make() }
         #endif
-        let documents = URL.documentsDirectory.appending(path: "Notes", directoryHint: .isDirectory)
+        let location = CloudStorage.resolve()
         do {
-            return Library(store: try NoteStore(directory: documents))
+            return Library(store: try NoteStore(directory: location.notes, coordinated: location.isCloud), isCloud: location.isCloud)
         } catch {
-            fatalError("Cannot create notes folder at \(documents.path()): \(error)")
+            fatalError("Cannot create notes folder at \(location.notes.path()): \(error)")
         }
     }
 

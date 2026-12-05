@@ -46,6 +46,14 @@ xcrun devicectl device install app --device <UDID> build/Build/Products/Debug-ip
 
 > Deleting the app deletes the notes on the device. Reinstall over it with `install app`.
 
+The app syncs through the iCloud container `iCloud.io.github.jangmyun.openink`
+([0016](decisions/0016-sync.md)), which only the maintainer's team can sign. With your own team,
+build without iCloud by clearing the entitlements; the app then keeps notes on the device:
+
+```sh
+xcodebuild … DEVELOPMENT_TEAM=<team ID> CODE_SIGN_ENTITLEMENTS= build
+```
+
 ## Checking screens with debug launch arguments
 
 Debug builds open screens straight from launch arguments, so the same screen can be reproduced and

@@ -96,6 +96,7 @@ enum DebugSelfTest {
         }
         await runTiles()
         await runFrames()
+        await runSyncMerge()
         await runPages()
         await runImages()
         runUndo()
@@ -199,6 +200,62 @@ enum DebugSelfTest {
             print("[OpenInk] selftest frames \(ok ? "PASS" : "FAIL"): titles \(titles), ink x \(movedX) → undo \(undoneX), frame y \(frameAfterMove ?? -1) → \(frameAfterUndo ?? -1), saved \(loaded.canvasFrames.map(\.rect.minY))")
         } catch {
             print("[OpenInk] selftest frames FAIL: \(error)")
+        }
+    }
+
+    /// Another device writes the open note (simulated by a second store on
+    /// the same folder); the editor's next save merges instead of overwriting,
+    /// and an idle editor picks up the new version.
+    private static func runSyncMerge() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-sync-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func stroke(_ x: CGFloat, _ y: CGFloat) -> PKStroke {
+            let points = (0..<10).map { j in
+                PKStrokePoint(location: CGPoint(x: x + CGFloat(j) * 3, y: y), timeOffset: Double(j) * 0.01,
+                              size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        }
+        do {
+            let here = try NoteStore(directory: dir, coordinated: true)
+            let there = try NoteStore(directory: dir, coordinated: true)
+            var note = Note(title: "sync", kind: .infinite)
+            try note.setCanvasInk(InkContent(PKDrawing(strokes: [stroke(10, 10)])).strokes)
+            try here.save(note)
+
+            var saves = 0
+            let document = NoteDocument(note: try here.load(note.id), store: here) { _ in saves += 1 }
+            try await Task.sleep(for: .milliseconds(1100))   // file dates have 1 s granularity on some volumes
+            var remote = try there.load(note.id)
+            try remote.setCanvasInk(remote.canvasInk() + InkContent(PKDrawing(strokes: [stroke(3000, 10)])).strokes)
+            remote.title = "renamed elsewhere"
+            remote.updatedAt = .now
+            try there.save(remote)
+
+            // Edit here and save: both strokes and the remote title survive.
+            document.drawingChanged(PKDrawing(strokes: [stroke(10, 10), stroke(20, 40)]))
+            document.saveNow()
+            for _ in 0..<100 where saves < 1 { try await Task.sleep(for: .milliseconds(50)) }
+            let merged = try here.load(note.id)
+            let onScreen = document.snapshot.drawing.strokes.count
+
+            // Idle editor: another remote edit shows up without a save here.
+            try await Task.sleep(for: .milliseconds(1500))
+            for _ in 0..<40 where document.title != "renamed elsewhere" { try await Task.sleep(for: .milliseconds(50)) }
+            document.saveNow()
+            try await Task.sleep(for: .milliseconds(1100))
+            var again = try there.load(note.id)
+            try again.setCanvasInk(again.canvasInk() + InkContent(PKDrawing(strokes: [stroke(-3000, 10)])).strokes)
+            again.updatedAt = .now
+            try there.save(again)
+            document.reloadIfChangedOnDisk()
+            for _ in 0..<40 where document.snapshot.drawing.strokes.count < 4 { try await Task.sleep(for: .milliseconds(50)) }
+            let afterReload = document.snapshot.drawing.strokes.count
+
+            let ok = merged.canvasInk().count == 3 && merged.title == "renamed elsewhere" && onScreen == 3 && afterReload == 4
+            print("[OpenInk] selftest sync merge \(ok ? "PASS" : "FAIL"): saved strokes \(merged.canvasInk().count), title '\(merged.title)', on screen \(onScreen), after remote edit \(afterReload)")
+        } catch {
+            print("[OpenInk] selftest sync merge FAIL: \(error)")
         }
     }
 

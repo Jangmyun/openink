@@ -12,7 +12,7 @@ last_verified: 2026-12-05
 - [x] Packed Float32 ink points — [0019](decisions/0019-compact-ink-encoding.md) — opening 20k strokes 3.1 s → 0.76 s
 - [x] Ink blocks by 1024 pt area tiles — [0015](decisions/0015-ink-block-splitting.md)
 - [x] Frames on infinite notes (no nesting) — [0018](decisions/0018-frames.md)
-- [ ] iCloud Drive sync with block-level merge — [0016](decisions/0016-sync.md) (merge done in Core; iCloud container needs the maintainer)
+- [ ] iCloud Drive sync with block-level merge — [0016](decisions/0016-sync.md) — code done; waiting for the container `iCloud.io.github.jangmyun.openink` to be created in Xcode, then a two-device test
 - Not planned: pages ⇄ frames conversion (until users ask, 0018); custom renderer (0017, revisit on a real problem)
 
 ### Repository
