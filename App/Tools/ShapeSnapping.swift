@@ -2,22 +2,28 @@ import OpenInkCore
 import PencilKit
 import UIKit
 
-/// Watches Apple Pencil without taking part in drawing, and reports when a
-/// stroke ends after the pencil was held still: the "draw and hold" gesture
-/// that turns a rough shape into a clean one.
+/// Watches Apple Pencil without taking part in drawing. When the pencil is
+/// held still mid-stroke, it reports the points drawn so far; if they made
+/// a shape, the stroke becomes that shape at once, and moving the pencil
+/// before lifting it reshapes it.
 final class HoldToSnapRecognizer: UIGestureRecognizer {
-    /// Called when a stroke ends after a hold.
-    var onHoldEnded: (() -> Void)?
-    /// Called the moment the hold is long enough, for feedback.
-    var onHoldReached: ((CGPoint) -> Void)?
+    /// The pencil was held still. Points are in the view's coordinates.
+    /// Return true if a shape took over the stroke.
+    var onHold: (([CGPoint], CGPoint) -> Bool)?
+    /// After a snap: the pencil moved to a point, or was lifted.
+    var onAdjust: ((CGPoint) -> Void)?
+    var onAdjustEnded: ((CGPoint) -> Void)?
+    var onAdjustCancelled: (() -> Void)?
+    /// A new pencil stroke started.
+    var onPencilDown: (() -> Void)?
 
     static let holdDuration: TimeInterval = 0.45
     private static let stillDistance: CGFloat = 4
 
+    private var points: [CGPoint] = []
     private var anchor: CGPoint = .zero
-    private var anchorTime: TimeInterval = 0
     private var holdTimer: Timer?
-    private var reached = false
+    private var snapped = false
 
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
@@ -29,48 +35,67 @@ final class HoldToSnapRecognizer: UIGestureRecognizer {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch = touches.first else { return }
-        reached = false
-        restartHold(at: touch.location(in: view), time: touch.timestamp)
+        snapped = false
+        points = [touch.location(in: view)]
+        onPencilDown?()
+        restartHold(at: points[0])
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch = touches.first else { return }
         let location = touch.location(in: view)
+        if snapped {
+            onAdjust?(location)
+            return
+        }
+        for sample in event.coalescedTouches(for: touch) ?? [touch] { points.append(sample.location(in: view)) }
         if hypot(location.x - anchor.x, location.y - anchor.y) > Self.stillDistance {
-            reached = false
-            restartHold(at: location, time: touch.timestamp)
+            restartHold(at: location)
         }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         holdTimer?.invalidate()
-        if let touch = touches.first, reached || touch.timestamp - anchorTime >= Self.holdDuration {
-            onHoldEnded?()
-        }
+        if snapped, let touch = touches.first { onAdjustEnded?(touch.location(in: view)) }
+        snapped = false
         state = .failed
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         holdTimer?.invalidate()
+        if snapped { onAdjustCancelled?() }
+        snapped = false
         state = .failed
     }
 
     override func reset() {
         holdTimer?.invalidate()
-        reached = false
     }
 
-    private func restartHold(at location: CGPoint, time: TimeInterval) {
+    private func restartHold(at location: CGPoint) {
         anchor = location
-        anchorTime = time
         holdTimer?.invalidate()
         holdTimer = Timer.scheduledTimer(withTimeInterval: Self.holdDuration, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                self.reached = true
-                self.onHoldReached?(self.anchor)
+                guard let self, !self.snapped else { return }
+                self.snapped = self.onHold?(self.points, self.anchor) ?? false
             }
         }
+    }
+}
+
+/// How a shape stroke looks: taken from the pen in use.
+struct ShapeStyle {
+    var ink: PKInk
+    var width: CGFloat
+
+    func stroke(_ shape: RecognizedShape, creationDate: Date = .now) -> PKStroke {
+        let outline = ShapeRecognizer.outline(of: shape, spacing: 3)
+        let points = outline.enumerated().map { index, point in
+            PKStrokePoint(location: CGPoint(x: point.x, y: point.y), timeOffset: 0.004 * Double(index),
+                          size: CGSize(width: width, height: width), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        return PKStroke(ink: ink, path: PKStrokePath(controlPoints: points, creationDate: creationDate))
     }
 }
 
@@ -79,29 +104,208 @@ extension PKStroke {
     func snappedToShape() -> PKStroke? {
         let points = path.map { $0.location.applying(transform) }
         guard let shape = ShapeRecognizer.recognize(points.map { Point(x: $0.x, y: $0.y) }) else { return nil }
-        let outline = ShapeRecognizer.outline(of: shape, spacing: 3)
-
-        // Keep the stroke's look: its average tip size, pressure and angle.
         let samples = Array(path)
-        let count = CGFloat(max(samples.count, 1))
-        let size = samples.reduce(CGSize.zero) { CGSize(width: $0.width + $1.size.width, height: $0.height + $1.size.height) }
-        let averageSize = CGSize(width: size.width / count, height: size.height / count)
-        let force = samples.reduce(0) { $0 + $1.force } / count
-        let opacity = samples.reduce(0) { $0 + $1.opacity } / count
-        let reference = samples.first
-        let duration = samples.last?.timeOffset ?? 0
+        let width = samples.map(\.size.width).reduce(0, +) / CGFloat(max(samples.count, 1))
+        return ShapeStyle(ink: ink, width: width).stroke(shape, creationDate: path.creationDate)
+    }
+}
 
-        let newPoints = outline.enumerated().map { index, point in
-            PKStrokePoint(
-                location: CGPoint(x: point.x, y: point.y),
-                timeOffset: duration * Double(index) / Double(max(outline.count - 1, 1)),
-                size: averageSize,
-                opacity: opacity,
-                force: force,
-                azimuth: reference?.azimuth ?? 0,
-                altitude: reference?.altitude ?? .pi / 2
-            )
+/// The shape just drawn: a preview while it is being reshaped, and, once
+/// placed, handles to resize it (corners, or a line's ends) and a body that
+/// a finger drags to move it. A pencil touching anything but a handle passes
+/// through to write.
+final class ShapeEditView: UIView {
+    /// Reshaping started, changed and finished (canvas coordinates).
+    var onBegan: (() -> Void)?
+    var onChanged: ((RecognizedShape) -> Void)?
+    var onEnded: ((RecognizedShape) -> Void)?
+
+    private(set) var shape: RecognizedShape?
+    private var selected = false
+    private var color: UIColor = .black
+    private var width: CGFloat = 2
+    private var contentOffset: CGPoint = .zero
+    private var zoomScale: CGFloat = 1
+    private let previewLayer = CAShapeLayer()
+    private let boxLayer = CAShapeLayer()
+    private let handlesLayer = CAShapeLayer()
+    private static let handleRadius: CGFloat = 9
+    private static let handleHit: CGFloat = 26
+
+    private enum Drag { case handle(Int), body }
+    private var drag: (kind: Drag, start: CGPoint, shape: RecognizedShape)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        previewLayer.fillColor = nil
+        previewLayer.lineCap = .round
+        previewLayer.lineJoin = .round
+        boxLayer.fillColor = nil
+        boxLayer.strokeColor = UIColor.tintColor.cgColor
+        boxLayer.lineWidth = 1
+        boxLayer.lineDashPattern = [5, 4]
+        handlesLayer.fillColor = UIColor.white.cgColor
+        handlesLayer.strokeColor = UIColor.tintColor.cgColor
+        handlesLayer.lineWidth = 1.5
+        for sublayer in [previewLayer, boxLayer, handlesLayer] { layer.addSublayer(sublayer) }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Shows `shape` drawn in ink (the stroke itself is hidden meanwhile).
+    func preview(_ shape: RecognizedShape, color: UIColor, width: CGFloat) {
+        self.shape = shape
+        self.color = color
+        self.width = width
+        update()
+    }
+
+    /// Shows handles around the placed shape (the stroke is on the canvas).
+    func select(_ shape: RecognizedShape) {
+        self.shape = shape
+        selected = true
+        update()
+    }
+
+    func clear() {
+        shape = nil
+        selected = false
+        drag = nil
+        update()
+    }
+
+    var isActive: Bool { shape != nil }
+
+    func follow(contentOffset: CGPoint, zoomScale: CGFloat) {
+        self.contentOffset = contentOffset
+        self.zoomScale = zoomScale
+        update()
+    }
+
+    private func screen(_ p: Point) -> CGPoint {
+        CGPoint(x: p.x * zoomScale - contentOffset.x, y: p.y * zoomScale - contentOffset.y)
+    }
+
+    private func canvas(_ p: CGPoint) -> Point {
+        Point(x: (p.x + contentOffset.x) / zoomScale, y: (p.y + contentOffset.y) / zoomScale)
+    }
+
+    /// Handle positions in canvas coordinates: a line's ends, or the corners of the bounds.
+    private func handles(of shape: RecognizedShape) -> [Point] {
+        if case .line(let a, let b) = shape { return [a, b] }
+        let b = shape.bounds
+        return [Point(x: b.minX, y: b.minY), Point(x: b.maxX, y: b.minY), Point(x: b.maxX, y: b.maxY), Point(x: b.minX, y: b.maxY)]
+    }
+
+    private func update() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let shape else {
+            previewLayer.path = nil
+            boxLayer.path = nil
+            handlesLayer.path = nil
+            return
         }
-        return PKStroke(ink: ink, path: PKStrokePath(controlPoints: newPoints, creationDate: path.creationDate))
+        // The preview only shows while the stroke is lifted off the canvas.
+        if drag != nil || !selected {
+            let outline = ShapeRecognizer.outline(of: shape, spacing: 3)
+            let path = UIBezierPath()
+            for (i, p) in outline.enumerated() {
+                i == 0 ? path.move(to: screen(p)) : path.addLine(to: screen(p))
+            }
+            previewLayer.path = path.cgPath
+            previewLayer.strokeColor = color.cgColor
+            previewLayer.lineWidth = max(width * zoomScale, 1)
+        } else {
+            previewLayer.path = nil
+        }
+        guard selected else {
+            boxLayer.path = nil
+            handlesLayer.path = nil
+            return
+        }
+        let corners = handles(of: shape).map(screen)
+        if case .line = shape {
+            boxLayer.path = nil
+        } else {
+            let b = shape.bounds
+            let box = CGRect(origin: screen(b.origin), size: CGSize(width: b.width * zoomScale, height: b.height * zoomScale))
+            boxLayer.path = UIBezierPath(rect: box.insetBy(dx: -4, dy: -4)).cgPath
+        }
+        let dots = UIBezierPath()
+        for c in corners {
+            dots.append(UIBezierPath(ovalIn: CGRect(x: c.x - Self.handleRadius, y: c.y - Self.handleRadius,
+                                                    width: 2 * Self.handleRadius, height: 2 * Self.handleRadius)))
+        }
+        handlesLayer.path = dots.cgPath
+    }
+
+    private func handle(at point: CGPoint) -> Int? {
+        guard let shape, selected else { return nil }
+        return handles(of: shape).map(screen).firstIndex { hypot($0.x - point.x, $0.y - point.y) <= Self.handleHit }
+    }
+
+    private func bodyContains(_ point: CGPoint) -> Bool {
+        guard let shape, selected else { return false }
+        if case .line(let a, let b) = shape {
+            let p = canvas(point), d = Self.handleHit / zoomScale
+            let dx = b.x - a.x, dy = b.y - a.y, length2 = max(dx * dx + dy * dy, 0.0001)
+            let t = min(max(((p.x - a.x) * dx + (p.y - a.y) * dy) / length2, 0), 1)
+            return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)) <= d
+        }
+        let b = shape.bounds
+        return CGRect(origin: screen(b.origin), size: CGSize(width: b.width * zoomScale, height: b.height * zoomScale))
+            .insetBy(dx: -8, dy: -8).contains(point)
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard selected else { return nil }
+        if handle(at: point) != nil { return self }
+        // A pencil inside the shape writes; a finger moves it.
+        let pencil = event?.allTouches?.contains { $0.type == .pencil } ?? false
+        return !pencil && bodyContains(point) ? self : nil
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = touches.first, let shape else { return }
+        let point = touch.location(in: self)
+        let kind: Drag = handle(at: point).map { .handle($0) } ?? .body
+        drag = (kind, point, shape)
+        onBegan?()
+        update()
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = touches.first, let drag else { return }
+        let point = touch.location(in: self)
+        let reshaped: RecognizedShape
+        switch drag.kind {
+        case .body:
+            reshaped = drag.shape.moved(by: Point(x: (point.x - drag.start.x) / zoomScale, y: (point.y - drag.start.y) / zoomScale))
+        case .handle(let index):
+            let target = canvas(point)
+            if case .line(let a, let b) = drag.shape {
+                reshaped = index == 0 ? .line(target, b) : .line(a, target)
+            } else {
+                let corners = handles(of: drag.shape)
+                reshaped = drag.shape.resized(anchor: corners[(index + 2) % 4], to: target, minimumSize: 8)
+            }
+        }
+        shape = reshaped
+        onChanged?(reshaped)
+        update()
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard drag != nil, let shape else { return }
+        drag = nil
+        onEnded?(shape)
+        update()
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        touchesEnded(touches, with: event)
     }
 }

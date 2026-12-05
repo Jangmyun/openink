@@ -74,6 +74,12 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.addInteraction(pencil)
         context.coordinator.installFingerTaps(on: container)
         context.coordinator.installShapeSnapping(on: canvas)
+        #if DEBUG
+        if DebugLaunch.ui == "shapeEdit" || DebugLaunch.ui == "shapeResize" {
+            let resize = DebugLaunch.ui == "shapeResize"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { context.coordinator.debugShapeEdit(resize: resize) }
+        }
+        #endif
         context.coordinator.installImageSelection(on: container)
 
         tools.canvas = canvas
@@ -209,6 +215,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
         @objc private func tapOutside(_ recognizer: UITapGestureRecognizer) {
             guard let container else { return }
             let point = recognizer.location(in: container)
+            if container.shapeEditor.isActive,
+               container.shapeEditor.hitTest(container.convert(point, to: container.shapeEditor), with: nil) == nil {
+                endShapeEdit()
+            }
             // A tap ends text editing, or starts editing the text box under it.
             if container.textEditor.editing != nil {
                 if !container.textEditor.contains(screenPoint: point) { container.textEditor.endEditing() }
@@ -242,55 +252,190 @@ struct InfiniteCanvasView: UIViewRepresentable {
             let count = canvasView.drawing.strokes.count
             if count > strokeCount {
                 tools.noteColorUsed()
-                lastStrokeAdded = Date.now
-                if let until = snapRequestedUntil, until > .now {
-                    snapRequestedUntil = nil
-                    snapLastStroke(in: canvasView)
-                }
             }
             strokeCount = count
+            // Any change but the shape's own (a new stroke, undo, erasing) ends the shape edit.
+            // (While the pencil is still down after a snap, PencilKit may report the cancelled stroke.)
+            if !changingShape, liveShape == nil { endShapeEdit() }
         }
 
-        // MARK: Draw and hold → clean shape
+        // MARK: Draw and hold → clean shape, then reshape it
 
-        private var lastStrokeAdded: Date = .distantPast
-        private var snapRequestedUntil: Date?
         private let feedback = UICanvasFeedbackGenerator()
+        /// Set while the shape code itself changes the drawing.
+        private var changingShape = false
+        private var shapeStyle: ShapeStyle?
+        /// The shape while the pencil is still down after snapping.
+        private var liveShape: (original: RecognizedShape, current: RecognizedShape, hold: Point, strokeCount: Int)?
+        /// The placed shape being edited with handles: its stroke's index.
+        private var selectedShape: (index: Int, shape: RecognizedShape, created: Date)?
+        private var drawingBeforeShapeEdit: PKDrawing?
 
         func installShapeSnapping(on canvas: PKCanvasView) {
             let hold = HoldToSnapRecognizer(target: nil, action: nil)
             hold.delegate = self
-            hold.onHoldReached = { [weak self, weak canvas] location in
-                guard let self, let canvas, self.tools.currentInk != nil, AppSettings.shared.shapeSnapping else { return }
-                self.feedback.alignmentOccurred(at: location)
-                _ = canvas
+            hold.onPencilDown = { [weak self] in self?.endShapeEdit() }
+            hold.onHold = { [weak self, weak canvas] points, anchor in
+                guard let self, let canvas else { return false }
+                return self.snapLive(points.map { self.drawingPoint($0, canvas) }, hold: self.drawingPoint(anchor, canvas),
+                                     feedbackAt: anchor, in: canvas)
             }
-            hold.onHoldEnded = { [weak self, weak canvas] in
-                guard let self, let canvas, self.tools.currentInk != nil, AppSettings.shared.shapeSnapping else { return }
-                // The stroke may land just before or just after the touch ends.
-                if Date.now.timeIntervalSince(self.lastStrokeAdded) < 0.3 {
-                    self.snapLastStroke(in: canvas)
-                } else {
-                    self.snapRequestedUntil = Date.now.addingTimeInterval(0.5)
-                }
+            hold.onAdjust = { [weak self, weak canvas] point in
+                guard let self, let canvas else { return }
+                self.adjustLive(to: self.drawingPoint(point, canvas))
+            }
+            hold.onAdjustEnded = { [weak self, weak canvas] point in
+                guard let self, let canvas else { return }
+                self.adjustLive(to: self.drawingPoint(point, canvas))
+                self.placeLive(in: canvas)
+            }
+            hold.onAdjustCancelled = { [weak self] in
+                self?.liveShape = nil
+                self?.container?.shapeEditor.clear()
             }
             canvas.addGestureRecognizer(hold)
+            if let editor = container?.shapeEditor {
+                editor.onBegan = { [weak self] in self?.liftSelectedShape() }
+                editor.onEnded = { [weak self] shape in self?.dropSelectedShape(shape) }
+            }
             feedback.prepare()
         }
 
-        /// Replaces the newest stroke with its clean shape, undoably.
-        private func snapLastStroke(in canvas: PKCanvasView) {
-            let before = canvas.drawing
-            guard let last = before.strokes.last, let snapped = last.snappedToShape() else { return }
-            var after = before
-            after.strokes[after.strokes.count - 1] = snapped
-            setDrawing(after, previous: before, on: canvas)
+        /// A point in the canvas view's coordinates → drawing coordinates.
+        private func drawingPoint(_ point: CGPoint, _ canvas: PKCanvasView) -> Point {
+            Point(x: point.x / canvas.zoomScale, y: point.y / canvas.zoomScale)
         }
+
+        /// Ink as PencilKit shows it on this paper.
+        private func displayColor(_ ink: PKInk, on canvas: PKCanvasView) -> UIColor {
+            canvas.overrideUserInterfaceStyle == .dark ? PKInkingTool.convertColor(ink.color, from: .light, to: .dark) : ink.color
+        }
+
+        /// The pencil is held still mid-stroke: if the stroke so far is a
+        /// shape, PencilKit's stroke is dropped and the shape shown instead.
+        private func snapLive(_ points: [Point], hold: Point, feedbackAt location: CGPoint, in canvas: PKCanvasView) -> Bool {
+            guard AppSettings.shared.shapeSnapping, tools.currentInk != nil, let tool = canvas.tool as? PKInkingTool,
+                  let shape = ShapeRecognizer.recognize(points) else { return false }
+            endShapeEdit()
+            let count = canvas.drawing.strokes.count
+            // Cancels the stroke in progress.
+            canvas.drawingGestureRecognizer.isEnabled = false
+            canvas.drawingGestureRecognizer.isEnabled = true
+            let style = ShapeStyle(ink: tool.ink, width: tool.width)
+            shapeStyle = style
+            liveShape = (shape, shape, hold, count)
+            container?.shapeEditor.preview(shape, color: displayColor(style.ink, on: canvas), width: style.width)
+            feedback.alignmentOccurred(at: location)
+            return true
+        }
+
+        private func adjustLive(to point: Point) {
+            guard var live = liveShape, let style = shapeStyle, let canvas = container?.canvas else { return }
+            live.current = live.original.dragged(from: live.hold, to: point)
+            liveShape = live
+            container?.shapeEditor.preview(live.current, color: displayColor(style.ink, on: canvas), width: style.width)
+        }
+
+        /// The pencil lifted: the shape becomes a stroke and stays selected.
+        private func placeLive(in canvas: PKCanvasView) {
+            guard let live = liveShape, let style = shapeStyle else { return }
+            liveShape = nil
+            var before = canvas.drawing
+            // In case PencilKit kept part of the cancelled stroke.
+            if before.strokes.count > live.strokeCount { before.strokes.removeLast(before.strokes.count - live.strokeCount) }
+            var after = before
+            let created = Date.now
+            after.strokes.append(style.stroke(live.current, creationDate: created))
+            changingShape = true
+            setDrawing(after, previous: before, on: canvas)
+            changingShape = false
+            selectedShape = (after.strokes.count - 1, live.current, created)
+            container?.shapeEditor.select(live.current)
+        }
+
+        /// A handle or the shape's body is being dragged: lift the stroke off
+        /// the canvas while the preview follows the finger.
+        private func liftSelectedShape() {
+            guard let selected = selectedShape, let canvas = container?.canvas,
+                  canvas.drawing.strokes.indices.contains(selected.index) else { return endShapeEdit() }
+            drawingBeforeShapeEdit = canvas.drawing
+            var lifted = canvas.drawing
+            lifted.strokes.remove(at: selected.index)
+            changingShape = true
+            canvas.drawing = lifted
+            changingShape = false
+            if let style = shapeStyle {
+                container?.shapeEditor.preview(selected.shape, color: displayColor(style.ink, on: canvas), width: style.width)
+                container?.shapeEditor.select(selected.shape)
+            }
+        }
+
+        private func dropSelectedShape(_ shape: RecognizedShape) {
+            guard let selected = selectedShape, let before = drawingBeforeShapeEdit, let style = shapeStyle,
+                  let canvas = container?.canvas else { return }
+            drawingBeforeShapeEdit = nil
+            changingShape = true
+            if shape == selected.shape {
+                // A tap without a change: put it back, nothing to undo.
+                canvas.drawing = before
+            } else {
+                var after = before
+                after.strokes[selected.index] = style.stroke(shape, creationDate: selected.created)
+                canvas.drawing = before
+                setDrawing(after, previous: before, on: canvas)
+            }
+            changingShape = false
+            selectedShape = (selected.index, shape, selected.created)
+            container?.shapeEditor.select(shape)
+        }
+
+        func endShapeEdit() {
+            guard selectedShape != nil || liveShape != nil || drawingBeforeShapeEdit != nil else { return }
+            if let before = drawingBeforeShapeEdit, let canvas = container?.canvas {
+                // Ended mid-drag: put the stroke back.
+                drawingBeforeShapeEdit = nil
+                changingShape = true
+                canvas.drawing = before
+                changingShape = false
+            }
+            selectedShape = nil
+            liveShape = nil
+            container?.shapeEditor.clear()
+        }
+
+        #if DEBUG
+        /// `-debugUI shapeEdit` / `shapeResize`: places a rectangle as if drawn and held, then (resize) stretches it.
+        func debugShapeEdit(resize: Bool) {
+            guard let canvas = container?.canvas, let tool = canvas.tool as? PKInkingTool else { return }
+            let c = canvas.visibleCenter
+            let rect = RecognizedShape.polygon([Point(x: c.x - 150, y: c.y - 100), Point(x: c.x + 150, y: c.y - 100),
+                                                Point(x: c.x + 150, y: c.y + 100), Point(x: c.x - 150, y: c.y + 100)])
+            shapeStyle = ShapeStyle(ink: tool.ink, width: tool.width)
+            liveShape = (rect, rect, Point(x: c.x + 150, y: c.y + 100), canvas.drawing.strokes.count)
+            adjustLive(to: Point(x: c.x + 220, y: c.y + 140))
+            placeLive(in: canvas)
+            guard resize else { return }
+            liftSelectedShape()
+            dropSelectedShape(selectedShape!.shape.resized(anchor: Point(x: c.x + 220, y: c.y + 140),
+                                                           to: Point(x: c.x - 300, y: c.y - 220)))
+            let count = canvas.drawing.strokes.count
+            let resized = canvas.drawing.strokes.last?.renderBounds.width.rounded() ?? 0
+            canvas.undoManager?.undo()
+            let undone = canvas.drawing.strokes.last?.renderBounds.width.rounded() ?? 0
+            canvas.undoManager?.undo()
+            let removed = canvas.drawing.strokes.count
+            canvas.undoManager?.redo()
+            canvas.undoManager?.redo()
+            let ok = resized > undone && removed == count - 1 && canvas.drawing.strokes.count == count && selectedShape == nil
+            print("[OpenInk] shape edit \(ok ? "PASS" : "FAIL"): width \(undone) → \(resized), undo twice leaves \(removed)/\(count) strokes, selection cleared \(selectedShape == nil)")
+        }
+        #endif
 
         private func setDrawing(_ drawing: PKDrawing, previous: PKDrawing, on canvas: PKCanvasView) {
             canvas.drawing = drawing
             canvas.undoManager?.registerUndo(withTarget: canvas) { [weak self] canvas in
                 MainActor.assumeIsolated {
+                    self?.endShapeEdit()
                     self?.setDrawing(previous, previous: drawing, on: canvas)
                 }
             }
@@ -404,12 +549,13 @@ final class CanvasContainerView: UIView {
     let textLayer = TextLayerView()
     let canvas = PKCanvasView()
     let frameLayer = FrameLayerView()
+    let shapeEditor = ShapeEditView()
     let selectionView = ImageSelectionView()
     let textEditor = TextEditingView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, pdfView, imageView, textLayer, canvas, frameLayer, selectionView, textEditor] as [UIView] {
+        for view in [paperView, pdfView, imageView, textLayer, canvas, frameLayer, shapeEditor, selectionView, textEditor] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
@@ -583,6 +729,7 @@ final class CanvasContainerView: UIView {
         selectionView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         textLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         frameLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        shapeEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         textEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         zoomWindow?.follow()
     }

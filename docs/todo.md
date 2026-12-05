@@ -26,7 +26,8 @@ last_verified: 2026-12-05
 - [ ] Text boxes: typing, moving, font sizes
 - [ ] Zoom window: writing with the Pencil
 - [ ] Page overview drag to reorder, area excerpt drag, moving and rotating the ruler with two fingers
-- [ ] Shape snapping (hold the pen still, then lift), undo order after snapping, squeeze palette
+- [ ] Shape snapping with a real Pencil: hold still mid-stroke → the rough stroke disappears and the shape appears; keep moving to size it; lift; drag corner/end handles, drag the body with a finger; undo order
+- [ ] Squeeze palette
 - [ ] Pencil double-tap and squeeze, two- and three-finger taps, moving the tool bar
 - [ ] App icon, backup export and restore, two windows side by side (Stage Manager, Split View)
 - [ ] Save and reload after quitting; returning to the open note after iOS ends the app in the background
