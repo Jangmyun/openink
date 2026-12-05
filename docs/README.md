@@ -20,6 +20,7 @@ follow the **canonical** document for that topic in the table below.
 | [architecture.md](architecture.md) | Code structure and data flow | canonical | active | 2026-12-04 |
 | [development.md](development.md) | Building, testing, debug launch arguments, localization | canonical | active | 2026-12-04 |
 | [roadmap.md](roadmap.md) | Feature stages and progress (✅/🚧/⬜) | canonical | active | 2026-12-04 |
+| [app-store.md](app-store.md) | App Store listing: metadata, store text, review notes | canonical | active | 2026-12-05 |
 | [todo.md](todo.md) | Done and next tasks, checks to do on a device | snapshot | active | 2026-12-04 |
 | [README.md](../README.md) | User-facing introduction and feature list | guide | active | 2026-12-04 |
 

@@ -1,0 +1,97 @@
+---
+kind: canonical
+status: active
+last_verified: 2026-12-05
+---
+
+# App Store listing
+
+What OpenInk sends to App Store Connect. Edit here first, then copy into App Store Connect, so the
+listing is reviewed like code.
+
+## App
+
+| Field | Value |
+| --- | --- |
+| Name | OpenInk |
+| Bundle ID | `io.github.jangmyun.openink` |
+| SKU | `openink-ipad` |
+| Primary language | Korean |
+| Localizations | Korean, English (U.S.) |
+| Category | Productivity (secondary: Education) |
+| Price | Free, no in-app purchases ([0001](decisions/0001-license-and-scope.md)) |
+| Availability | Every country except mainland China (needs AIGC filing and a security assessment) |
+| Release | Automatically after approval |
+| Copyright | 2026 OpenInk contributors |
+| Age rating | 4+ (no objectionable content, no web access, no user-generated content shared with others) |
+| Support URL | https://github.com/Jangmyun/openink/issues |
+| Marketing URL | https://github.com/Jangmyun/openink |
+| Privacy policy URL | https://github.com/Jangmyun/openink/blob/main/PRIVACY.md |
+| App privacy | Data not collected |
+| Export compliance | No non-exempt encryption (`ITSAppUsesNonExemptEncryption = NO`) |
+
+## Korean (primary)
+
+**Subtitle** (≤ 30): 오픈소스 손글씨 노트
+
+**Promotional text** (≤ 170): 광고도 구독도 계정도 없는 iPad 필기 노트. 무한 캔버스와 페이지 노트, PDF 필기, 도형 보정, 손글씨 검색, iCloud 동기화까지 무료로.
+
+**Keywords** (≤ 100): 필기,노트,손글씨,애플펜슬,펜슬,PDF,필기앱,무한캔버스,오픈소스,메모,강의,공부,다이어리
+
+**Description**
+
+OpenInk는 iPad와 Apple Pencil을 위한 무료 오픈소스 필기 노트 앱입니다. 광고, 구독, 계정이 없고, 노트는 내 iPad와 내 iCloud Drive에만 저장됩니다.
+
+• 무한 노트와 페이지 노트 — 끝없이 넓은 캔버스, 또는 A4·Letter 페이지(줄·모눈·점·코넬 양식)
+• 펜 — 볼펜·만년필·연필·모노라인, 형광펜, 획·부분 지우개, 올가미, 자, 확대 필기창
+• 그리고 멈추면 도형으로 — 직선·꺾인 선·호·다각형·원·타원으로 바뀌고, 핸들로 크기를 조절
+• 사진, 텍스트 상자, 영역 발췌
+• 가져오기 — PDF, 이미지, Word·PowerPoint·Excel 문서를 페이지 노트로
+• PDF 위에 필기, 페이지 추가·숨기기·순서 바꾸기, 북마크, 목차
+• 프레임 — 무한 노트의 영역에 이름을 붙이고, 내용과 함께 옮기고, 따로 내보내기
+• 손글씨 검색(한국어·영어)과 PDF 텍스트 검색
+• 폴더, 즐겨찾기, 태그
+• PDF(선명한 벡터 잉크)·PNG로 내보내기
+• iCloud Drive 동기화, 백업과 복원
+• 툴바 위치와 항목을 원하는 대로
+
+소스 코드는 MIT 라이선스로 공개되어 있습니다. 버그 제보와 기여를 환영합니다: github.com/Jangmyun/openink
+
+## English (U.S.)
+
+**Subtitle**: Open-source handwritten notes
+
+**Promotional text**: Handwritten notes for iPad with no ads, no subscription and no account. Infinite canvas and page notes, PDF markup, shape snapping, handwriting search and iCloud sync — free.
+
+**Keywords**: notes,handwriting,pencil,apple pencil,pdf,annotate,notebook,infinite canvas,open source,study
+
+**Description**
+
+OpenInk is a free, open-source note app for iPad and Apple Pencil. No ads, no subscription, no account — your notes stay on your iPad and in your own iCloud Drive.
+
+• Infinite notes and page notes — an endless canvas, or A4 and Letter pages (lined, grid, dotted, Cornell)
+• Pens — ballpoint, fountain pen, pencil, monoline, highlighter, stroke and pixel erasers, lasso, ruler, zoom window
+• Draw and hold for clean shapes — lines, bent lines, arcs, polygons, circles and ellipses, resizable with handles
+• Photos, text boxes, area excerpts
+• Import PDFs, images, and Word, PowerPoint and Excel documents as page notes
+• Write on PDFs; add, hide and reorder pages; bookmarks and table of contents
+• Frames — name areas of an infinite note, move them with their contents, export them on their own
+• Handwriting search (Korean and English) and PDF text search
+• Folders, favorites and tags
+• Export as PDF (sharp vector ink) or PNG
+• iCloud Drive sync, backup and restore
+• Put the tool bar where you like and choose what's on it
+
+The source code is MIT-licensed. Bug reports and contributions welcome: github.com/Jangmyun/openink
+
+## Review notes
+
+No account or sign-in. OpenInk has no server: notes are stored on the device, or in the user's own
+iCloud Drive when available. Apple Pencil is recommended; to try it with a finger, turn on
+Settings (gear in the library sidebar) › "Draw with finger". Shape snapping: draw a shape and hold
+the pencil still for half a second.
+
+## Screenshots
+
+13-inch iPad, 2732 × 2048, captured on an iPad Air 13 (M2) from the debug sample library
+(`-sampleLibrary`), Korean and English UI.
