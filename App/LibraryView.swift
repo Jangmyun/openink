@@ -126,49 +126,59 @@ struct LibraryView: View {
         } message: {
             Text(library.errorMessage ?? "")
         }
-        .task {
-            library.indexHandwriting()
-            switch DebugLaunch.select {
-            case "favorites": selection = .favorites
-            case let name? where name.hasPrefix("#"): selection = .tag(String(name.dropFirst()))
-            case "trash": selection = .trash
-            case let name?: if let folder = library.folders.first(where: { $0.name == name }) { selection = .folder(folder.id) }
-            case nil: break
-            }
-            if let text = DebugLaunch.search { search = text }
-            if DebugLaunch.ui == "settings" { showsSettings = true }
-            if DebugLaunch.ui == "newPageNote" { showsNewPageNote = true }
-            if DebugLaunch.ui == "importImages" {
-                // Three generated images, imported as one note.
-                let urls = DebugImport.sampleImages()
-                try? await Task.sleep(for: .milliseconds(500))
-                if let id = await library.importFiles(urls, in: nil) { open(id) }
-            }
-            if DebugLaunch.ui == "importDocs" {
-                // Documents copied into the app's tmp/DebugImportDocs (devicectl device copy to).
-                let folder = URL.temporaryDirectory.appending(path: "DebugImportDocs")
-                let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-                for url in urls.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-                    let started = ContinuousClock.now
-                    let id = await library.importFiles([url], in: nil)
-                    let pages = id.flatMap { try? library.store.load($0) }?.pages.count ?? 0
-                    print("[OpenInk] import \(url.lastPathComponent): \(id == nil ? "FAIL \(library.errorMessage ?? "")" : "\(pages) pages") in \(ContinuousClock.now - started)")
-                }
-            }
-            if DebugLaunch.ui == "newWindow", let title = DebugLaunch.openTitle,
-               let note = library.notes.first(where: { $0.title == title }) {
-                try? await Task.sleep(for: .milliseconds(800))
-                openWindow(id: "note", value: note.id)
-            } else if let title = DebugLaunch.openTitle, let note = library.notes.first(where: { $0.title == title }) {
-                try? await Task.sleep(for: .milliseconds(800))
-                open(note.id)
-            } else if DebugLaunch.openFirstNote, path.isEmpty, let first = library.notes.first {
-                try? await Task.sleep(for: .milliseconds(800))
-                open(first.id)
-            } else if path.isEmpty, let restoredNote, let id = UUID(uuidString: restoredNote),
-                      library.notes.contains(where: { $0.id == id }), !library.openNotes.contains(id) {
-                columns = .detailOnly
-                path = [id]
+        .task { await start() }
+    }
+
+    /// First appearance: index handwriting, run debug launch arguments, reopen the last note.
+    private func start() async {
+        library.indexHandwriting()
+        await runDebugLaunch()
+        if DebugLaunch.ui == "newWindow", let title = DebugLaunch.openTitle,
+           let note = library.notes.first(where: { $0.title == title }) {
+            try? await Task.sleep(for: .milliseconds(800))
+            openWindow(id: "note", value: note.id)
+        } else if let title = DebugLaunch.openTitle, let note = library.notes.first(where: { $0.title == title }) {
+            try? await Task.sleep(for: .milliseconds(800))
+            open(note.id)
+        } else if DebugLaunch.openFirstNote, path.isEmpty, let first = library.notes.first {
+            try? await Task.sleep(for: .milliseconds(800))
+            open(first.id)
+        } else if path.isEmpty, let restoredNote, let id = UUID(uuidString: restoredNote),
+                  library.notes.contains(where: { $0.id == id }), !library.openNotes.contains(id) {
+            columns = .detailOnly
+            path = [id]
+        }
+    }
+
+    // Split out of `start()`: one long closure is too much for some compilers' type checker.
+    private func runDebugLaunch() async {
+        switch DebugLaunch.select {
+        case "favorites": selection = .favorites
+        case let name? where name.hasPrefix("#"): selection = .tag(String(name.dropFirst()))
+        case "trash": selection = .trash
+        case let name?: if let folder = library.folders.first(where: { $0.name == name }) { selection = .folder(folder.id) }
+        case nil: break
+        }
+        if let text = DebugLaunch.search { search = text }
+        if DebugLaunch.ui == "settings" { showsSettings = true }
+        if DebugLaunch.ui == "newPageNote" { showsNewPageNote = true }
+        #if DEBUG
+        if DebugLaunch.ui == "importImages" {
+            // Three generated images, imported as one note.
+            let urls = DebugImport.sampleImages()
+            try? await Task.sleep(for: .milliseconds(500))
+            if let id = await library.importFiles(urls, in: nil) { open(id) }
+        }
+        #endif
+        if DebugLaunch.ui == "importDocs" {
+            // Documents copied into the app's tmp/DebugImportDocs (devicectl device copy to).
+            let folder = URL.temporaryDirectory.appending(path: "DebugImportDocs")
+            let urls = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            for url in urls.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                let started = ContinuousClock.now
+                let id = await library.importFiles([url], in: nil)
+                let pages = id.flatMap { try? library.store.load($0) }?.pages.count ?? 0
+                print("[OpenInk] import \(url.lastPathComponent): \(id == nil ? "FAIL \(library.errorMessage ?? "")" : "\(pages) pages") in \(ContinuousClock.now - started)")
             }
         }
     }

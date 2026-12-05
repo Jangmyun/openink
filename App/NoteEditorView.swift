@@ -557,11 +557,13 @@ private struct NoteEditorContent: View {
                 try? await Task.sleep(for: .milliseconds(700))
                 excerpting = true
             }
+            #if DEBUG
             if DebugLaunch.stress != nil, DebugLaunch.ui == "stress" {
                 try? await Task.sleep(for: .seconds(2))
                 print("[OpenInk] stress opened: memory \(DebugStress.memoryMB()) MB")
                 if let canvas = tools.canvas { await DebugStress.measurePan(canvas) }
             }
+            #endif
             if DebugLaunch.ui == "bookmark" {
                 try? await Task.sleep(for: .milliseconds(700))
                 document.toggleBookmark(document.visiblePage)
