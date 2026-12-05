@@ -83,6 +83,7 @@ Sample note titles are Korean (`회의 메모`, `샘플 강의자료`, `강의 �
 | `-debugSelfTest` | Run round-trip checks in a temporary store; logs `[OpenInk] selftest … PASS/FAIL` |
 | `-debugStress <count>` | With `-sampleLibrary`: add a note `스트레스 <count>` with that many handwriting-like strokes; with `-debugOpen "스트레스 <count>" -debugUI stress` it logs open time, memory, and frame times while panning and zooming (`[OpenInk] stress …`) |
 | `-debugOCR` | Log handwriting recognition for the library |
+| `-debugListFiles` | Log every file in the library folder with size and iCloud upload state (read-only) |
 | `-debugExport` | Export every note as PDF and PNG to the app's `tmp/DebugExport` |
 | `-AppleLanguages "(en)"` | Run with the English UI (a system argument) |
 

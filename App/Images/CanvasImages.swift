@@ -40,7 +40,7 @@ final class ImageLayerView: UIView {
                 return view
             }()
             if view.image == nil {
-                if cache[image.file] == nil { cache[image.file] = UIImage(contentsOfFile: url(image.file).path()) }
+                if cache[image.file] == nil { cache[image.file] = UIImage(contentsOfFile: url(image.file).path(percentEncoded: false)) }
                 view.image = cache[image.file]
             }
             view.frame = image.frame

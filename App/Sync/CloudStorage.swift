@@ -32,13 +32,13 @@ enum CloudStorage {
     private static func migrateLocalNotes(into cloud: URL) {
         let manager = FileManager.default
         let local = localNotes
-        guard manager.fileExists(atPath: local.path()) else { return }
+        guard manager.fileExists(atPath: local.path(percentEncoded: false)) else { return }
         do {
             let store = try NoteStore(directory: cloud, coordinated: true)
             let added = try store.restore(from: local)
             let trashed = try store.restoreTrash(from: local)
             var backup = URL.documentsDirectory.appending(path: "Notes before iCloud", directoryHint: .isDirectory)
-            if manager.fileExists(atPath: backup.path()) {
+            if manager.fileExists(atPath: backup.path(percentEncoded: false)) {
                 backup = URL.documentsDirectory.appending(path: "Notes before iCloud \(Int(Date.now.timeIntervalSince1970))", directoryHint: .isDirectory)
             }
             try manager.moveItem(at: local, to: backup)

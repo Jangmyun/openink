@@ -117,8 +117,8 @@ public struct NoteStore: Sendable {
         for item in try manager.contentsOfDirectory(at: backup, includingPropertiesForKeys: nil)
         where item.pathExtension == Self.folderExtension {
             let target = directory.appending(path: item.lastPathComponent, directoryHint: .isDirectory)
-            guard !manager.fileExists(atPath: target.path()),
-                  manager.fileExists(atPath: item.appending(path: Self.metaFile).path()) else { continue }
+            guard !manager.fileExists(atPath: target.path(percentEncoded: false)),
+                  manager.fileExists(atPath: item.appending(path: Self.metaFile).path(percentEncoded: false)) else { continue }
             try io.copy(item, to: target)
             added += 1
         }
@@ -137,13 +137,13 @@ public struct NoteStore: Sendable {
     public func restoreTrash(from backup: URL) throws -> Int {
         let manager = FileManager.default
         let source = backup.appending(path: Self.trashFolder, directoryHint: .isDirectory)
-        guard manager.fileExists(atPath: source.path()) else { return 0 }
+        guard manager.fileExists(atPath: source.path(percentEncoded: false)) else { return 0 }
         try manager.createDirectory(at: trashDirectory, withIntermediateDirectories: true)
         var added = 0
         for item in try manager.contentsOfDirectory(at: source, includingPropertiesForKeys: nil)
         where item.pathExtension == Self.folderExtension {
             let target = trashDirectory.appending(path: item.lastPathComponent, directoryHint: .isDirectory)
-            guard !manager.fileExists(atPath: target.path()) else { continue }
+            guard !manager.fileExists(atPath: target.path(percentEncoded: false)) else { continue }
             try io.copy(item, to: target)
             added += 1
         }
@@ -154,7 +154,7 @@ public struct NoteStore: Sendable {
 
     public func listFolders() throws -> [Folder] {
         let url = directory.appending(path: Self.foldersFile)
-        guard FileManager.default.fileExists(atPath: url.path()) else { return [] }
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return [] }
         return try JSONDecoder().decode([Folder].self, from: io.read(url))
     }
 
@@ -176,7 +176,7 @@ public struct NoteStore: Sendable {
         let manager = FileManager.default
         try manager.createDirectory(at: trashDirectory, withIntermediateDirectories: true)
         let target = trashDirectory.appending(path: folder(for: id).lastPathComponent, directoryHint: .isDirectory)
-        if manager.fileExists(atPath: target.path()) { try io.remove(target) }
+        if manager.fileExists(atPath: target.path(percentEncoded: false)) { try io.remove(target) }
         try io.move(folder(for: id), to: target)
         try io.write(Data(ISO8601DateFormatter().string(from: date).utf8), to: target.appending(path: Self.deletedAtFile))
     }
@@ -184,7 +184,7 @@ public struct NoteStore: Sendable {
     /// Notes in the trash with when they were deleted, most recent first.
     public func listTrash() throws -> [(note: NoteMetadata, deletedAt: Date)] {
         let manager = FileManager.default
-        guard manager.fileExists(atPath: trashDirectory.path()) else { return [] }
+        guard manager.fileExists(atPath: trashDirectory.path(percentEncoded: false)) else { return [] }
         let decoder = JSONDecoder()
         let parser = ISO8601DateFormatter()
         return try manager.contentsOfDirectory(at: trashDirectory, includingPropertiesForKeys: nil)
@@ -264,7 +264,7 @@ public struct NoteStore: Sendable {
     public func attach(_ source: URL, as name: String, to id: UUID) throws {
         let destination = attachmentURL(name, of: id)
         try FileManager.default.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: destination.path()) {
+        if FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) {
             try io.remove(destination)
         }
         try io.copy(source, to: destination)

@@ -72,7 +72,7 @@ struct NoteCard: View {
         // Re-read the thumbnail whenever the note is saved.
         .task(id: note.updatedAt) {
             let url = thumbnailURL
-            thumbnail = await Task.detached { UIImage(contentsOfFile: url.path()) }.value
+            thumbnail = await Task.detached { UIImage(contentsOfFile: url.path(percentEncoded: false)) }.value
         }
     }
 }

@@ -66,7 +66,7 @@ enum Thumbnail {
     /// Draws pictures that overlap `region` into the current UIKit context.
     nonisolated static func drawImages(_ images: [(frame: CGRect, url: URL)], in region: CGRect, scale: CGFloat) {
         for image in images where image.frame.intersects(region) {
-            guard let picture = UIImage(contentsOfFile: image.url.path()) else { continue }
+            guard let picture = UIImage(contentsOfFile: image.url.path(percentEncoded: false)) else { continue }
             picture.draw(in: CGRect(x: (image.frame.minX - region.minX) * scale, y: (image.frame.minY - region.minY) * scale,
                                     width: image.frame.width * scale, height: image.frame.height * scale))
         }

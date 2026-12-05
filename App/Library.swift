@@ -57,7 +57,7 @@ final class Library {
         do {
             return Library(store: try NoteStore(directory: location.notes, coordinated: location.isCloud), isCloud: location.isCloud)
         } catch {
-            fatalError("Cannot create notes folder at \(location.notes.path()): \(error)")
+            fatalError("Cannot create notes folder at \(location.notes.path(percentEncoded: false)): \(error)")
         }
     }
 

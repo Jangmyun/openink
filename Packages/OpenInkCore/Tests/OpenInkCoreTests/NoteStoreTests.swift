@@ -58,7 +58,7 @@ import Testing
         try store.save(note, thumbnail: .keep)
         #expect(try Data(contentsOf: store.thumbnailURL(for: note.id)) == Data([1, 2, 3]))
         try store.save(note, thumbnail: .remove)
-        #expect(!FileManager.default.fileExists(atPath: store.thumbnailURL(for: note.id).path()))
+        #expect(!FileManager.default.fileExists(atPath: store.thumbnailURL(for: note.id).path(percentEncoded: false)))
     }
 
     @Test func duplicateCopiesBlocksWithNewIdentity() throws {
@@ -285,5 +285,20 @@ import Testing
         #expect(try other.restoreTrash(from: store.directory) == 1)
         #expect(try other.restoreTrash(from: store.directory) == 0)
         #expect(try other.listTrash().map(\.note.id) == [note.id])
+    }
+
+    /// iCloud's folder is "Mobile Documents": paths must not be percent-encoded.
+    @Test func folderWithSpacesWorks() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "Mobile Documents \(UUID().uuidString)/Notes")
+        let spaced = try NoteStore(directory: dir, coordinated: true)
+        let note = try sampleNote()
+        try spaced.save(note, thumbnail: .replace(Data([1])))
+        try spaced.trash(note.id)
+        #expect(try spaced.listTrash().count == 1)
+        try spaced.restoreFromTrash(note.id)
+        let other = try NoteStore(directory: FileManager.default.temporaryDirectory.appending(path: "OpenInkTests-\(UUID().uuidString)"))
+        try other.save(note)
+        #expect(try spaced.restore(from: other.directory) == 0)   // already there: not copied again
+        #expect(FileManager.default.fileExists(atPath: spaced.thumbnailURL(for: note.id).path(percentEncoded: false)))
     }
 }

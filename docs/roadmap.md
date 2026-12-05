@@ -67,7 +67,7 @@ Gate: writing latency validated in a beta
 ### Storage and sync
 - ✅ Local storage (one folder per note: meta.json, note.json, thumbnail.png)
 - ✅ Compact ink point encoding ([0019](decisions/0019-compact-ink-encoding.md))
-- ⬜ iCloud Drive sync, block-level merge ([0016](decisions/0016-sync.md))
+- ✅ iCloud Drive sync, block-level merge ([0016](decisions/0016-sync.md))
 - ⏸ CRDT (y-octo) — only if conflicts demand it, after a Rust dependency review
 
 ## Stage 2 · More formats

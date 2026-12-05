@@ -13,6 +13,19 @@ enum DebugSelfTest {
         if arguments.contains("-debugSelfTest") { Task { await run() } }
         if arguments.contains("-debugOCR") { Task { await recognizeLibrary(library) } }
         if arguments.contains("-debugExport") { Task { await exportLibrary(library) } }
+        if arguments.contains("-debugListFiles") { listFiles(library.store.directory) }
+    }
+
+    /// Prints the library folder's files with sizes and iCloud download state. Read-only.
+    private static func listFiles(_ root: URL) {
+        print("[OpenInk] files in \(root.path(percentEncoded: false))")
+        let keys: [URLResourceKey] = [.fileSizeKey, .ubiquitousItemDownloadingStatusKey, .isDirectoryKey, .ubiquitousItemIsUploadedKey, .ubiquitousItemIsUploadingKey, .ubiquitousItemUploadingErrorKey]
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys) else { return }
+        for case let url as URL in walker {
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            let name = url.path(percentEncoded: false).replacingOccurrences(of: root.path(percentEncoded: false), with: "")
+            print("[OpenInk] file \(name) \(values?.fileSize ?? 0) uploaded \(values?.ubiquitousItemIsUploaded.map(String.init) ?? "-") uploading \(values?.ubiquitousItemIsUploading.map(String.init) ?? "-") \(values?.ubiquitousItemUploadingError.map { "error \($0.localizedDescription)" } ?? "")")
+        }
     }
 
     /// Exports every note as a PDF into tmp/DebugExport for inspection.
@@ -88,7 +101,7 @@ enum DebugSelfTest {
                 if case .ink(let content) = block.content { return total + content.strokes.count }
                 return total
             }
-            let thumbnail = FileManager.default.fileExists(atPath: store.thumbnailURL(for: note.id).path())
+            let thumbnail = FileManager.default.fileExists(atPath: store.thumbnailURL(for: note.id).path(percentEncoded: false))
             let ok = inkStrokes == strokeCount && !saved.isEmpty && thumbnail
             print("[OpenInk] selftest \(ok ? "PASS" : "FAIL"): strokes \(inkStrokes)/\(strokeCount), thumbnail \(thumbnail), drawingChanged \(changeTime), saveNow \(saveCallTime)")
         } catch {
@@ -302,7 +315,7 @@ enum DebugSelfTest {
             if case .page(let index, _)? = block?.placement { onPage = index }
             let reopened = NoteDocument(note: loaded, store: store) { _ in }
             let back = reopened.images.first?.frame ?? .zero
-            let fileExists = reopened.images.first.map { FileManager.default.fileExists(atPath: reopened.imageURL($0.file).path()) } ?? false
+            let fileExists = reopened.images.first.map { FileManager.default.fileExists(atPath: reopened.imageURL($0.file).path(percentEncoded: false)) } ?? false
             // Deleting the first page brings the picture up a page.
             reopened.deletePage(0)
             let afterDelete = reopened.images.first?.frame.minY ?? -1
@@ -449,7 +462,7 @@ enum DebugSelfTest {
             manager.redo(); manager.redo(); check("redo text", document.texts.first?.text == "안녕하세요")
 
             document.close()
-            let fileKept = FileManager.default.fileExists(atPath: document.imageURL(file).path())
+            let fileKept = FileManager.default.fileExists(atPath: document.imageURL(file).path(percentEncoded: false))
             check("file kept while used", fileKept)
             print("[OpenInk] selftest undo \(log.isEmpty ? "PASS" : "FAIL: \(log)")")
         } catch {
