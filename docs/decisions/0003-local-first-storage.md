@@ -25,3 +25,9 @@ deciders: [Jangmyun]
 - **Backward compatibility:** every new field is read with `decodeIfPresent`, so older notes still
   open. A format-breaking change bumps `formatVersion` and ships a migration with tests.
 - Saving never blocks the main thread (writes run in order on a background task).
+
+## Note (2026-12-05)
+
+Forward compatibility: a block kind added by a newer version is read as `BlockContent.unknown` and
+saved back unchanged, so older versions still open, edit and sync notes that contain it. Changes to
+existing kinds stay additive (new optional fields), so no `formatVersion` bump is needed for them.

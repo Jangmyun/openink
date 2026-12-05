@@ -77,4 +77,42 @@ import Testing
         let bounds = try #require(content.bounds)
         #expect(bounds == Rect(x: -1, y: -1, width: 12, height: 22))
     }
+
+    /// The hand-written coding produces exactly what earlier versions wrote.
+    @Test func blockContentKeepsItsJSONFormat() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let expected: [(BlockContent, String)] = [
+            (.ink(InkContent(strokes: [], recognizedText: "a")), #"{"ink":{"_0":{"recognizedText":"a","strokes":[]}}}"#),
+            (.text("t"), #"{"text":{"_0":"t"}}"#),
+            (.frame(title: "F", size: Rect(x: 0, y: 0, width: 1, height: 2)), #"{"frame":{"size":{"height":2,"origin":{"x":0,"y":0},"width":1},"title":"F"}}"#),
+            (.image(file: "i.jpg", size: Size(width: 3, height: 4)), #"{"image":{"file":"i.jpg","size":{"height":4,"width":3}}}"#),
+            (.textBox(text: "x", width: 5, fontSize: 6, style: nil), #"{"textBox":{"fontSize":6,"text":"x","width":5}}"#),
+            (.textBox(text: "x", width: 5, fontSize: 6, style: .code), #"{"textBox":{"fontSize":6,"style":"code","text":"x","width":5}}"#),
+        ]
+        for (content, json) in expected {
+            #expect(String(decoding: try encoder.encode(content), as: UTF8.self) == json)
+            #expect(try JSONDecoder().decode(BlockContent.self, from: Data(json.utf8)) == content)
+        }
+    }
+
+    /// A block kind from a newer version survives being read, saved and read again.
+    @Test func unknownBlockKindsArePreserved() throws {
+        let future = #"{"table":{"columns":[120,80],"rows":[["a","b"],["c",null]],"header":true}}"#
+        let content = try JSONDecoder().decode(BlockContent.self, from: Data(future.utf8))
+        guard case .unknown(let kind, _) = content else { Issue.record("not unknown: \(content)"); return }
+        #expect(kind == "table")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let again = try JSONDecoder().decode(BlockContent.self, from: encoder.encode(content))
+        #expect(again == content)
+        #expect(String(decoding: try encoder.encode(content), as: UTF8.self)
+                == #"{"table":{"columns":[120,80],"header":true,"rows":[["a","b"],["c",null]]}}"#)
+
+        // A whole note with such a block opens and keeps it.
+        var note = Note(title: "Future", kind: .infinite)
+        try note.insert(Block(placement: .canvas(origin: .zero), content: content))
+        let decoded = try JSONDecoder().decode(Note.self, from: JSONEncoder().encode(note))
+        #expect(decoded == note)
+    }
 }

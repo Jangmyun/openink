@@ -43,6 +43,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Pages.swift` | `PageLayout` (A4/Letter, margins, gaps, point ↔ page), splitting and joining ink per page |
 | `Paper.swift` | `PaperStyle` (color, pattern, spacing), Cornell layout |
 | `Frames.swift` | `CanvasFrame`: titled areas of infinite notes; membership computed by center ([0018](decisions/0018-frames.md)) |
+| `Block.swift` | Block tree types; `BlockContent` is coded by hand so a block kind from a newer version is kept as `.unknown` and written back unchanged — add new kinds there without breaking older versions |
 | `NoteMerge.swift` | Block-level three-way merge of two versions of a note, for sync ([0016](decisions/0016-sync.md)) |
 | `InkTiles.swift` | Infinite-note ink stored as 1024 pt area tiles ([0015](decisions/0015-ink-block-splitting.md)) |
 | `NoteStore.swift` | Reading and writing files, attachments, folders, Recently Deleted, restoring backups ([0003](decisions/0003-local-first-storage.md)); refuses notes with a newer `formatVersion` |
