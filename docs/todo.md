@@ -8,16 +8,12 @@ last_verified: 2026-12-05
 
 ## Next
 
-### Needs a decision (proposals ready)
-- [ ] Ink block grouping — [0015](decisions/0015-ink-block-splitting.md) (recommends area tiles)
-- [ ] Sync — [0016](decisions/0016-sync.md) (recommends iCloud Drive files with block-level merge first)
-- [ ] Canvas renderer — [0017](decisions/0017-canvas-renderer.md) (recommends PencilKit, stress test first)
-- [ ] Frames and pages ⇄ frames — [0018](decisions/0018-frames.md) (three questions for the maintainer)
-- [ ] Ink point encoding — [0019](decisions/0019-compact-ink-encoding.md) (recommends packed Float32; opening 20k strokes 3.1 s today)
-
-### Blocked on those decisions
-- [ ] Frames on infinite notes, format conversion (0018)
-- [ ] iCloud sync (0016, builds on 0015)
+### Decided 2026-12-05, to build in this order
+- [ ] Packed Float32 ink points — [0019](decisions/0019-compact-ink-encoding.md)
+- [ ] Ink blocks by 1024 pt area tiles — [0015](decisions/0015-ink-block-splitting.md)
+- [ ] Frames on infinite notes (no nesting) — [0018](decisions/0018-frames.md)
+- [ ] iCloud Drive sync with block-level merge — [0016](decisions/0016-sync.md)
+- Not planned: pages ⇄ frames conversion (until users ask, 0018); custom renderer (0017, revisit on a real problem)
 
 ### Repository
 - [ ] GitHub settings: turn on private vulnerability reporting; confirm the first CI run (macos-26 runner)

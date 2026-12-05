@@ -37,14 +37,14 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0012](0012-workflow.md) | One verified feature per commit; todo docs updated with it | accepted |
 | [0013](0013-documentation-language.md) | Canonical documentation is in English | accepted |
 | [0014](0014-single-agent-entry.md) | AGENTS.md is the only instruction file for AI agents | accepted |
-| [0015](0015-ink-block-splitting.md) | Group strokes into ink blocks by area tiles | **proposed** |
-| [0016](0016-sync.md) | Sync through iCloud Drive files first, block-level merge; CRDT only if needed | **proposed** |
-| [0017](0017-canvas-renderer.md) | Keep PencilKit; measure, then tile loading if needed | **proposed** |
-| [0018](0018-frames.md) | Frames on infinite notes; pages ⇄ frames conversion | **proposed** |
-| [0019](0019-compact-ink-encoding.md) | Store ink points as packed Float32 (14× faster to open) | **proposed** |
+| [0015](0015-ink-block-splitting.md) | Group strokes into ink blocks by area tiles | accepted |
+| [0016](0016-sync.md) | Sync through iCloud Drive files first, block-level merge; CRDT only if needed (after a Rust dependency review) | accepted |
+| [0017](0017-canvas-renderer.md) | Keep PencilKit; revisit only when a problem shows up | accepted |
+| [0018](0018-frames.md) | Frames on infinite notes (no nesting); pages ⇄ frames conversion deferred until users ask | accepted |
+| [0019](0019-compact-ink-encoding.md) | Store ink points as packed Float32 (14× faster to open) | accepted |
 | [0020](0020-import-scope.md) | Import PDF, images and documents like mainstream apps; no proprietary app formats | accepted |
 
 ## Open questions (need a decision)
 
-Each has a `proposed` record above with options and a recommendation; the maintainer accepts,
-changes or rejects it.
+None right now. New questions get a `proposed` record with options and a recommendation; the
+maintainer accepts, changes or rejects it.

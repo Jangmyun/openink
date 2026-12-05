@@ -1,7 +1,7 @@
 ---
 id: "0018"
 title: Frames on infinite notes and converting between pages and frames
-status: proposed
+status: accepted
 date: 2026-12-05
 deciders: [Jangmyun]
 ---
@@ -10,7 +10,8 @@ deciders: [Jangmyun]
 
 ## Status
 
-proposed — needs the maintainer's decision.
+accepted (2026-12-05), **frames only**. Converting between page notes and infinite notes is deferred:
+a note keeps the format chosen when it was created. Conversion is reconsidered only when users ask for it.
 
 ## Context
 
@@ -41,3 +42,10 @@ already has `BlockContent.frame(title:size:)` and `Placement.canvas(origin:)`
 
 Implementation order: frame block and its rendering → creating and moving → frame list and export →
 page ↔ frame conversion. Each step is one verified commit.
+
+## Maintainer decision
+
+- Frames on infinite notes: accepted as proposed (creating, moving with their contents, frame list, exporting a frame).
+- Frames don't nest (question 1, as proposed).
+- Page ↔ frame conversion (questions 2 and 3): **not now**. A note keeps the format chosen when it
+  was created. When users ask for conversion, a new record revisits it, starting from this proposal.

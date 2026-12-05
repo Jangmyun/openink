@@ -6,23 +6,23 @@ last_verified: 2026-12-05
 
 # OpenInk roadmap
 
-Every feature in the spec, by stage. ✅ done · 🚧 in progress · ⬜ planned
+Every feature in the spec, by stage. ✅ done · 🚧 in progress · ⬜ planned · ⏸ deferred
 
 ## Stage 1 · MVP (writing fundamentals)
 
 Gate: writing latency validated in a beta
 
 ### Note formats
-- 🚧 Infinite notes — large PencilKit canvas, 10%–800% zoom, minimap, show all ink. Tile rendering and frames planned
+- 🚧 Infinite notes — large PencilKit canvas, 10%–800% zoom, minimap, show all ink. Frames planned ([0018](decisions/0018-frames.md)); PencilKit kept ([0017](decisions/0017-canvas-renderer.md))
 - ✅ Paper settings — 5 colors plus a custom color, dot/grid/line patterns, 3 spacings, pattern spacing adapts to zoom
 - ✅ Page notes — A4 and Letter, portrait and landscape, lined/grid/dot/Cornell templates, automatic next page, adding and deleting pages
-- ⬜ Format conversion — pages ↔ frames
+- ⏸ Format conversion — pages ↔ frames, deferred until users ask ([0018](decisions/0018-frames.md))
 
 ### Block model
 - ✅ Block tree (`Note`, `Block`, insert/update/remove)
 - ✅ Ink blocks (strokes, bounding box, room for recognized text)
 - ✅ Placements (infinite canvas coordinates / page number and coordinates / document flow)
-- ⬜ Rules for splitting strokes into multiple ink blocks
+- ⬜ Ink blocks by 1024 pt area tiles ([0015](decisions/0015-ink-block-splitting.md))
 
 ### Writing
 - ✅ Tool bar (4 pens, highlighter, stroke and pixel erasers, lasso, undo)
@@ -65,8 +65,9 @@ Gate: writing latency validated in a beta
 
 ### Storage and sync
 - ✅ Local storage (one folder per note: meta.json, note.json, thumbnail.png)
-- ⬜ y-octo (Rust CRDT) iOS build and Swift bindings
-- ⬜ iCloud sync
+- ⬜ Compact ink point encoding ([0019](decisions/0019-compact-ink-encoding.md))
+- ⬜ iCloud Drive sync, block-level merge ([0016](decisions/0016-sync.md))
+- ⏸ CRDT (y-octo) — only if conflicts demand it, after a Rust dependency review
 
 ## Stage 2 · More formats
 

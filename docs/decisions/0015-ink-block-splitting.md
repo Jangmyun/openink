@@ -1,7 +1,7 @@
 ---
 id: "0015"
 title: How strokes are grouped into ink blocks
-status: proposed
+status: accepted
 date: 2026-12-05
 deciders: [Jangmyun]
 ---
@@ -10,7 +10,7 @@ deciders: [Jangmyun]
 
 ## Status
 
-proposed — needs the maintainer's decision.
+accepted (2026-12-05) — option B as recommended: 1024 pt tiles, a stroke stays whole in the tile of its center, existing notes are split on their next save.
 
 ## Context
 

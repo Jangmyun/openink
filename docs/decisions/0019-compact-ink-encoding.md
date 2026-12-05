@@ -1,7 +1,7 @@
 ---
 id: "0019"
 title: Compact encoding for ink points
-status: proposed
+status: accepted
 date: 2026-12-05
 deciders: [Jangmyun]
 ---
@@ -10,7 +10,7 @@ deciders: [Jangmyun]
 
 ## Status
 
-proposed — needs the maintainer's decision. Changes the storage format ([0003](0003-local-first-storage.md)).
+accepted (2026-12-05) — option C as recommended. Changes the storage format ([0003](0003-local-first-storage.md)).
 
 ## Context
 

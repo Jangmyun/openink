@@ -1,7 +1,7 @@
 ---
 id: "0017"
 title: Infinite canvas renderer
-status: proposed
+status: accepted
 date: 2026-12-05
 deciders: [Jangmyun]
 ---
@@ -10,7 +10,7 @@ deciders: [Jangmyun]
 
 ## Status
 
-proposed — needs the maintainer's decision.
+accepted (2026-12-05) — keep PencilKit (option A). Revisit B or C only when a real problem shows up in use or in the stress test.
 
 ## Context
 
