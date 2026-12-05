@@ -55,3 +55,11 @@ but the file is no longer readable and every save pays the compression cost.
 
 Old app versions can't open notes saved by the new version (they'd see an unknown format version);
 since there are no public releases yet, now is the cheapest time to change.
+
+## Result (2026-12-05)
+
+Implemented in format version 2 (`packedPoints` per stroke). Measured on the iPad Air M2 with
+`-debugStress 20000`: decoding 2.66 s → 0.34 s, opening 3.1 s → 0.76 s; Core release benchmark
+171 ms and 26 MB for 20 000 × 24 points. Default point values (altitude π/2) were made exact in
+Float32 so a second save changes nothing. A note whose `meta.json` has a newer format version is
+refused with a message asking to update the app.

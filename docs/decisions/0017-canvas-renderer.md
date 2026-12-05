@@ -53,3 +53,5 @@ palm rejection, lasso, ruler, eraser and accessibility all have to be rebuilt. M
 
 - A stress test is added before any renderer work.
 - The roadmap's "tile rendering" item becomes "measure, then tile loading if needed".
+
+After [0019](0019-compact-ink-encoding.md): 20 000 strokes open in 0.76 s (decode 0.34 s), panning 60 fps, zoom 49 fps.

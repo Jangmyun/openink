@@ -14,13 +14,14 @@ import Testing
         var note = Note(title: title, kind: .infinite)
         note.updatedAt = updatedAt
         let stroke = InkStroke(tool: .fountainPen, color: "#112233FF", width: 3, points: [
-            InkPoint(location: Point(x: 1, y: 2), timeOffset: 0, size: Size(width: 3, height: 3), opacity: 0.9, pressure: 0.4),
-            InkPoint(location: Point(x: 5, y: 8), timeOffset: 0.02, size: Size(width: 4, height: 4), opacity: 1, pressure: 0.7),
+            InkPoint(location: Point(x: 1, y: 2), timeOffset: 0, size: Size(width: 3, height: 3), opacity: 0.875, pressure: 0.375, altitude: 1.5),
+            InkPoint(location: Point(x: 5, y: 8), timeOffset: 0.015625, size: Size(width: 4, height: 4), opacity: 1, pressure: 0.75, altitude: 1.5),
         ], createdAt: Date(timeIntervalSince1970: 1_800_000_000))
         try note.insert(Block(placement: .canvas(origin: .zero), content: .ink(InkContent(strokes: [stroke]))))
         return note
     }
 
+    // Values in `sampleNote` are exact in Float32, the precision ink points are stored at (0019).
     @Test func saveThenLoadIsLossless() throws {
         let note = try sampleNote()
         try store.save(note)

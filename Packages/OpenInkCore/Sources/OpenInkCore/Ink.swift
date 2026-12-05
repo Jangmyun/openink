@@ -21,7 +21,7 @@ public struct InkPoint: Codable, Hashable, Sendable {
         opacity: Double = 1,
         pressure: Double = 1,
         azimuth: Double = 0,
-        altitude: Double = .pi / 2
+        altitude: Double = Double(Float.pi / 2)  // exact in Float32, the stored precision
     ) {
         self.location = location
         self.timeOffset = timeOffset
@@ -58,6 +58,71 @@ public struct InkStroke: Codable, Hashable, Sendable {
     /// Bounds of the stroke's centerline, grown by half the stroke width.
     public var bounds: Rect? {
         Rect.bounding(points.map(\.location)).map { $0.insetBy(-width / 2) }
+    }
+
+    // MARK: Coding
+
+    // Points are stored packed: 9 little-endian Float32 values per point,
+    // base64 in the JSON (decision 0019). Notes written before that store
+    // `points` as an array of objects; both are read forever.
+    private enum CodingKeys: String, CodingKey {
+        case tool, color, width, points, packedPoints, createdAt
+    }
+
+    static let valuesPerPoint = 9
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tool = try c.decode(InkTool.self, forKey: .tool)
+        color = try c.decode(String.self, forKey: .color)
+        width = try c.decode(Double.self, forKey: .width)
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt)
+        if let packed = try c.decodeIfPresent(String.self, forKey: .packedPoints) {
+            guard let data = Data(base64Encoded: packed), let points = Self.unpack(data) else {
+                throw DecodingError.dataCorruptedError(forKey: .packedPoints, in: c,
+                                                       debugDescription: "Packed points aren't a whole number of points")
+            }
+            self.points = points
+        } else {
+            points = try c.decode([InkPoint].self, forKey: .points)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(tool, forKey: .tool)
+        try c.encode(color, forKey: .color)
+        try c.encode(width, forKey: .width)
+        try c.encodeIfPresent(createdAt, forKey: .createdAt)
+        try c.encode(Self.pack(points).base64EncodedString(), forKey: .packedPoints)
+    }
+
+    static func pack(_ points: [InkPoint]) -> Data {
+        var bits: [UInt32] = []
+        bits.reserveCapacity(points.count * valuesPerPoint)
+        for p in points {
+            for value in [p.location.x, p.location.y, p.timeOffset, p.size.width, p.size.height,
+                          p.opacity, p.pressure, p.azimuth, p.altitude] {
+                bits.append(Float(value).bitPattern.littleEndian)
+            }
+        }
+        return bits.withUnsafeBytes { Data($0) }
+    }
+
+    static func unpack(_ data: Data) -> [InkPoint]? {
+        let stride = valuesPerPoint * MemoryLayout<UInt32>.size
+        guard data.count % stride == 0 else { return nil }
+        return data.withUnsafeBytes { raw in
+            func value(_ index: Int) -> Double {
+                Double(Float(bitPattern: UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: index * 4, as: UInt32.self))))
+            }
+            return (0..<data.count / stride).map { i in
+                let b = i * valuesPerPoint
+                return InkPoint(location: Point(x: value(b), y: value(b + 1)), timeOffset: value(b + 2),
+                                size: Size(width: value(b + 3), height: value(b + 4)), opacity: value(b + 5),
+                                pressure: value(b + 6), azimuth: value(b + 7), altitude: value(b + 8))
+            }
+        }
     }
 }
 

@@ -1281,6 +1281,16 @@
         }
       }
     },
+    "이 노트는 더 새로운 버전의 OpenInk에서 저장되었습니다. 앱을 업데이트한 뒤 열어 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This note was saved by a newer version of OpenInk. Update the app to open it."
+          }
+        }
+      }
+    },
     "이 노트는 삭제되었거나 찾을 수 없습니다.": {
       "localizations": {
         "en": {

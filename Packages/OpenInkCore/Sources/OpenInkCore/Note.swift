@@ -7,6 +7,8 @@ public enum NoteKind: String, Codable, Hashable, Sendable {
 public enum NoteError: Error, Equatable {
     case unknownBlock(BlockID)
     case cannotRemoveRoot
+    /// The note was saved by a newer version of the app, in a format this one can't read.
+    case newerFormat(Int)
 }
 
 /// A note is one block tree. Later this becomes one CRDT document (y-octo),
@@ -151,7 +153,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
 /// The small part of a note the library list needs, stored on its own so
 /// listing never decodes stroke data.
 public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
-    public static let currentFormatVersion = 1
+    /// 1: first format. 2: ink points packed as Float32 (decision 0019).
+    public static let currentFormatVersion = 2
 
     public var formatVersion: Int
     public let id: UUID

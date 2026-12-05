@@ -49,6 +49,11 @@ public struct NoteStore: Sendable {
     }
 
     public func load(_ id: UUID) throws -> Note {
+        if let meta = try? Data(contentsOf: folder(for: id).appending(path: Self.metaFile)),
+           let version = try? JSONDecoder().decode(FormatVersion.self, from: meta).formatVersion,
+           version > NoteMetadata.currentFormatVersion {
+            throw NoteError.newerFormat(version)
+        }
         let data = try Data(contentsOf: folder(for: id).appending(path: Self.noteFile))
         return try JSONDecoder().decode(Note.self, from: data)
     }
@@ -227,4 +232,8 @@ public struct NoteStore: Sendable {
         }
         try FileManager.default.copyItem(at: source, to: destination)
     }
+}
+
+private struct FormatVersion: Decodable {
+    let formatVersion: Int
 }

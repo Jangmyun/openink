@@ -56,6 +56,8 @@ struct NoteEditorView: View {
                 #if DEBUG
                 if DebugLaunch.stress != nil { DebugStress.log("load + document", since: started) }
                 #endif
+            } catch NoteError.newerFormat {
+                loadError = String(localized: "이 노트는 더 새로운 버전의 OpenInk에서 저장되었습니다. 앱을 업데이트한 뒤 열어 주세요.")
             } catch {
                 loadError = error.localizedDescription
             }
