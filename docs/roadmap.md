@@ -22,7 +22,7 @@ Gate: writing latency validated in a beta
 - ✅ Block tree (`Note`, `Block`, insert/update/remove)
 - ✅ Ink blocks (strokes, bounding box, room for recognized text)
 - ✅ Placements (infinite canvas coordinates / page number and coordinates / document flow)
-- ⬜ Ink blocks by 1024 pt area tiles ([0015](decisions/0015-ink-block-splitting.md))
+- ✅ Ink blocks by 1024 pt area tiles ([0015](decisions/0015-ink-block-splitting.md))
 
 ### Writing
 - ✅ Tool bar (4 pens, highlighter, stroke and pixel erasers, lasso, undo)

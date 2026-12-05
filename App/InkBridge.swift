@@ -131,10 +131,7 @@ extension Note {
         if kind == .page {
             return PKDrawing(InkContent(strokes: pageLayout.join(pageInk)))
         }
-        let ink = children(of: rootID).flatMap { block -> [InkStroke] in
-            if case .ink(let content) = block.content { content.strokes } else { [] }
-        }
-        return PKDrawing(InkContent(strokes: ink))
+        return PKDrawing(InkContent(strokes: canvasInk()))
     }
 
     var paperPages: PaperPages? {

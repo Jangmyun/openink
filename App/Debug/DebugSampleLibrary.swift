@@ -45,7 +45,7 @@ enum DebugSampleLibrary {
             }
             note.updatedAt = .now.addingTimeInterval(Double(-index) * 3_600)
             let drawing = scribble(seed: index)
-            try? note.insert(Block(placement: .canvas(origin: .zero), content: .ink(InkContent(drawing))))
+            _ = try? note.setCanvasInk(InkContent(drawing).strokes)
             try? store.save(note, thumbnail: .replace(Thumbnail.png(for: drawing, paper: note.paper)))
         }
 
@@ -53,7 +53,7 @@ enum DebugSampleLibrary {
             var stress = Note(title: "스트레스 \(count)", kind: .infinite, paper: .default)
             stress.updatedAt = .now.addingTimeInterval(120)
             let drawing = DebugStress.handwriting(strokes: count)
-            try? stress.insert(Block(placement: .canvas(origin: .zero), content: .ink(InkContent(drawing))))
+            _ = try? stress.setCanvasInk(InkContent(drawing).strokes)
             try? store.save(stress, thumbnail: .replace(Thumbnail.png(for: drawing, paper: stress.paper)))
         }
 

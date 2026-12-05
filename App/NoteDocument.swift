@@ -348,7 +348,6 @@ final class NoteDocument {
     @ObservationIgnored private let store: NoteStore
     @ObservationIgnored private let onSaved: @MainActor (NoteMetadata) -> Void
     @ObservationIgnored private var drawing: PKDrawing
-    @ObservationIgnored private let inkBlockID: BlockID
     @ObservationIgnored private var isDirty = false
     @ObservationIgnored private var thumbnailIsStale = false
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
@@ -365,12 +364,6 @@ final class NoteDocument {
         self.store = store
         self.onSaved = onSaved
 
-        // For now an infinite note keeps all its ink in one block under the root.
-        let inkBlock = note.children(of: note.rootID).first { block in
-            if case .ink = block.content { return true } else { return false }
-        }
-        inkBlockID = inkBlock?.id ?? BlockID()
-
         pdfURL = note.pdfFile.map { store.attachmentURL($0, of: note.id) }
         pdf = pdfURL.flatMap { CGPDFDocument($0 as CFURL) }
         pdfPages = note.pdfPages
@@ -384,11 +377,7 @@ final class NoteDocument {
         } else {
             pageLayout = nil
             pageCount = 0
-            if case .ink(let content)? = inkBlock?.content {
-                drawing = PKDrawing(content)
-            } else {
-                drawing = PKDrawing()
-            }
+            drawing = PKDrawing(InkContent(strokes: note.canvasInk()))
         }
         initialDrawing = drawing
         images = Self.loadImages(from: note)
@@ -492,7 +481,6 @@ final class NoteDocument {
         let onSaved = onSaved
         let previous = lastWrite
         let drawing = drawing
-        let inkBlockID = inkBlockID
         let pages = pages
         let pdfURL = pdfURL
         let images = images
@@ -500,13 +488,16 @@ final class NoteDocument {
         let imageFiles = images.map { (frame: $0.frame, url: imageURL($0.file)) }
         lastWrite = Task {
             await previous?.value
-            let result = await Task.detached(priority: .utility) {
-                var snapshot = snapshot
+            // Start from the blocks the previous save wrote, so tiles and pages keep their ids.
+            var base = snapshot
+            base.adoptBlocks(of: self.note)
+            let result = await Task.detached(priority: .utility) { [base] in
+                var snapshot = base
                 if let pages {
                     let strokes = InkContent(drawing).strokes
                     try snapshot.setPages(pages.layout.split(strokes, pageCount: pages.count), size: pages.layout.pageSize)
                 } else {
-                    try Self.storeInk(drawing, in: &snapshot, blockID: inkBlockID)
+                    try snapshot.setCanvasInk(InkContent(drawing).strokes)
                 }
                 try Self.storeImages(images, in: &snapshot, pages: pages)
                 try Self.storeTexts(texts, in: &snapshot, pages: pages)
@@ -514,9 +505,11 @@ final class NoteDocument {
                     renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL,
                                                               images: imageFiles, texts: texts)) : .keep
                 try store.save(snapshot, thumbnail: thumbnail)
+                return snapshot
             }.result
-            if case .success = result {
-                onSaved(snapshot.metadata)
+            if case .success(let saved) = result {
+                self.note.adoptBlocks(of: saved)
+                onSaved(saved.metadata)
             }
         }
     }
@@ -594,17 +587,6 @@ final class NoteDocument {
             }
             try note.insert(Block(id: image.id, placement: placement,
                                   content: .image(file: image.file, size: Size(width: image.frame.width, height: image.frame.height))))
-        }
-    }
-
-    /// Puts the drawing into the note's single ink block, creating the block
-    /// on the first stroke. An infinite note keeps all its ink there for now.
-    nonisolated private static func storeInk(_ drawing: PKDrawing, in note: inout Note, blockID: BlockID) throws {
-        let content = InkContent(drawing)
-        if note[blockID] != nil {
-            try note.update(blockID) { $0.content = .ink(content) }
-        } else if !content.strokes.isEmpty {
-            try note.insert(Block(id: blockID, placement: .canvas(origin: .zero), content: .ink(content)))
         }
     }
 }

@@ -94,12 +94,60 @@ enum DebugSelfTest {
         } catch {
             print("[OpenInk] selftest FAIL: \(error)")
         }
+        await runTiles()
         await runPages()
         await runImages()
         runUndo()
         runResize()
         runVectorInk()
         await runPDFPages()
+    }
+
+    /// An infinite note saved in one ink block (before 0015) is split into
+    /// area tiles on its next save; tiles keep their ids across saves and a
+    /// stroke added far away only adds a tile.
+    private static func runTiles() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-tiles-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func stroke(_ x: CGFloat, _ y: CGFloat) -> PKStroke {
+            let points = (0..<10).map { j in
+                PKStrokePoint(location: CGPoint(x: x + CGFloat(j) * 3, y: y), timeOffset: Double(j) * 0.01,
+                              size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        }
+        func inkBlocks(_ note: Note) -> [BlockID] {
+            note.children(of: note.rootID).compactMap { if case .ink = $0.content { $0.id } else { nil } }
+        }
+        do {
+            let store = try NoteStore(directory: dir)
+            var note = Note(title: "tiles", kind: .infinite)
+            let initial = PKDrawing(strokes: [stroke(10, 10), stroke(3000, 10), stroke(10, 5000)])
+            try note.insert(Block(placement: .canvas(origin: .zero), content: .ink(InkContent(initial))))
+            try store.save(note)
+
+            var saves = 0
+            let document = NoteDocument(note: try store.load(note.id), store: store) { _ in saves += 1 }
+            let opened = document.initialDrawing.strokes.count
+            var strokes = initial.strokes + [stroke(20, 20)]
+            document.drawingChanged(PKDrawing(strokes: strokes))
+            document.saveNow()
+            for _ in 0..<100 where saves < 1 { try await Task.sleep(for: .milliseconds(50)) }
+            let first = inkBlocks(try store.load(note.id))
+
+            strokes.append(stroke(-4000, 10))
+            document.drawingChanged(PKDrawing(strokes: strokes))
+            document.saveNow()
+            for _ in 0..<100 where saves < 2 { try await Task.sleep(for: .milliseconds(50)) }
+            let loaded = try store.load(note.id)
+            let second = inkBlocks(loaded)
+            let reopened = NoteDocument(note: loaded, store: store) { _ in }.initialDrawing.strokes.count
+
+            let ok = opened == 3 && first.count == 3 && Set(first).isSubset(of: Set(second)) && second.count == 4 && reopened == 5
+            print("[OpenInk] selftest tiles \(ok ? "PASS" : "FAIL"): opened \(opened), tiles \(first.count) → \(second.count), ids kept \(Set(first).isSubset(of: Set(second))), reopened \(reopened)")
+        } catch {
+            print("[OpenInk] selftest tiles FAIL: \(error)")
+        }
     }
 
     /// A picture added to a page note is saved on its page and comes back

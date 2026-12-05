@@ -132,6 +132,14 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         blocks[parentID]!.children.append(block.id)
     }
 
+    /// Takes the block tree of `other`, a later saved version of this note,
+    /// keeping this note's other fields. Lets an editor that saves in the
+    /// background keep the block ids the save assigned.
+    public mutating func adoptBlocks(of other: Note) {
+        guard other.id == id, other.rootID == rootID else { return }
+        blocks = other.blocks
+    }
+
     public mutating func update(_ id: BlockID, _ change: (inout Block) -> Void) throws {
         guard var block = blocks[id] else { throw NoteError.unknownBlock(id) }
         change(&block)

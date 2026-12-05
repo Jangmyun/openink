@@ -54,3 +54,17 @@ Details to settle with the decision:
 
 - `NoteDocument` saves only tiles whose strokes changed; Core gets the tiling function with tests.
 - Sync (0016) and frames (0018) build on these blocks.
+
+## Result (2026-12-05)
+
+Implemented in `InkTiles.swift` (`Note.canvasInk()` / `Note.setCanvasInk(_:)`):
+
+- A tile block is placed at its tile's corner and its strokes are in tile coordinates.
+- Tiles don't record the order between them, so strokes are read back ordered by `createdAt`
+  (stable within a tile). Overlap order can differ from PencilKit's only for strokes drawn earlier
+  but moved to the front, which PencilKit doesn't do on its own.
+- Unchanged tiles aren't rewritten and keep their block ids; the editor adopts the saved block tree
+  after each background save so ids stay stable across saves.
+- A single ink block from before tiles becomes tile (0, 0) plus new tiles on the next save; no
+  `formatVersion` bump was needed because older notes read the same way.
+- 20 000 strokes on an iPad Air M2: open 0.76 s → 0.88 s (offset and ordering cost); panning 60 fps.

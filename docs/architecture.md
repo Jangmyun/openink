@@ -42,6 +42,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Ink.swift` | `InkContent`, `InkStroke`, point data; points stored as packed Float32 ([0019](decisions/0019-compact-ink-encoding.md)) |
 | `Pages.swift` | `PageLayout` (A4/Letter, margins, gaps, point ↔ page), splitting and joining ink per page |
 | `Paper.swift` | `PaperStyle` (color, pattern, spacing), Cornell layout |
+| `InkTiles.swift` | Infinite-note ink stored as 1024 pt area tiles ([0015](decisions/0015-ink-block-splitting.md)) |
 | `NoteStore.swift` | Reading and writing files, attachments, folders, Recently Deleted, restoring backups ([0003](decisions/0003-local-first-storage.md)); refuses notes with a newer `formatVersion` |
 | `ShapeRecognizer.swift` | A hand-drawn stroke → line, polygon or ellipse |
 | `Folder.swift`, `Geometry.swift` | The folder tree; `Point`, `Rect`, `Size` |

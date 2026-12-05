@@ -97,6 +97,13 @@ public struct InkStroke: Codable, Hashable, Sendable {
         try c.encode(Self.pack(points).base64EncodedString(), forKey: .packedPoints)
     }
 
+    /// This stroke with its point values rounded the way they are saved.
+    public var atStoredPrecision: InkStroke {
+        var copy = self
+        copy.points = Self.unpack(Self.pack(points)) ?? points
+        return copy
+    }
+
     static func pack(_ points: [InkPoint]) -> Data {
         var bits: [UInt32] = []
         bits.reserveCapacity(points.count * valuesPerPoint)
