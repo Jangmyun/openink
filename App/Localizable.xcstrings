@@ -591,6 +591,16 @@
         }
       }
     },
+    "머리글 행": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Header Row"
+          }
+        }
+      }
+    },
     "모노라인": {
       "localizations": {
         "en": {
@@ -1268,6 +1278,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mist"
+          }
+        }
+      }
+    },
+    "열 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Column"
+          }
+        }
+      }
+    },
+    "열 추가": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Column"
           }
         }
       }
@@ -2224,6 +2254,56 @@
         }
       }
     },
+    "표": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Table"
+          }
+        }
+      }
+    },
+    "표 넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Table"
+          }
+        }
+      }
+    },
+    "표 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Table"
+          }
+        }
+      }
+    },
+    "표 이동": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Table"
+          }
+        }
+      }
+    },
+    "표 편집": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Table"
+          }
+        }
+      }
+    },
     "프레임": {
       "localizations": {
         "en": {
@@ -2380,6 +2460,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Subfolder"
+          }
+        }
+      }
+    },
+    "행 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Row"
+          }
+        }
+      }
+    },
+    "행 추가": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Row"
           }
         }
       }

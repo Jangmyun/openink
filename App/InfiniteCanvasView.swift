@@ -50,6 +50,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var zoomWindow = false
     /// Fed with the ink and the visible area, for the minimap.
     var minimap: MinimapModel? = nil
+    /// Tables; a finger tap opens one, touch and hold then drag moves it.
+    var tables: [CanvasTable] = []
+    var onOpenTable: ((BlockID) -> Void)? = nil
+    var onMoveTable: ((BlockID, CGPoint) -> Void)? = nil
+    var onTableMoved: ((BlockID, CGPoint) -> Void)? = nil
     /// Frames of an infinite note and what their tabs can do.
     var frames: [CanvasFrame] = []
     var frameActions = FrameActions()
@@ -137,6 +142,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
         let edited = editingText.flatMap { id in texts.first { $0.id == id } }
         if edited?.id != editor.editing?.id { editor.edit(edited, color: textColor) }
         container.imageView.show(images, url: imageURL)
+        container.tableLayer.show(tables, color: paper.isDark ? .white : .black)
+        context.coordinator.tables = tables
+        context.coordinator.onOpenTable = onOpenTable
+        context.coordinator.onMoveTable = onMoveTable
+        context.coordinator.onTableMoved = onTableMoved
         container.frameLayer.show(frames, dark: paper.isDark, actions: frameActions)
         let selection = container.selectionView
         selection.onChange = onChangeImage
@@ -184,6 +194,17 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var onSelectImage: ((BlockID?) -> Void)?
         var texts: [CanvasText] = []
         var onEditText: ((BlockID?) -> Void)?
+        var tables: [CanvasTable] = []
+        var onOpenTable: ((BlockID) -> Void)?
+        var onMoveTable: ((BlockID, CGPoint) -> Void)?
+        var onTableMoved: ((BlockID, CGPoint) -> Void)?
+        /// The table being dragged: its id, where it started, and where the finger started (canvas points).
+        private var tableDrag: (id: BlockID, origin: CGPoint, start: CGPoint)?
+
+        private func canvasLocation(_ point: CGPoint, in container: CanvasContainerView) -> CGPoint {
+            let canvas = container.canvas
+            return CGPoint(x: (point.x + canvas.contentOffset.x) / canvas.zoomScale, y: (point.y + canvas.contentOffset.y) / canvas.zoomScale)
+        }
 
         // MARK: Pictures
 
@@ -210,9 +231,26 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
 
         @objc private func longPress(_ recognizer: UILongPressGestureRecognizer) {
-            guard recognizer.state == .began, let container,
-                  let hit = image(at: recognizer.location(in: container), in: container) else { return }
-            onSelectImage?(hit.id)
+            guard let container else { return }
+            let location = canvasLocation(recognizer.location(in: container), in: container)
+            switch recognizer.state {
+            case .began:
+                if let table = tables.last(where: { $0.frame.contains(location) }) {
+                    tableDrag = (table.id, table.origin, location)
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } else if let hit = image(at: recognizer.location(in: container), in: container) {
+                    onSelectImage?(hit.id)
+                }
+            case .changed:
+                guard let drag = tableDrag else { return }
+                onMoveTable?(drag.id, CGPoint(x: drag.origin.x + location.x - drag.start.x, y: drag.origin.y + location.y - drag.start.y))
+            case .ended, .cancelled:
+                guard let drag = tableDrag else { return }
+                tableDrag = nil
+                onTableMoved?(drag.id, drag.origin)
+            default:
+                break
+            }
         }
 
         @objc private func tapOutside(_ recognizer: UITapGestureRecognizer) {
@@ -232,6 +270,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
                                    y: (point.y + canvas.contentOffset.y) / canvas.zoomScale)
             if let text = texts.last(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(location) }) {
                 onEditText?(text.id)
+                return
+            }
+            if let table = tables.last(where: { $0.frame.contains(location) }) {
+                onOpenTable?(table.id)
                 return
             }
             guard container.selectionView.selection != nil else { return }
@@ -578,6 +620,7 @@ final class CanvasContainerView: UIView {
     let pdfView = PDFPagesView()
     let imageView = ImageLayerView()
     let textLayer = TextLayerView()
+    let tableLayer = TableLayerView()
     let canvas = PKCanvasView()
     let frameLayer = FrameLayerView()
     let shapeEditor = ShapeEditView()
@@ -586,7 +629,7 @@ final class CanvasContainerView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, pdfView, imageView, textLayer, canvas, frameLayer, shapeEditor, selectionView, textEditor] as [UIView] {
+        for view in [paperView, pdfView, imageView, tableLayer, textLayer, canvas, frameLayer, shapeEditor, selectionView, textEditor] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
@@ -759,6 +802,7 @@ final class CanvasContainerView: UIView {
         imageView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         selectionView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         textLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        tableLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         frameLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         shapeEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         textEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)

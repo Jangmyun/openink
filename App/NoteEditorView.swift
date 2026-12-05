@@ -79,6 +79,7 @@ private struct NoteEditorContent: View {
     @State private var picksPhoto = false
     @State private var excerpting = false
     @State private var framing = false
+    @State private var editingTable: BlockID?
     @State private var renamingFrame: BlockID?
     @State private var frameTitle = ""
     @State private var showsZoomWindow = false
@@ -210,6 +211,169 @@ private struct NoteEditorContent: View {
         }
     }
 
+    private var tableSheet: Binding<TableSelection?> {
+        Binding(get: { editingTable.map(TableSelection.init) }, set: { editingTable = $0?.id })
+    }
+
+    @ViewBuilder
+    private func tableEditor(_ selection: TableSelection) -> some View {
+        if let table = document.tables.first(where: { $0.id == selection.id }) {
+            TableEditorView(table: table.content) { content in
+                document.setTable(selection.id, content)
+            } onDelete: {
+                document.deleteTable(selection.id)
+            }
+        }
+    }
+
+    /// `-debugUI` values that drive the editor (DEBUG builds read them; release builds never set them).
+    private func runDebugUI() async {
+        if DebugLaunch.ui == "minimap" {
+            // For this launch only: @AppStorage would save it.
+            minimapForced = true
+        }
+        if DebugLaunch.ui == "zoomWindow" {
+            try? await Task.sleep(for: .milliseconds(1000))
+            showsZoomWindow = true
+        }
+        if DebugLaunch.ui == "text" {
+            try? await Task.sleep(for: .milliseconds(1200))
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            document.addText(at: CGPoint(x: center.x, y: center.y - 200))
+            if let id = document.editingText { document.changeText(id, to: "회의 메모\n· 다음 주 금요일까지 시안 공유\n· OpenInk 텍스트 상자 테스트") }
+            if let id = document.editingText { document.setTextFontSize(id, 30) }
+            document.addText(at: CGPoint(x: center.x, y: center.y + 150))
+            if let id = document.editingText { document.changeText(id, to: "편집 중인 상자") }
+        }
+        if DebugLaunch.ui == "table" || DebugLaunch.ui == "tableEdit" {
+            try? await Task.sleep(for: .milliseconds(1200))
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            let id = document.addTable(at: CGPoint(x: center.x, y: center.y - 250))
+            var content = TableContent.empty(rows: 3, columns: 3)
+            content.rows = [["과목", "요일", "강의실"], ["선형대수", "월·수", "공학관 301"], ["확률과 통계", "화·목", "자연관 112"]]
+            document.setTable(id, content)
+            if DebugLaunch.ui == "tableEdit" { editingTable = id }
+        }
+        if DebugLaunch.ui == "codeBox" {
+            try? await Task.sleep(for: .milliseconds(1200))
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            document.addText(at: CGPoint(x: center.x, y: center.y - 250))
+            if let id = document.editingText {
+                document.changeText(id, to: "func greet(_ name: String) -> String {\n    \"Hello, \\(name)!\"\n}")
+                document.setTextStyle(id, .code)
+                document.endText(id)
+            }
+        }
+        if DebugLaunch.ui == "image" {
+            try? await Task.sleep(for: .milliseconds(1200))
+            let sample = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).image { context in
+                UIColor.systemTeal.setFill(); context.fill(CGRect(x: 0, y: 0, width: 600, height: 400))
+                UIColor.white.setFill(); UIBezierPath(ovalIn: CGRect(x: 200, y: 100, width: 200, height: 200)).fill()
+            }
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            document.addImage(sample, at: center)
+        }
+        if DebugLaunch.ui == "fit" {
+            try? await Task.sleep(for: .milliseconds(1200))
+            viewCommand = CanvasViewCommand(kind: .fitInk)
+        }
+        if DebugLaunch.ui == "jump" {
+            try? await Task.sleep(for: .milliseconds(1200))
+            document.jump(toPage: document.pageCount - 1)
+        }
+        if DebugLaunch.ui == "find" {
+            try? await Task.sleep(for: .milliseconds(700))
+            showsFind = true
+        }
+        if DebugLaunch.ui == "pages" {
+            try? await Task.sleep(for: .milliseconds(700))
+            showsPages = true
+        }
+        if DebugLaunch.ui == "excerpt" {
+            // Excerpt the middle of the screen, then paste it.
+            try? await Task.sleep(for: .milliseconds(900))
+            if let canvas = tools.canvas {
+                let b = canvas.bounds
+                excerpt(CGRect(x: b.midX - 250, y: b.midY - 150, width: 500, height: 300))
+                try? await Task.sleep(for: .milliseconds(800))
+                pasteImage()
+            }
+        }
+        if DebugLaunch.ui == "frames" || DebugLaunch.ui == "frameMove" || DebugLaunch.ui == "frameResize" || DebugLaunch.ui == "frameMenu" {
+            // A frame around the middle of the screen; frameMove then moves it with its ink.
+            try? await Task.sleep(for: .milliseconds(900))
+            if let canvas = tools.canvas, document.frames.isEmpty {
+                let c = canvas.visibleCenter
+                document.addFrame(CGRect(x: c.x - 380, y: c.y - 260, width: 760, height: 520))
+                document.addFrame(CGRect(x: c.x + 420, y: c.y - 260, width: 300, height: 300))
+            }
+            if DebugLaunch.ui == "frameMove", let id = document.frames.first?.id {
+                try? await Task.sleep(for: .milliseconds(1200))
+                document.moveFrame(id, by: CGPoint(x: -150, y: 220))
+            }
+            if DebugLaunch.ui == "frameResize", let id = document.frames.last?.id {
+                try? await Task.sleep(for: .milliseconds(1200))
+                document.resizeFrame(id, to: CGSize(width: 500, height: 200))
+            }
+            if DebugLaunch.ui == "frameMenu", let id = document.frames.first?.id {
+                try? await Task.sleep(for: .milliseconds(600))
+                frameTitle = document.frames.first?.title ?? ""
+                renamingFrame = id
+            }
+        }
+        if DebugLaunch.ui == "framePreset" {
+            try? await Task.sleep(for: .milliseconds(900))
+            addFrame(.a4Portrait)
+        }
+        if DebugLaunch.ui == "frameOverlay" {
+            try? await Task.sleep(for: .milliseconds(700))
+            framing = true
+        }
+        if DebugLaunch.ui == "frameExport" {
+            // Exports the first frame and logs the PDF page and PNG sizes.
+            try? await Task.sleep(for: .milliseconds(900))
+            if let canvas = tools.canvas, document.frames.isEmpty {
+                let c = canvas.visibleCenter
+                document.addFrame(CGRect(x: c.x - 380, y: c.y - 260, width: 760, height: 520))
+            }
+            if let id = document.frames.first?.id, let export = document.frameExport(id),
+               let snapshot = export.pdf.snapshot() {
+                let url = try? await Task.detached { try snapshot.writePDF() }.value
+                let page = url.flatMap { CGPDFDocument($0 as CFURL)?.page(at: 1)?.getBoxRect(.mediaBox) }
+                let png = await Task.detached { snapshot.png(page: nil) }.value
+                let image = png.flatMap(UIImage.init(data:))
+                let pdfName = url?.lastPathComponent ?? "nil"
+                let pageSize = page.map { "\($0.size)" } ?? "nil"
+                let pngSize = image.map { "\($0.size)" } ?? "nil"
+                print("[OpenInk] frame export: pdf \(pdfName) page \(pageSize), png \(pngSize)")
+                if let png { try? png.write(to: URL.temporaryDirectory.appending(path: "frame.png")) }
+            }
+        }
+        if DebugLaunch.ui == "excerptOverlay" {
+            try? await Task.sleep(for: .milliseconds(700))
+            excerpting = true
+        }
+        #if DEBUG
+        if DebugLaunch.stress != nil, DebugLaunch.ui == "stress" {
+            try? await Task.sleep(for: .seconds(2))
+            print("[OpenInk] stress opened: memory \(DebugStress.memoryMB()) MB")
+            if let canvas = tools.canvas { await DebugStress.measurePan(canvas) }
+        }
+        #endif
+        if DebugLaunch.ui == "bookmark" {
+            try? await Task.sleep(for: .milliseconds(700))
+            document.toggleBookmark(document.visiblePage)
+        }
+        if DebugLaunch.ui == "pdfEdit" {
+            // Blank page after page 1, then the last page moved to the front.
+            try? await Task.sleep(for: .milliseconds(700))
+            document.toggleBookmark(0)   // should stay on 1강
+            document.insertPage(after: 0)
+            document.movePage(document.pageCount - 1, to: 0)
+            showsPages = true
+        }
+    }
+
     var body: some View {
         EditorToolbarHost(tools: tools, paper: document.paper) {
             InfiniteCanvasView(
@@ -231,6 +395,10 @@ private struct NoteEditorContent: View {
                 onVisiblePage: { document.visiblePageChanged($0) },
                 zoomWindow: showsZoomWindow,
                 minimap: showsMinimap && document.pages == nil ? minimap : nil,
+                tables: document.tables,
+                onOpenTable: { editingTable = $0 },
+                onMoveTable: { document.moveTable($0, to: $1) },
+                onTableMoved: { document.tableMoved($0, from: $1) },
                 frames: document.frames,
                 frameActions: FrameActions(
                     move: { document.moveFrame($0, by: $1) },
@@ -356,6 +524,11 @@ private struct NoteEditorContent: View {
                     Button { picksPhoto = true } label: {
                         Label("사진", systemImage: "photo")
                     }
+                    Button {
+                        editingTable = document.addTable(at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000))
+                    } label: {
+                        Label("표", systemImage: "tablecells")
+                    }
                     if document.pages == nil {
                         Menu {
                             Button { framing = true } label: {
@@ -475,143 +648,11 @@ private struct NoteEditorContent: View {
         .sheet(isPresented: $showsPages) {
             PageOverviewView(document: document)
         }
+        .sheet(item: tableSheet, content: tableEditor)
         .sheet(isPresented: $showsFind) {
             FindInNoteView(document: document)
         }
-        .task {
-            if DebugLaunch.ui == "minimap" {
-                // For this launch only: @AppStorage would save it.
-                minimapForced = true
-            }
-            if DebugLaunch.ui == "zoomWindow" {
-                try? await Task.sleep(for: .milliseconds(1000))
-                showsZoomWindow = true
-            }
-            if DebugLaunch.ui == "text" {
-                try? await Task.sleep(for: .milliseconds(1200))
-                let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
-                document.addText(at: CGPoint(x: center.x, y: center.y - 200))
-                if let id = document.editingText { document.changeText(id, to: "회의 메모\n· 다음 주 금요일까지 시안 공유\n· OpenInk 텍스트 상자 테스트") }
-                if let id = document.editingText { document.setTextFontSize(id, 30) }
-                document.addText(at: CGPoint(x: center.x, y: center.y + 150))
-                if let id = document.editingText { document.changeText(id, to: "편집 중인 상자") }
-            }
-            if DebugLaunch.ui == "codeBox" {
-                try? await Task.sleep(for: .milliseconds(1200))
-                let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
-                document.addText(at: CGPoint(x: center.x, y: center.y - 250))
-                if let id = document.editingText {
-                    document.changeText(id, to: "func greet(_ name: String) -> String {\n    \"Hello, \\(name)!\"\n}")
-                    document.setTextStyle(id, .code)
-                    document.endText(id)
-                }
-            }
-            if DebugLaunch.ui == "image" {
-                try? await Task.sleep(for: .milliseconds(1200))
-                let sample = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).image { context in
-                    UIColor.systemTeal.setFill(); context.fill(CGRect(x: 0, y: 0, width: 600, height: 400))
-                    UIColor.white.setFill(); UIBezierPath(ovalIn: CGRect(x: 200, y: 100, width: 200, height: 200)).fill()
-                }
-                let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
-                document.addImage(sample, at: center)
-            }
-            if DebugLaunch.ui == "fit" {
-                try? await Task.sleep(for: .milliseconds(1200))
-                viewCommand = CanvasViewCommand(kind: .fitInk)
-            }
-            if DebugLaunch.ui == "jump" {
-                try? await Task.sleep(for: .milliseconds(1200))
-                document.jump(toPage: document.pageCount - 1)
-            }
-            if DebugLaunch.ui == "find" {
-                try? await Task.sleep(for: .milliseconds(700))
-                showsFind = true
-            }
-            if DebugLaunch.ui == "pages" {
-                try? await Task.sleep(for: .milliseconds(700))
-                showsPages = true
-            }
-            if DebugLaunch.ui == "excerpt" {
-                // Excerpt the middle of the screen, then paste it.
-                try? await Task.sleep(for: .milliseconds(900))
-                if let canvas = tools.canvas {
-                    let b = canvas.bounds
-                    excerpt(CGRect(x: b.midX - 250, y: b.midY - 150, width: 500, height: 300))
-                    try? await Task.sleep(for: .milliseconds(800))
-                    pasteImage()
-                }
-            }
-            if DebugLaunch.ui == "frames" || DebugLaunch.ui == "frameMove" || DebugLaunch.ui == "frameResize" || DebugLaunch.ui == "frameMenu" {
-                // A frame around the middle of the screen; frameMove then moves it with its ink.
-                try? await Task.sleep(for: .milliseconds(900))
-                if let canvas = tools.canvas, document.frames.isEmpty {
-                    let c = canvas.visibleCenter
-                    document.addFrame(CGRect(x: c.x - 380, y: c.y - 260, width: 760, height: 520))
-                    document.addFrame(CGRect(x: c.x + 420, y: c.y - 260, width: 300, height: 300))
-                }
-                if DebugLaunch.ui == "frameMove", let id = document.frames.first?.id {
-                    try? await Task.sleep(for: .milliseconds(1200))
-                    document.moveFrame(id, by: CGPoint(x: -150, y: 220))
-                }
-                if DebugLaunch.ui == "frameResize", let id = document.frames.last?.id {
-                    try? await Task.sleep(for: .milliseconds(1200))
-                    document.resizeFrame(id, to: CGSize(width: 500, height: 200))
-                }
-                if DebugLaunch.ui == "frameMenu", let id = document.frames.first?.id {
-                    try? await Task.sleep(for: .milliseconds(600))
-                    frameTitle = document.frames.first?.title ?? ""
-                    renamingFrame = id
-                }
-            }
-            if DebugLaunch.ui == "framePreset" {
-                try? await Task.sleep(for: .milliseconds(900))
-                addFrame(.a4Portrait)
-            }
-            if DebugLaunch.ui == "frameOverlay" {
-                try? await Task.sleep(for: .milliseconds(700))
-                framing = true
-            }
-            if DebugLaunch.ui == "frameExport" {
-                // Exports the first frame and logs the PDF page and PNG sizes.
-                try? await Task.sleep(for: .milliseconds(900))
-                if let canvas = tools.canvas, document.frames.isEmpty {
-                    let c = canvas.visibleCenter
-                    document.addFrame(CGRect(x: c.x - 380, y: c.y - 260, width: 760, height: 520))
-                }
-                if let id = document.frames.first?.id, let export = document.frameExport(id),
-                   let snapshot = export.pdf.snapshot() {
-                    let url = try? await Task.detached { try snapshot.writePDF() }.value
-                    let page = url.flatMap { CGPDFDocument($0 as CFURL)?.page(at: 1)?.getBoxRect(.mediaBox) }
-                    let png = await Task.detached { snapshot.png(page: nil) }.value
-                    let image = png.flatMap(UIImage.init(data:))
-                    print("[OpenInk] frame export: pdf \(url?.lastPathComponent ?? "nil") page \(page.map { "\($0.size)" } ?? "nil"), png \(image.map { "\($0.size)" } ?? "nil")")
-                    if let png { try? png.write(to: URL.temporaryDirectory.appending(path: "frame.png")) }
-                }
-            }
-            if DebugLaunch.ui == "excerptOverlay" {
-                try? await Task.sleep(for: .milliseconds(700))
-                excerpting = true
-            }
-            #if DEBUG
-            if DebugLaunch.stress != nil, DebugLaunch.ui == "stress" {
-                try? await Task.sleep(for: .seconds(2))
-                print("[OpenInk] stress opened: memory \(DebugStress.memoryMB()) MB")
-                if let canvas = tools.canvas { await DebugStress.measurePan(canvas) }
-            }
-            #endif
-            if DebugLaunch.ui == "bookmark" {
-                try? await Task.sleep(for: .milliseconds(700))
-                document.toggleBookmark(document.visiblePage)
-            }
-            if DebugLaunch.ui == "pdfEdit" {
-                // Blank page after page 1, then the last page moved to the front.
-                try? await Task.sleep(for: .milliseconds(700))
-                document.toggleBookmark(0)   // should stay on 1강
-                document.insertPage(after: 0)
-                document.movePage(document.pageCount - 1, to: 0)
-                showsPages = true
-            }
-        }
+        .task { await runDebugUI() }
         .onReceive(NotificationCenter.default.publisher(for: .openInkSyncedFilesChanged)) { _ in
             document.reloadIfChangedOnDisk()
         }
@@ -624,4 +665,9 @@ private struct NoteEditorContent: View {
             if phase != .active { document.saveNow() }
         }
     }
+}
+
+/// Identifies the table whose editor sheet is open.
+private struct TableSelection: Identifiable {
+    let id: BlockID
 }

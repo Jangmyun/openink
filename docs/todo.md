@@ -23,6 +23,7 @@ last_verified: 2026-12-05
 - [ ] Tool bar: tap the selected pen for pen types; touch and hold the bar (also on a button) for the editor; hide, show and reorder items, including on a vertical and a floating bar
 - [ ] Frames: drag a frame's title tab (contents follow on release), drag the corner handle to resize, touch and hold the tab for the menu, View › Frames › share PDF/PNG
 - [ ] Photos: touch and hold to select, move, resize from each corner; resize then pinch-zoom keeps the size
+- [ ] Tables: insert, tap to edit (cells, add/remove rows and columns, header), touch and hold then drag to move, undo; library thumbnails don't show tables yet
 - [ ] Text boxes: typing, moving, font sizes; the Code option (no autocorrect while typing code)
 - [ ] Zoom window: writing with the Pencil
 - [ ] Page overview drag to reorder, area excerpt drag, moving and rotating the ruler with two fingers

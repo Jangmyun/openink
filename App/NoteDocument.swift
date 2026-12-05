@@ -206,6 +206,53 @@ final class NoteDocument {
         scheduleSave()
     }
 
+    // MARK: Tables
+
+    /// Tables on the canvas.
+    private(set) var tables: [CanvasTable] = []
+
+    /// Adds an empty 3 × 3 table centered at `center` and returns its id.
+    @discardableResult
+    func addTable(at center: CGPoint) -> BlockID {
+        let content = TableContent.empty(rows: 3, columns: 3)
+        let table = CanvasTable(id: BlockID(), origin: .zero, content: content)
+        let frame = table.frame
+        var state = canvasState
+        state.tables.append(CanvasTable(id: table.id, origin: CGPoint(x: center.x - frame.width / 2, y: center.y - frame.height / 2),
+                                        content: content))
+        apply(state, undoName: String(localized: "표 넣기"))
+        return table.id
+    }
+
+    func setTable(_ id: BlockID, _ content: TableContent) {
+        guard let index = tables.firstIndex(where: { $0.id == id }), tables[index].content != content else { return }
+        var state = canvasState
+        state.tables[index].content = content
+        apply(state, undoName: String(localized: "표 편집"))
+    }
+
+    func deleteTable(_ id: BlockID) {
+        var state = canvasState
+        state.tables.removeAll { $0.id == id }
+        apply(state, undoName: String(localized: "표 삭제"))
+    }
+
+    /// Live position while dragging; `tableMoved` records the finished move.
+    func moveTable(_ id: BlockID, to origin: CGPoint) {
+        guard let index = tables.firstIndex(where: { $0.id == id }) else { return }
+        tables[index].origin = origin
+    }
+
+    func tableMoved(_ id: BlockID, from start: CGPoint) {
+        guard let index = tables.firstIndex(where: { $0.id == id }), tables[index].origin != start else { return }
+        var before = canvasState
+        before.tables[index].origin = start
+        thumbnailIsStale = true
+        scheduleSave()
+        // Undo puts the table back; that step registers the redo.
+        registerUndo(String(localized: "표 이동")) { $0.apply(before, undoName: String(localized: "표 이동")) }
+    }
+
     // MARK: Frames (infinite notes, decision 0018)
 
     /// Titled regions on an infinite note.
@@ -269,6 +316,9 @@ final class NoteDocument {
         for i in state.texts.indices where inside(state.texts[i].origin) {
             state.texts[i].origin = CGPoint(x: state.texts[i].origin.x + delta.x, y: state.texts[i].origin.y + delta.y)
         }
+        for i in state.tables.indices where inside(CGPoint(x: state.tables[i].frame.midX, y: state.tables[i].frame.midY)) {
+            state.tables[i].origin = CGPoint(x: state.tables[i].origin.x + delta.x, y: state.tables[i].origin.y + delta.y)
+        }
         apply(state, undoName: String(localized: "프레임 이동"))
     }
 
@@ -278,10 +328,11 @@ final class NoteDocument {
         var images: [CanvasImage]
         var texts: [CanvasText]
         var frames: [CanvasFrame]
+        var tables: [CanvasTable]
     }
 
     private var canvasState: CanvasState {
-        CanvasState(drawing: drawing, images: images, texts: texts, frames: frames)
+        CanvasState(drawing: drawing, images: images, texts: texts, frames: frames, tables: tables)
     }
 
     private func apply(_ state: CanvasState, undoName: String) {
@@ -294,6 +345,7 @@ final class NoteDocument {
         images = state.images
         texts = state.texts
         frames = state.frames
+        tables = state.tables
         if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         thumbnailIsStale = true
         scheduleSave()
@@ -329,7 +381,7 @@ final class NoteDocument {
     /// The current state for rendering page thumbnails and exports.
     var snapshot: NoteSnapshot {
         NoteSnapshot(title: title, drawing: drawing, paper: paper, pages: pages, pdf: pdfURL,
-                     images: images.map { (frame: $0.frame, url: imageURL($0.file)) }, texts: texts)
+                     images: images.map { (frame: $0.frame, url: imageURL($0.file)) }, texts: texts, tables: tables)
     }
 
     /// Inserts a blank page after `page`, moving later ink down.
@@ -410,6 +462,13 @@ final class NoteDocument {
             guard let target = newIndex(page) else { return nil }
             text.origin.y += CGFloat(Double(target - page) * pageLayout.stride)
             return text
+        }
+        tables = tables.compactMap { table in
+            var table = table
+            let page = pageLayout.pageIndex(atY: table.frame.midY, pageCount: pageCount)
+            guard let target = newIndex(page) else { return nil }
+            table.origin.y += CGFloat(Double(target - page) * pageLayout.stride)
+            return table
         }
         if let selectedImage, !kept.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         // Bookmarks stay on their page.
@@ -501,6 +560,7 @@ final class NoteDocument {
         initialDrawing = drawing
         images = Self.loadImages(from: note)
         texts = Self.loadTexts(from: note)
+        tables = Self.loadTables(from: note)
         frames = note.kind == .infinite ? note.canvasFrames : []
     }
 
@@ -605,6 +665,7 @@ final class NoteDocument {
         let pdfURL = pdfURL
         let images = images
         let texts = texts
+        let tables = tables
         let frames = frames
         let imageFiles = images.map { (frame: $0.frame, url: imageURL($0.file)) }
         lastWrite = Task {
@@ -625,6 +686,7 @@ final class NoteDocument {
                 if pages == nil { try snapshot.setCanvasFrames(frames) }
                 try Self.storeImages(images, in: &snapshot, pages: pages)
                 try Self.storeTexts(texts, in: &snapshot, pages: pages)
+                try Self.storeTables(tables, in: &snapshot, pages: pages)
                 let thumbnail: NoteStore.ThumbnailUpdate =
                     renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL,
                                                               images: imageFiles, texts: texts)) : .keep
@@ -692,6 +754,7 @@ final class NoteDocument {
         replacement = DrawingReplacement(drawing: drawing)
         images = Self.loadImages(from: newNote)
         texts = Self.loadTexts(from: newNote)
+        tables = Self.loadTables(from: newNote)
         frames = newNote.kind == .infinite ? newNote.canvasFrames : []
         if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         undoManager()?.removeAllActions()
@@ -737,6 +800,41 @@ final class NoteDocument {
             return CanvasText(id: block.id, text: text, origin: origin, width: width, fontSize: fontSize, style: style)
         }
         .sorted { $0.id.description < $1.id.description }
+    }
+
+    private static func loadTables(from note: Note) -> [CanvasTable] {
+        let layout = note.kind == .page ? note.pageLayout : nil
+        return note.blocks.values.compactMap { block -> CanvasTable? in
+            guard case .table(let content) = block.content else { return nil }
+            switch block.placement {
+            case .canvas(let point):
+                return CanvasTable(id: block.id, origin: CGPoint(x: point.x, y: point.y), content: content)
+            case .page(let index, let point):
+                let page = layout?.frame(ofPage: index).origin ?? .zero
+                return CanvasTable(id: block.id, origin: CGPoint(x: page.x + point.x, y: page.y + point.y), content: content)
+            case .flow:
+                return nil
+            }
+        }
+        .sorted { $0.id.description < $1.id.description }
+    }
+
+    /// Replaces the note's table blocks with `tables`, keeping their ids.
+    nonisolated private static func storeTables(_ tables: [CanvasTable], in note: inout Note, pages: PaperPages?) throws {
+        for block in note.blocks.values {
+            if case .table = block.content { try note.remove(block.id) }
+        }
+        for table in tables {
+            let placement: Placement
+            if let pages {
+                let index = pages.layout.pageIndex(atY: table.frame.midY, pageCount: pages.count)
+                let page = pages.layout.frame(ofPage: index).origin
+                placement = .page(index: index, origin: Point(x: table.origin.x - page.x, y: table.origin.y - page.y))
+            } else {
+                placement = .canvas(origin: Point(x: table.origin.x, y: table.origin.y))
+            }
+            try note.insert(Block(id: table.id, placement: placement, content: .table(table.content)))
+        }
     }
 
     nonisolated private static func storeTexts(_ texts: [CanvasText], in note: inout Note, pages: PaperPages?) throws {
