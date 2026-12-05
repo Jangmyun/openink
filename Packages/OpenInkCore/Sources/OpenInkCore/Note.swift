@@ -40,7 +40,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     public var createdAt: Date
     public var updatedAt: Date
     public let rootID: BlockID
-    public private(set) var blocks: [BlockID: Block]
+    public internal(set) var blocks: [BlockID: Block]
 
     public init(id: UUID = UUID(), title: String, kind: NoteKind, paper: PaperStyle = .default, folderID: UUID? = nil, createdAt: Date = Date()) {
         let root = Block(placement: .flow, content: .text(""))
