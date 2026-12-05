@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "ko",
   "strings": {
+    "": {},
     "%@ %lld페이지.png": {
       "localizations": {
         "en": {
@@ -72,11 +73,42 @@
       }
     },
     "%lld페이지": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Page %lld"
+          }
+        }
+      }
+    },
+    "%lld페이지 뒤에 빈 페이지": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blank Page After %lld"
+          }
+        }
+      }
+    },
+    "%lld페이지 북마크": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmark Page %lld"
+          }
+        }
+      }
+    },
+    "%lld페이지 북마크 해제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Bookmark from Page %lld"
           }
         }
       }
@@ -191,7 +223,18 @@
         }
       }
     },
+    "PDF·텍스트 상자·표에서 찾기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find in PDF, text boxes and tables"
+          }
+        }
+      }
+    },
     "PDF·텍스트 상자에서 찾기": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -217,6 +260,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "The PDF couldn’t be opened."
+          }
+        }
+      }
+    },
+    "iCloud Drive에 저장하고 다른 기기와 동기화합니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved in iCloud Drive and synced with your other devices"
+          }
+        }
+      }
+    },
+    "iCloud에 로그인하고 iCloud Drive를 켜면 다음 실행부터 노트가 iCloud로 옮겨집니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to iCloud and turn on iCloud Drive, and your notes move to iCloud the next time OpenInk opens."
           }
         }
       }
@@ -442,6 +505,7 @@
       }
     },
     "노트에서 찾기": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -497,6 +561,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Next Line"
+          }
+        }
+      }
+    },
+    "두 기기에서 같은 노트를 고치면 블록 단위로 합쳐집니다. 양쪽에서 같은 텍스트 상자를 고친 경우 둘 다 남습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When two devices edit the same note, the changes are merged block by block. If both edit the same text box, both versions are kept."
           }
         }
       }
@@ -637,6 +711,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saves all notes as one folder in the Files app (iCloud Drive and so on). Restoring adds only the notes in the backup that aren’t here now; existing notes are not changed."
+          }
+        }
+      }
+    },
+    "모든 페이지와 북마크, 목차, 찾기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All pages, bookmarks, contents and search"
           }
         }
       }
@@ -891,12 +975,32 @@
         }
       }
     },
+    "북마크 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmarks %lld"
+          }
+        }
+      }
+    },
     "북마크 해제": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Remove Bookmark"
+          }
+        }
+      }
+    },
+    "북마크가 없습니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Bookmarks"
           }
         }
       }
@@ -1382,6 +1486,16 @@
         }
       }
     },
+    "외 %lld곳": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and %lld more"
+          }
+        }
+      }
+    },
     "왼쪽": {
       "localizations": {
         "en": {
@@ -1408,6 +1522,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Top"
+          }
+        }
+      }
+    },
+    "이 기기에만 저장합니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved on this device only"
           }
         }
       }
@@ -1463,6 +1587,7 @@
       }
     },
     "이 페이지 뒤에 빈 페이지 추가": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1473,6 +1598,7 @@
       }
     },
     "이 페이지 북마크": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1483,6 +1609,7 @@
       }
     },
     "이 페이지 삭제": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -1588,6 +1715,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Save"
+          }
+        }
+      }
+    },
+    "저장 위치": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Storage"
           }
         }
       }
@@ -2093,7 +2230,18 @@
         }
       }
     },
+    "페이지 %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages %lld"
+          }
+        }
+      }
+    },
     "페이지 %lld개": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2114,6 +2262,7 @@
       }
     },
     "페이지 목록": {
+      "extractionState": "stale",
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2139,6 +2288,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Page"
+          }
+        }
+      }
+    },
+    "페이지 오른쪽 위의 리본을 누르면 북마크됩니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the ribbon at a page's top right to bookmark it."
           }
         }
       }

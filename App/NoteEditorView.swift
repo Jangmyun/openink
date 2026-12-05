@@ -73,7 +73,8 @@ private struct NoteEditorContent: View {
     @State private var tools = ToolController()
     @State private var confirmsPageDelete = false
     @State private var showsPages = false
-    @State private var showsFind = false
+    /// The pages panel opens with its search field active.
+    @State private var pagesSearching = false
     @State private var viewCommand: CanvasViewCommand?
     @State private var photo: PhotosPickerItem?
     @State private var picksPhoto = false
@@ -94,58 +95,6 @@ private struct NoteEditorContent: View {
     private func displayColor(_ hex: String) -> UIColor {
         let color = UIColor(hexRGBA: hex) ?? .black
         return document.paper.isDark ? PKInkingTool.convertColor(color, from: .light, to: .dark) : color
-    }
-
-    private var pageMenu: some View {
-        Menu {
-            Button { showsPages = true } label: {
-                Label("페이지 목록", systemImage: "square.grid.2x2")
-            }
-            Button { showsFind = true } label: {
-                Label("노트에서 찾기", systemImage: "magnifyingglass")
-            }
-            let bookmarked = document.bookmarks.contains(document.visiblePage)
-            Button { document.toggleBookmark(document.visiblePage) } label: {
-                Label(bookmarked ? String(localized: "북마크 해제") : String(localized: "이 페이지 북마크"), systemImage: bookmarked ? "bookmark.slash" : "bookmark")
-            }
-            if !document.bookmarks.isEmpty {
-                Menu {
-                    ForEach(document.bookmarks, id: \.self) { page in
-                        Button("\(page + 1)페이지") { document.jump(toPage: page) }
-                    }
-                } label: {
-                    Label("북마크", systemImage: "bookmark.fill")
-                }
-            }
-            let outline = document.pdfOutline
-            if !outline.isEmpty {
-                Menu {
-                    // Entries follow their PDF page wherever it was moved; deleted pages drop out.
-                    ForEach(outline) { entry in
-                        if let page = document.page(showingPDFPage: entry.page) {
-                            Button {
-                                document.jump(toPage: page)
-                            } label: {
-                                Text(String(repeating: "    ", count: entry.level) + entry.title)
-                                Text("\(page + 1)페이지")
-                            }
-                        }
-                    }
-                } label: {
-                    Label("목차", systemImage: "list.bullet.indent")
-                }
-            }
-            Divider()
-            Button { document.insertPage(after: document.visiblePage) } label: {
-                Label("이 페이지 뒤에 빈 페이지 추가", systemImage: "doc.badge.plus")
-            }
-            Button(role: .destructive) { confirmsPageDelete = true } label: {
-                Label("이 페이지 삭제", systemImage: "trash")
-            }
-            .disabled(document.pageCount <= 1)
-        } label: {
-            Label("페이지", systemImage: "doc.on.doc")
-        }
     }
 
     /// `rect` in screen points over the canvas → canvas points.
@@ -283,9 +232,10 @@ private struct NoteEditorContent: View {
         }
         if DebugLaunch.ui == "find" {
             try? await Task.sleep(for: .milliseconds(700))
-            showsFind = true
+            pagesSearching = true
+            showsPages = true
         }
-        if DebugLaunch.ui == "pages" {
+        if DebugLaunch.ui == "pages" || DebugLaunch.ui == "pagesBookmarks" || DebugLaunch.ui == "pagesOutline" {
             try? await Task.sleep(for: .milliseconds(700))
             showsPages = true
         }
@@ -589,7 +539,15 @@ private struct NoteEditorContent: View {
                 }
             }
             if document.pages != nil {
-                ToolbarItem(placement: .primaryAction) { pageMenu }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        pagesSearching = false
+                        showsPages = true
+                    } label: {
+                        Label("페이지", systemImage: "square.grid.2x2")
+                    }
+                    .accessibilityHint("모든 페이지와 북마크, 목차, 찾기")
+                }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -646,12 +604,10 @@ private struct NoteEditorContent: View {
             }
         }
         .sheet(isPresented: $showsPages) {
-            PageOverviewView(document: document)
+            PageOverviewView(document: document, startsSearching: pagesSearching)
+                .presentationSizing(.page)
         }
         .sheet(item: tableSheet, content: tableEditor)
-        .sheet(isPresented: $showsFind) {
-            FindInNoteView(document: document)
-        }
         .task { await runDebugUI() }
         .onReceive(NotificationCenter.default.publisher(for: .openInkSyncedFilesChanged)) { _ in
             document.reloadIfChangedOnDisk()
