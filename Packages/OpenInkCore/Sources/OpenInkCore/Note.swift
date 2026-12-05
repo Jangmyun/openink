@@ -23,6 +23,9 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     public var isFavorite: Bool
     /// Handwriting read from the note's ink, for search. `nil` until recognized.
     public var recognizedText: String?
+    /// For a page note, the handwriting on each page (empty for a page
+    /// without ink), for finding a page. `nil` until recognized.
+    public var recognizedPages: [String]?
     /// Page size of a page note; `nil` means A4.
     public var pageSize: Size?
     /// File name of a PDF stored in the note's folder whose pages are the
@@ -57,6 +60,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         self.folderID = folderID
         self.isFavorite = isFavorite
         self.recognizedText = nil
+        self.recognizedPages = nil
         self.pageSize = nil
         self.pdfFile = nil
         self.pdfText = nil
@@ -70,7 +74,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, kind, paper, folderID, isFavorite, recognizedText, pageSize, pdfFile, pdfText, pdfPages, bookmarks, tags, createdAt, updatedAt, rootID, blocks
+        case id, title, kind, paper, folderID, isFavorite, recognizedText, recognizedPages, pageSize, pdfFile, pdfText, pdfPages, bookmarks, tags, createdAt, updatedAt, rootID, blocks
     }
 
     /// Fields added after format version 1 shipped are decoded with defaults.
@@ -89,6 +93,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
             blocks: try c.decode([BlockID: Block].self, forKey: .blocks)
         )
         recognizedText = try c.decodeIfPresent(String.self, forKey: .recognizedText)
+        recognizedPages = try c.decodeIfPresent([String].self, forKey: .recognizedPages)
         pageSize = try c.decodeIfPresent(Size.self, forKey: .pageSize)
         pdfFile = try c.decodeIfPresent(String.self, forKey: .pdfFile)
         pdfText = try c.decodeIfPresent(String.self, forKey: .pdfText)
@@ -105,6 +110,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         var copy = Note(id: UUID(), title: title, kind: kind, paper: paper, folderID: folderID, isFavorite: false,
                         createdAt: date, updatedAt: date, rootID: rootID, blocks: blocks)
         copy.recognizedText = recognizedText
+        copy.recognizedPages = recognizedPages
         copy.pageSize = pageSize
         copy.pdfFile = pdfFile
         copy.pdfText = pdfText

@@ -44,6 +44,7 @@ public enum NoteMerge {
         note.tags = Tags.normalize(local.tags + remote.tags)
         // Recognized text is recomputed from the merged ink.
         note.recognizedText = local.recognizedText == remote.recognizedText ? local.recognizedText : nil
+        note.recognizedPages = local.recognizedPages == remote.recognizedPages ? local.recognizedPages : nil
         note.updatedAt = max(local.updatedAt, remote.updatedAt)
 
         var blocks: [BlockID: Block] = [:]

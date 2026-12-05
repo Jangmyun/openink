@@ -223,16 +223,6 @@
         }
       }
     },
-    "PDF·텍스트 상자·표에서 찾기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Find in PDF, text boxes and tables"
-          }
-        }
-      }
-    },
     "PDF·텍스트 상자에서 찾기": {
       "extractionState": "stale",
       "localizations": {
@@ -1221,6 +1211,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "With finger drawing off, only Apple Pencil writes and fingers move the page."
+          }
+        }
+      }
+    },
+    "손글씨·PDF·텍스트 상자·표에서 찾기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find in handwriting, PDF, text boxes and tables"
           }
         }
       }

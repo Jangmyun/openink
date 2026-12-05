@@ -46,7 +46,7 @@ Gate: writing latency validated in a beta
 - ✅ PDF import and writing on PDFs (tiled rendering)
 - ✅ Import images and documents (Word, PowerPoint, Excel, HTML, RTF, text) as page notes
 - ✅ Export and share as PDF (vector ink) or PNG
-- ✅ PDF page editing (add blank pages, hide, reorder), page bookmarks, PDF table of contents — all in one pages panel with thumbnails and search
+- ✅ PDF page editing (add blank pages, hide, reorder), page bookmarks, PDF table of contents — all in one pages panel with thumbnails and search (handwriting too, per page)
 - ✅ Split View and multiple windows
 
 ### Organizing and search

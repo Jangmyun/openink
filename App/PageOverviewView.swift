@@ -27,7 +27,7 @@ struct PageOverviewView: View {
         NavigationStack {
             content
                 .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .always),
-                            prompt: "PDF·텍스트 상자·표에서 찾기")
+                            prompt: "손글씨·PDF·텍스트 상자·표에서 찾기")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
                 .confirmationDialog("\((deleting ?? 0) + 1)페이지를 삭제할까요?", isPresented: isPresent($deleting), titleVisibility: .visible) {
@@ -45,6 +45,8 @@ struct PageOverviewView: View {
                     if DebugLaunch.ui == "pagesBookmarks" { section = .bookmarks }
                     if DebugLaunch.ui == "pagesOutline" { section = .outline }
                     await loadPageTexts()
+                    // Handwriting written since the last recognition becomes searchable now.
+                    await document.recognizeIfNeeded()
                 }
         }
     }
@@ -272,6 +274,7 @@ struct PageOverviewView: View {
             }
         }
         for (page, text) in pageTexts.enumerated() { add(text, page: page) }
+        for (page, text) in (document.recognizedPages ?? []).enumerated() where page < document.pageCount { add(text, page: page) }
         for text in document.texts {
             add(text.text, page: layout.pageIndex(atY: text.origin.y, pageCount: document.pageCount))
         }

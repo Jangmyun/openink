@@ -115,4 +115,20 @@ import Testing
         let decoded = try JSONDecoder().decode(Note.self, from: JSONEncoder().encode(note))
         #expect(decoded == note)
     }
+
+    /// Per-page handwriting survives saving, copying and merging; older notes have none.
+    @Test func recognizedPagesRoundTrip() throws {
+        var note = Note(title: "Pages", kind: .page)
+        note.recognizedPages = ["고유값", "", "eigenvector"]
+        let decoded = try JSONDecoder().decode(Note.self, from: JSONEncoder().encode(note))
+        #expect(decoded.recognizedPages == ["고유값", "", "eigenvector"])
+        #expect(note.duplicated(title: "Copy").recognizedPages == note.recognizedPages)
+        var other = note
+        other.recognizedPages = ["다른", "", ""]
+        #expect(NoteMerge.merge(base: nil, local: note, remote: other).note.recognizedPages == nil)   // recomputed later
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(note)) as? [String: Any])
+        json["recognizedPages"] = nil
+        let old = try JSONDecoder().decode(Note.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.recognizedPages == nil)
+    }
 }

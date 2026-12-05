@@ -471,8 +471,17 @@ final class NoteDocument {
             return table
         }
         if let selectedImage, !kept.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
-        // Bookmarks stay on their page.
+        // Bookmarks and recognized handwriting stay with their page.
         bookmarks = bookmarks.compactMap(newIndex).sorted()
+        if let old = note.recognizedPages {
+            var moved: [String] = []
+            for (index, text) in old.enumerated() {
+                guard let target = newIndex(index) else { continue }
+                if moved.count <= target { moved += Array(repeating: "", count: target - moved.count + 1) }
+                moved[target] = text
+            }
+            note.recognizedPages = moved
+        }
         note.bookmarks = bookmarks
 
         let rearranged = PKDrawing(strokes: strokes)
@@ -587,6 +596,26 @@ final class NoteDocument {
         }
     }
 
+    /// Handwriting on each page, for finding a page (page notes; `nil` until recognized).
+    var recognizedPages: [String]? { note.recognizedPages }
+
+    /// Recognizes now if the ink changed, or if this page note has no
+    /// per-page text yet (notes recognized before pages were kept apart).
+    func recognizeIfNeeded() async {
+        if pages != nil, note.recognizedPages == nil { recognitionIsStale = true }
+        pendingRecognition?.cancel()
+        await recognizeNow()
+    }
+
+    /// The note's searchable text (handwriting, then typed text) and, for a
+    /// page note, the handwriting on each page.
+    nonisolated private static func recognize(_ drawing: PKDrawing, pages: PaperPages?, typed: [String]) -> (text: String, pages: [String]?) {
+        let perPage = pages.map { HandwritingRecognizer.recognizePages(drawing, pages: $0) }
+        let handwriting = perPage.map { $0.filter { !$0.isEmpty }.joined(separator: "\n") }
+            ?? HandwritingRecognizer.recognize(drawing, pages: nil)
+        return (([handwriting] + typed).filter { !$0.isEmpty }.joined(separator: "\n"), perPage)
+    }
+
     /// Reads the current ink and stores the text with the next save.
     private func recognizeNow() async {
         guard recognitionIsStale else { return }
@@ -594,12 +623,11 @@ final class NoteDocument {
         let drawing = drawing
         let pages = pages
         let typed = texts.map(\.text)
-        let text = await Task.detached(priority: .utility) {
-            ([HandwritingRecognizer.recognize(drawing, pages: pages)] + typed).filter { !$0.isEmpty }.joined(separator: "\n")
-        }.value
+        let result = await Task.detached(priority: .utility) { Self.recognize(drawing, pages: pages, typed: typed) }.value
         // Newer ink arrived while recognizing: that run will store its own text.
-        guard !recognitionIsStale, note.recognizedText != text else { return }
-        note.recognizedText = text
+        guard !recognitionIsStale, note.recognizedText != result.text || note.recognizedPages != result.pages else { return }
+        note.recognizedText = result.text
+        note.recognizedPages = result.pages
         scheduleSave()
     }
 
@@ -626,9 +654,11 @@ final class NoteDocument {
         Task {
             await previous?.value
             let result = await Task.detached(priority: .utility) {
-                let text = ([HandwritingRecognizer.recognize(drawing, pages: pages)] + typed)
-                    .filter { !$0.isEmpty }.joined(separator: "\n")
-                return try store.update(id) { $0.recognizedText = text }
+                let recognized = Self.recognize(drawing, pages: pages, typed: typed)
+                return try store.update(id) {
+                    $0.recognizedText = recognized.text
+                    $0.recognizedPages = recognized.pages
+                }
             }.result
             if case .success(let meta) = result { onSaved(meta) }
         }

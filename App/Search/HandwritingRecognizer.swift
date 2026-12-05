@@ -11,18 +11,22 @@ enum HandwritingRecognizer {
 
     nonisolated static func recognize(_ drawing: PKDrawing, pages: PaperPages?) -> String {
         guard !drawing.strokes.isEmpty else { return "" }
-        let regions: [CGRect]
         if let pages {
-            regions = (0..<pages.count)
-                .map { CGRect(pages.layout.frame(ofPage: $0)) }
-                .filter { page in drawing.strokes.contains { $0.renderBounds.intersects(page) } }
-        } else {
-            regions = tiles(covering: drawing)
+            return recognizePages(drawing, pages: pages).filter { !$0.isEmpty }.joined(separator: "\n")
         }
-        return regions
+        return tiles(covering: drawing)
             .map { recognize(drawing, in: $0) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
+    }
+
+    /// The handwriting on each page of a page note, "" for a page without ink.
+    nonisolated static func recognizePages(_ drawing: PKDrawing, pages: PaperPages) -> [String] {
+        (0..<pages.count).map { index in
+            let page = CGRect(pages.layout.frame(ofPage: index))
+            guard drawing.strokes.contains(where: { $0.renderBounds.intersects(page) }) else { return "" }
+            return recognize(drawing, in: page)
+        }
     }
 
     /// The ink's bounds, split into roughly square tiles small enough to

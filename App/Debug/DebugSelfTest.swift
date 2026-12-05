@@ -110,6 +110,7 @@ enum DebugSelfTest {
         await runTiles()
         await runFrames()
         await runSyncMerge()
+        await runHandwritingPages()
         await runPages()
         await runImages()
         runUndo()
@@ -269,6 +270,80 @@ enum DebugSelfTest {
             print("[OpenInk] selftest sync merge \(ok ? "PASS" : "FAIL"): saved strokes \(merged.canvasInk().count), title '\(merged.title)', on screen \(onScreen), after remote edit \(afterReload)")
         } catch {
             print("[OpenInk] selftest sync merge FAIL: \(error)")
+        }
+    }
+
+    /// Words written on different pages (drawn as pen strokes along a font's
+    /// letter outlines, which Vision reads like handwriting) are found on
+    /// their own page, and stay with their page when pages move.
+    private static func runHandwritingPages() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-hwpages-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func word(_ text: String, at origin: CGPoint) -> [PKStroke] {
+            let font = CTFontCreateWithName("Helvetica" as CFString, 72, nil)
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+            var strokes: [PKStroke] = []
+            for run in (CTLineGetGlyphRuns(line) as? [CTRun]) ?? [] {
+                let count = CTRunGetGlyphCount(run)
+                var glyphs = [CGGlyph](repeating: 0, count: count)
+                var positions = [CGPoint](repeating: .zero, count: count)
+                CTRunGetGlyphs(run, CFRange(location: 0, length: count), &glyphs)
+                CTRunGetPositions(run, CFRange(location: 0, length: count), &positions)
+                for (glyph, position) in zip(glyphs, positions) {
+                    var flip = CGAffineTransform(translationX: origin.x + position.x, y: origin.y).scaledBy(x: 1, y: -1)
+                    guard let path = CTFontCreatePathForGlyph(font, glyph, &flip) else { continue }
+                    var current: [CGPoint] = []
+                    func flush() {
+                        if current.count > 1 {
+                            let points = current.enumerated().map { i, p in
+                                PKStrokePoint(location: p, timeOffset: Double(i) * 0.01, size: CGSize(width: 4, height: 4),
+                                              opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+                            }
+                            strokes.append(PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now)))
+                        }
+                        current = []
+                    }
+                    path.applyWithBlock { element in
+                        let e = element.pointee
+                        switch e.type {
+                        case .moveToPoint: flush(); current = [e.points[0]]
+                        case .addLineToPoint: current.append(e.points[0])
+                        case .addQuadCurveToPoint: current += [e.points[0], e.points[1]]
+                        case .addCurveToPoint: current += [e.points[0], e.points[1], e.points[2]]
+                        case .closeSubpath: if let first = current.first { current.append(first) }; flush()
+                        @unknown default: break
+                        }
+                    }
+                    flush()
+                }
+            }
+            return strokes
+        }
+        do {
+            let store = try NoteStore(directory: dir)
+            var note = Note(title: "handwriting pages", kind: .page)
+            try note.setPages([[], [], []], size: PageLayout.a4)
+            try store.save(note)
+            let layout = note.pageLayout
+            let page1 = layout.frame(ofPage: 0), page2 = layout.frame(ofPage: 1)
+            let drawing = PKDrawing(strokes: word("pendulum", at: CGPoint(x: page1.minX + 80, y: page1.minY + 200))
+                                    + word("matrix", at: CGPoint(x: page2.minX + 80, y: page2.minY + 300)))
+            var saves = 0
+            let document = NoteDocument(note: try store.load(note.id), store: store) { _ in saves += 1 }
+            document.drawingChanged(drawing)
+            await document.recognizeIfNeeded()
+            let pages = document.recognizedPages ?? []
+            let found = pages.count >= 2 && pages[0].lowercased().contains("pendulum") && pages[1].lowercased().contains("matrix")
+            document.movePage(1, to: 0)
+            let moved = document.recognizedPages ?? []
+            let followed = moved.count >= 2 && moved[0].lowercased().contains("matrix") && moved[1].lowercased().contains("pendulum")
+            document.saveNow()
+            for _ in 0..<100 where saves < 1 { try await Task.sleep(for: .milliseconds(50)) }
+            let saved = try store.load(note.id).recognizedPages ?? []
+            let ok = found && followed && saved == moved
+            print("[OpenInk] selftest handwriting pages \(ok ? "PASS" : "FAIL"): \(pages.prefix(3)) → after move \(moved.prefix(3)), saved \(saved == moved)")
+        } catch {
+            print("[OpenInk] selftest handwriting pages FAIL: \(error)")
         }
     }
 
