@@ -13,7 +13,8 @@ listing is reviewed like code.
 
 | Field | Value |
 | --- | --- |
-| Name | OpenInk |
+| Name | OpenInk (Korean); **OpenInk Notes** in English (U.S.), where "OpenInk" is taken |
+| App Store Connect app ID | 6843277494 |
 | Bundle ID | `io.github.jangmyun.openink` |
 | SKU | `openink-ipad` |
 | Primary language | Korean |
@@ -59,9 +60,11 @@ OpenInk는 iPad와 Apple Pencil을 위한 무료 오픈소스 필기 노트 앱�
 
 ## English (U.S.)
 
+**Name**: OpenInk Notes
+
 **Subtitle**: Open-source handwritten notes
 
-**Promotional text**: Handwritten notes for iPad with no ads, no subscription and no account. Infinite canvas and page notes, PDF markup, shape snapping, handwriting search and iCloud sync — free.
+**Promotional text**: Handwritten notes for iPad with no ads, subscription or account. Infinite canvas, page notes, PDF markup, shape snapping, handwriting search and iCloud sync — free.
 
 **Keywords**: notes,handwriting,pencil,apple pencil,pdf,annotate,notebook,infinite canvas,open source,study
 
@@ -95,3 +98,9 @@ the pencil still for half a second.
 
 13-inch iPad, 2732 × 2048, captured on an iPad Air 13 (M2) from the debug sample library
 (`-sampleLibrary`), Korean and English UI.
+
+## History
+
+| Date | Version (build) | What happened |
+| --- | --- | --- |
+| 2026-12-05 | 0.1.0 (1) | App record created, build uploaded; TestFlight internal group "Maintainers" |
