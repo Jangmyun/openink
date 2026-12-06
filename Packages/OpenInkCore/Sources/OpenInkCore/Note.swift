@@ -242,7 +242,7 @@ extension Note {
         var version = 2
         for block in blocks.values {
             switch block.content {
-            case .graph: return 5
+            case .graph, .chart: return 5
             case .math: version = max(version, 4)
             case .table: version = max(version, 3)
             default: break

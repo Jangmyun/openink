@@ -76,7 +76,7 @@ Gate: writing latency validated in a beta
 
 Gate: App Store release
 
-- ⬜ Graph and chart blocks
+- ✅ Graph and chart blocks — bar, line and pie charts from a small table, drawn with Swift Charts ([0022](decisions/0022-structured-blocks.md))
 - ✅ Function graph blocks — functions of x (own expression parser in Core), ranges, grid, colors; vector on the canvas and in exports ([0022](decisions/0022-structured-blocks.md))
 - ⬜ Mind map blocks
 - ⬜ Flowchart and diagram blocks

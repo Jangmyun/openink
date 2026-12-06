@@ -210,6 +210,12 @@ private struct NoteEditorContent: View {
                 } onDelete: {
                     document.deleteItem(selection.id)
                 }
+            case .chart(let chart):
+                ChartEditorView(chart: chart, dark: document.paper.isDark) { chart in
+                    document.setItem(selection.id, .chart(chart))
+                } onDelete: {
+                    document.deleteItem(selection.id)
+                }
             }
         }
     }
@@ -280,6 +286,26 @@ private struct NoteEditorContent: View {
                                                  xMin: -5, xMax: 5, yMin: -5, yMax: 5, width: 360, height: 300)),
                              at: CGPoint(x: center.x + 280, y: center.y + 180), undoName: "graph")
             if DebugLaunch.ui == "graphEdit" {
+                try? await Task.sleep(for: .milliseconds(500))
+                editingItem = first
+            }
+        }
+        if DebugLaunch.ui == "chart" || DebugLaunch.ui == "chartEdit" {
+            // A bar, a line and a pie chart; chartEdit opens the first's editor.
+            try? await Task.sleep(for: .milliseconds(1200))
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            var bar = ChartContent.starter
+            bar.title = "월별 공부 시간"
+            let first = document.addItem(.chart(bar), at: CGPoint(x: center.x - 250, y: center.y - 170), undoName: "chart")
+            var line = ChartContent.starter
+            line.kind = .line
+            line.title = "점수 추이"
+            document.addItem(.chart(line), at: CGPoint(x: center.x + 250, y: center.y - 170), undoName: "chart")
+            var pie = ChartContent(kind: .pie, title: "시간 배분", data: TableContent(columnWidths: [120, 100],
+                                   rows: [["", "시간"], ["수학", "5"], ["영어", "3"], ["과학", "2"]]))
+            pie.width = 360
+            document.addItem(.chart(pie), at: CGPoint(x: center.x, y: center.y + 200), undoName: "chart")
+            if DebugLaunch.ui == "chartEdit" {
                 try? await Task.sleep(for: .milliseconds(500))
                 editingItem = first
             }
@@ -598,6 +624,12 @@ private struct NoteEditorContent: View {
                                                        undoName: String(localized: "그래프 넣기"))
                     } label: {
                         Label("함수 그래프", systemImage: "chart.xyaxis.line")
+                    }
+                    Button {
+                        editingItem = document.addItem(.chart(.starter), at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000),
+                                                       undoName: String(localized: "차트 넣기"))
+                    } label: {
+                        Label("차트", systemImage: "chart.bar")
                     }
                     if document.pages == nil {
                         Menu {

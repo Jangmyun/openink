@@ -7,10 +7,12 @@ import UIKit
 /// by their content.
 enum ItemContent: Hashable, Sendable {
     case graph(GraphContent)
+    case chart(ChartContent)
 
     init?(_ content: BlockContent) {
         switch content {
         case .graph(let graph): self = .graph(graph)
+        case .chart(let chart): self = .chart(chart)
         default: return nil
         }
     }
@@ -18,12 +20,14 @@ enum ItemContent: Hashable, Sendable {
     var block: BlockContent {
         switch self {
         case .graph(let graph): .graph(graph)
+        case .chart(let chart): .chart(chart)
         }
     }
 
     var size: CGSize {
         switch self {
         case .graph(let graph): CGSize(width: graph.width, height: graph.height)
+        case .chart(let chart): CGSize(width: chart.width, height: chart.height)
         }
     }
 
@@ -34,12 +38,17 @@ enum ItemContent: Hashable, Sendable {
             graph.width = min(max(graph.width * scale, 120), 2400)
             graph.height = min(max(graph.height * scale, 80), 2400)
             return .graph(graph)
+        case .chart(var chart):
+            chart.width = min(max(chart.width * scale, 160), 2400)
+            chart.height = min(max(chart.height * scale, 120), 2400)
+            return .chart(chart)
         }
     }
 
     var searchText: String {
         switch self {
         case .graph(let graph): graph.searchText
+        case .chart(let chart): chart.searchText
         }
     }
 }
@@ -70,6 +79,7 @@ enum ItemRenderer {
             context.beginPage()
             switch content {
             case .graph(let graph): GraphDrawing.draw(graph, size: size, dark: dark, in: context.cgContext)
+            case .chart(let chart): ChartBlockView.draw(chart, dark: dark, in: context.cgContext)
             }
         }
         let picture = VectorPicture(pdf: pdf, size: size, error: nil)

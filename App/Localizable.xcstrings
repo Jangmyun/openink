@@ -364,6 +364,16 @@
         }
       }
     },
+    "값": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Value"
+          }
+        }
+      }
+    },
     "검정": {
       "localizations": {
         "en": {
@@ -380,6 +390,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grid"
+          }
+        }
+      }
+    },
+    "계열": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Series"
+          }
+        }
+      }
+    },
+    "계열 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Series"
+          }
+        }
+      }
+    },
+    "계열 추가": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Series"
           }
         }
       }
@@ -480,6 +520,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Symbols"
+          }
+        }
+      }
+    },
+    "꺾은선": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line"
           }
         }
       }
@@ -821,6 +871,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letter"
+          }
+        }
+      }
+    },
+    "막대": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bar"
           }
         }
       }
@@ -1896,6 +1956,16 @@
         }
       }
     },
+    "원": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pie"
+          }
+        }
+      }
+    },
     "위쪽": {
       "localizations": {
         "en": {
@@ -2219,6 +2289,16 @@
         }
       }
     },
+    "종류": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kind"
+          }
+        }
+      }
+    },
     "종이": {
       "localizations": {
         "en": {
@@ -2376,6 +2456,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Custom"
+          }
+        }
+      }
+    },
+    "차트": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chart"
+          }
+        }
+      }
+    },
+    "차트 넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Chart"
+          }
+        }
+      }
+    },
+    "차트 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Chart"
+          }
+        }
+      }
+    },
+    "첫 행: 계열 이름, 첫 열: 항목, 나머지: 숫자": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First row: series names; first column: labels; the rest: numbers"
+          }
+        }
+      }
+    },
+    "첫 행: 계열 이름, 첫 열: 항목. 원 그래프는 첫 계열을 씁니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First row: series names; first column: labels. A pie chart uses the first series."
           }
         }
       }
@@ -3139,6 +3269,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add Function"
+          }
+        }
+      }
+    },
+    "항목": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Label"
+          }
+        }
+      }
+    },
+    "항목 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Label"
+          }
+        }
+      }
+    },
+    "항목 추가": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Label"
           }
         }
       }

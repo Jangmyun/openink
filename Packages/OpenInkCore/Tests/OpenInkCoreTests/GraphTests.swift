@@ -57,4 +57,19 @@ import Testing
         let decoded = try JSONDecoder().decode(Note.self, from: JSONEncoder().encode(note))
         #expect(decoded == note)
     }
+
+    @Test func chartEntriesReadNumbers() throws {
+        var chart = ChartContent.starter
+        chart.data.rows[2][1] = "1,200"
+        chart.data.rows[3][2] = "n/a"
+        let entries = chart.entries
+        #expect(chart.series == ["A", "B"])
+        #expect(entries.count == 5)
+        #expect(entries.contains(ChartContent.Entry(label: "2월", series: "A", value: 1200)))
+        #expect(!entries.contains { $0.label == "3월" && $0.series == "B" })
+        var note = Note(title: "chart", kind: .infinite)
+        try note.insert(Block(placement: .canvas(origin: .zero), content: .chart(chart)))
+        #expect(note.formatVersion == 5)
+        #expect(try JSONDecoder().decode(Note.self, from: JSONEncoder().encode(note)) == note)
+    }
 }
