@@ -28,28 +28,30 @@ struct NoteWorkspaceView: View {
         DispatchQueue.main.async { openWindow(id: "note", value: id) }
     }
 
+    /// One layout for one note and for two, so the left note's editor stays
+    /// the same when a split opens or closes (rather than being rebuilt).
     @ViewBuilder
     private var panes: some View {
         if let left = tabs.left {
-            if let right = tabs.right {
-                GeometryReader { geometry in
-                    let gap: CGFloat = 14
-                    let ratio = tabs.current?.ratio ?? 0.5
-                    let leftWidth = (geometry.size.width - gap - 12) * ratio
-                    HStack(spacing: 0) {
-                        pane(left, side: .left)
-                            .frame(width: leftWidth)
+            GeometryReader { geometry in
+                let right = tabs.right
+                let gap: CGFloat = right == nil ? 0 : 14
+                let inset: CGFloat = right == nil ? 0 : 6
+                let ratio = tabs.current?.ratio ?? 0.5
+                let available = geometry.size.width - gap - 2 * inset
+                HStack(spacing: 0) {
+                    pane(left, side: right == nil ? .only : .left)
+                        .frame(width: right == nil ? geometry.size.width : available * ratio)
+                    if let right {
                         SplitHandle { x in
-                            tabs.setRatio(Double((x - gap / 2) / max(geometry.size.width - gap - 12, 1)))
+                            tabs.setRatio(Double((x - gap / 2) / max(available, 1)))
                         }
                         .frame(width: gap)
                         pane(right, side: .right)
                     }
-                    .coordinateSpace(name: "split")
-                    .padding(6)
                 }
-            } else {
-                pane(left, side: .only)
+                .coordinateSpace(name: "split")
+                .padding(inset)
             }
         }
     }

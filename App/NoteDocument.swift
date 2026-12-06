@@ -751,6 +751,11 @@ final class NoteDocument {
 
     // MARK: Sync
 
+    /// Waits for the saves started so far to reach the disk.
+    func waitForWrites() async {
+        await lastWrite?.value
+    }
+
     /// Called when synced files changed: if this note was written by another
     /// device and there are no unsaved edits here, shows the new version.
     /// Unsaved edits are merged when they are saved instead.

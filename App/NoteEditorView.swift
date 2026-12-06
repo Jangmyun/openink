@@ -25,7 +25,11 @@ struct NoteEditorView: View {
         }
         .task(id: id) {
             guard document == nil else { return }
-            // Two editors on one note would overwrite each other's saves.
+            // Two editors on one note would overwrite each other's saves. An editor
+            // just closed on it (a tab switch, a split) is let go after its last save.
+            for _ in 0..<60 where library.openNotes.contains(id) {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
             if library.openNotes.contains(id) {
                 loadError = String(localized: "이 노트는 다른 창에서 열려 있습니다.")
                 return
@@ -629,7 +633,13 @@ private struct NoteEditorContent: View {
         .onAppear { library.didOpen(document.note.id) }
         .onDisappear {
             document.close()
-            library.didClose(document.note.id)
+            // The note counts as open until its last save is on disk, so an editor
+            // opening it next (another tab, pane or window) reads what was written.
+            let id = document.note.id
+            Task { [document, library] in
+                await document.waitForWrites()
+                library.didClose(id)
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { document.saveNow() }
