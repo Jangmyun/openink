@@ -35,10 +35,18 @@ enum DebugInkFidelity {
         }
         let rebuilt = InkStroke.strokes(from: stroke).map(PKStroke.init)
         let viaPencilKit = (try? PKDrawing(data: PKDrawing(strokes: [stroke]).dataRepresentation()))?.strokes ?? []
+        // What the build before 4991b30 rebuilt: no texture values or seed.
+        let old = InkStroke.strokes(from: stroke).map { stroke -> PKStroke in
+            var plain = stroke
+            plain.points = plain.points.map { var p = $0; p.secondaryScale = nil; p.threshold = nil; p.lateralJitter = nil; return p }
+            plain.randomSeed = nil
+            return PKStroke(plain)
+        }
+        let previous = old.map(coverage).reduce(0, +)
         let live = coverage(stroke)
         let ours = rebuilt.map(coverage).reduce(0, +)
         let theirs = viaPencilKit.map(coverage).reduce(0, +)
-        print("[OpenInk] fidelity \(stroke.ink.inkType.rawValue) n=\(points.count) size \(range(points.map(\.size.width))) force \(range(points.map(\.force))) opacity \(range(points.map(\.opacity))) alt \(range(points.map(\.altitude))) scale \(range(points.map(\.secondaryScale))) threshold \(range(points.map(\.threshold))) | ink pixels live \(live), OpenInk format \(ours) (\(ours * 100 / max(live, 1))%), PencilKit data \(theirs) (\(theirs * 100 / max(live, 1))%)")
+        print("[OpenInk] fidelity \(stroke.ink.inkType.rawValue) n=\(points.count) size \(range(points.map(\.size.width))) force \(range(points.map(\.force))) opacity \(range(points.map(\.opacity))) alt \(range(points.map(\.altitude))) scale \(range(points.map(\.secondaryScale))) threshold \(range(points.map(\.threshold))) | ink pixels live \(live), OpenInk format \(ours) (\(ours * 100 / max(live, 1))%), PencilKit data \(theirs) (\(theirs * 100 / max(live, 1))%), old build \(previous) (\(previous * 100 / max(live, 1))%)")
     }
 }
 #endif

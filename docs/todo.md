@@ -27,6 +27,7 @@ last_verified: 2026-12-05
 - [ ] Text boxes: typing, moving, font sizes; the Code option (no autocorrect while typing code)
 - [ ] Zoom window: writing with the Pencil
 - [ ] Pages panel: tap a page's ribbon to bookmark, search narrows to matching pages (including handwriting), contents tab, bottom buttons; drag to reorder, area excerpt drag, moving and rotating the ruler with two fingers
+- [x] Pencil scribbles keep their shading after reopening and in PDF export (maintainer, build 2, 2026-12-06): captures of the stroke as drawn, after reopening and in the exported PDF overlap, with 96.5% and 95% of the drawn dark pixels. Strokes saved by build 1 lost their texture values and stay thinner
 - [x] Shape snapping with a real Pencil (maintainer, 2026-12-05): hold still mid-stroke → the rough stroke disappears and the shape appears; keep moving to size it; lift; drag corner/end handles, drag the body with a finger; undo order
 - [ ] Squeeze palette
 - [ ] Pencil double-tap and squeeze, two- and three-finger taps, moving the tool bar
