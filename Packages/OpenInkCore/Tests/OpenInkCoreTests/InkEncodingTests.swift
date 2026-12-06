@@ -84,4 +84,32 @@ import Testing
         #expect(elapsed < 2.0, "decode took \(elapsed) s")
         print("[bench] 20k strokes: \(data.count / 1_000_000) MB, decode \(Int(elapsed * 1000)) ms")
     }
+
+    /// A tilted pencil's shading width, texture threshold and jitter, and the
+    /// texture seed, survive saving; strokes without them stay without.
+    @Test func pencilTextureRoundTrips() throws {
+        let points = (0..<5).map { i in
+            InkPoint(location: Point(x: Double(i) * 10, y: 0), size: Size(width: 2, height: 2), opacity: 0.5,
+                     secondaryScale: 3.5 + Double(i), threshold: 0.25, lateralJitter: 0.125)
+        }
+        let pencil = InkStroke(tool: .pencil, color: "#000000FF", width: 2, points: points, randomSeed: 123_456)
+        let decoded = try JSONDecoder().decode(InkStroke.self, from: JSONEncoder().encode(pencil))
+        #expect(decoded == pencil)
+        #expect(decoded.atStoredPrecision == pencil)
+
+        let plain = stroke(points: 3)
+        let json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(plain)) as? [String: Any])
+        #expect(json["packedTexture"] == nil && json["randomSeed"] == nil)
+        #expect(try JSONDecoder().decode(InkStroke.self, from: JSONEncoder().encode(plain)).points.allSatisfy { $0.secondaryScale == nil })
+    }
+
+    /// A version that doesn't know the texture field still reads the stroke.
+    @Test func textureFieldIsOptionalForOlderReaders() throws {
+        let points = [InkPoint(location: Point(x: 0, y: 0), secondaryScale: 4), InkPoint(location: Point(x: 5, y: 5), secondaryScale: 4)]
+        let data = try JSONEncoder().encode(InkStroke(tool: .pencil, color: "#000000FF", width: 2, points: points))
+        var json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        json["packedTexture"] = nil
+        let old = try JSONDecoder().decode(InkStroke.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.points.count == 2 && old.points[0].secondaryScale == nil)
+    }
 }

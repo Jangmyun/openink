@@ -111,6 +111,7 @@ enum DebugSelfTest {
         await runFrames()
         await runSyncMerge()
         await runHandwritingPages()
+        runPencilTexture()
         await runPages()
         await runImages()
         runUndo()
@@ -344,6 +345,36 @@ enum DebugSelfTest {
             print("[OpenInk] selftest handwriting pages \(ok ? "PASS" : "FAIL"): \(pages.prefix(3)) → after move \(moved.prefix(3)), saved \(saved == moved)")
         } catch {
             print("[OpenInk] selftest handwriting pages FAIL: \(error)")
+        }
+    }
+
+    /// A tilted pencil's wide shading survives save → load: the reloaded
+    /// stroke covers about as much of the page as the original. Before the
+    /// texture values were kept it came back as a thin line.
+    private static func runPencilTexture() {
+        let points = (0..<80).map { i in
+            PKStrokePoint.make(location: CGPoint(x: 40 + CGFloat(i) * 5, y: 100 + sin(CGFloat(i) / 6) * 30), timeOffset: Double(i) * 0.01,
+                               size: CGSize(width: 2, height: 2), opacity: 0.6, force: 1, azimuth: 0.3, altitude: 0.35,
+                               secondaryScale: 8, threshold: 0.4, lateralJitter: nil)
+        }
+        let original = PKStroke(ink: PKInk(.pencil, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now),
+                                transform: .identity, mask: nil, randomSeed: 42)
+        func coverage(_ stroke: PKStroke) -> Int {
+            let image = PKDrawing(strokes: [stroke]).image(from: CGRect(x: 0, y: 0, width: 520, height: 200), scale: 1)
+            guard let cg = image.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return 0 }
+            var count = 0
+            for i in stride(from: 3, to: CFDataGetLength(data), by: cg.bitsPerPixel / 8) where bytes[i] > 20 { count += 1 }
+            return count
+        }
+        do {
+            let ink = InkStroke.strokes(from: original)
+            let reloaded = try JSONDecoder().decode([InkStroke].self, from: JSONEncoder().encode(ink)).map(PKStroke.init)
+            let before = coverage(original), after = reloaded.first.map(coverage) ?? 0
+            let ratio = Double(after) / Double(max(before, 1))
+            let ok = ratio > 0.9 && ratio < 1.1 && reloaded.first?.randomSeed == 42
+            print("[OpenInk] selftest pencil texture \(ok ? "PASS" : "FAIL"): ink pixels \(before) → \(after) (\(Int(ratio * 100))%), seed \(reloaded.first?.randomSeed ?? 0)")
+        } catch {
+            print("[OpenInk] selftest pencil texture FAIL: \(error)")
         }
     }
 

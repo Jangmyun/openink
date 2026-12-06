@@ -94,6 +94,8 @@ struct ShapeStyle {
         var force: CGFloat
         var azimuth: CGFloat
         var altitude: CGFloat
+        /// Pencil shading and texture, as the reference stroke had them.
+        var texture: (scale: CGFloat, threshold: CGFloat, jitter: CGFloat?)?
 
         /// Typical values along a stroke (medians, so the ends don't skew them).
         init?(_ stroke: PKStroke) {
@@ -106,6 +108,9 @@ struct ShapeStyle {
             force = median(points.map(\.force))
             azimuth = median(points.map(\.azimuth))
             altitude = median(points.map(\.altitude))
+            let jitters = points.compactMap(\.lateralJitterIfAvailable).map { CGFloat($0) }
+            texture = (median(points.map(\.secondaryScale)), median(points.map(\.threshold)),
+                       jitters.isEmpty ? nil : median(jitters))
         }
 
         /// A guess for a pen nothing has been drawn with yet.
@@ -121,6 +126,7 @@ struct ShapeStyle {
             force = 1
             azimuth = 0
             altitude = .pi / 3
+            texture = nil
         }
     }
 
@@ -132,10 +138,11 @@ struct ShapeStyle {
 
     func stroke(_ shape: RecognizedShape, creationDate: Date = .now) -> PKStroke {
         let outline = ShapeRecognizer.outline(of: shape, spacing: 3)
-        let points = outline.enumerated().map { index, point in
-            PKStrokePoint(location: CGPoint(x: point.x, y: point.y), timeOffset: 0.004 * Double(index),
-                          size: sample.size, opacity: sample.opacity, force: sample.force,
-                          azimuth: sample.azimuth, altitude: sample.altitude)
+        let points = outline.enumerated().map { index, point -> PKStrokePoint in
+            PKStrokePoint.make(location: CGPoint(x: point.x, y: point.y), timeOffset: 0.004 * Double(index), size: sample.size,
+                               opacity: sample.opacity, force: sample.force, azimuth: sample.azimuth, altitude: sample.altitude,
+                               secondaryScale: sample.texture.map { Double($0.scale) }, threshold: sample.texture.map { Double($0.threshold) },
+                               lateralJitter: sample.texture?.jitter.map { Double($0) })
         }
         return PKStroke(ink: ink, path: PKStrokePath(controlPoints: points, creationDate: creationDate))
     }

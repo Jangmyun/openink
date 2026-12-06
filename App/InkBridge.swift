@@ -32,7 +32,12 @@ extension InkStroke {
                 opacity: p.opacity,
                 pressure: p.force,
                 azimuth: p.azimuth,
-                altitude: p.altitude
+                altitude: p.altitude,
+                // The tilted pencil's shading width and the ink texture: without
+                // these a pencil stroke reloads as a thin line.
+                secondaryScale: p.secondaryScale,
+                threshold: p.threshold,
+                lateralJitter: p.lateralJitterIfAvailable
             )
         }
 
@@ -51,7 +56,8 @@ extension InkStroke {
                 color: stroke.ink.color.hexRGBA,
                 width: points.first?.size.width ?? 1,
                 points: points,
-                createdAt: stroke.path.creationDate
+                createdAt: stroke.path.creationDate,
+                randomSeed: stroke.randomSeed
             )
         }
     }
@@ -60,19 +66,47 @@ extension InkStroke {
 extension PKStroke {
     init(_ stroke: InkStroke) {
         let points = stroke.points.map { p in
-            PKStrokePoint(
-                location: CGPoint(x: p.location.x, y: p.location.y),
-                timeOffset: p.timeOffset,
-                size: CGSize(width: p.size.width, height: p.size.height),
-                opacity: p.opacity,
-                force: p.pressure,
-                azimuth: p.azimuth,
-                altitude: p.altitude
-            )
+            PKStrokePoint.make(location: CGPoint(x: p.location.x, y: p.location.y), timeOffset: p.timeOffset,
+                               size: CGSize(width: p.size.width, height: p.size.height), opacity: p.opacity,
+                               force: p.pressure, azimuth: p.azimuth, altitude: p.altitude,
+                               secondaryScale: p.secondaryScale, threshold: p.threshold, lateralJitter: p.lateralJitter)
         }
         let path = PKStrokePath(controlPoints: points, creationDate: stroke.createdAt ?? Date())
         let ink = PKInk(PKInk.InkType(stroke.tool), color: UIColor(hexRGBA: stroke.color) ?? .black)
-        self.init(ink: ink, path: path)
+        if let seed = stroke.randomSeed {
+            self.init(ink: ink, path: path, transform: .identity, mask: nil, randomSeed: seed)
+        } else {
+            self.init(ink: ink, path: path)
+        }
+    }
+}
+
+extension PKStrokePoint {
+    /// Lateral jitter exists from iOS 27 on.
+    var lateralJitterIfAvailable: Double? {
+        if #available(iOS 27.0, *) { return lateralJitter }
+        return nil
+    }
+
+    /// A point with as many of the texture values as this system takes; the
+    /// ones missing fall back to PencilKit's defaults.
+    static func make(location: CGPoint, timeOffset: TimeInterval, size: CGSize, opacity: CGFloat, force: CGFloat,
+                     azimuth: CGFloat, altitude: CGFloat, secondaryScale: Double?, threshold: Double?, lateralJitter: Double?) -> PKStrokePoint {
+        guard let secondaryScale else {
+            return PKStrokePoint(location: location, timeOffset: timeOffset, size: size, opacity: opacity,
+                                 force: force, azimuth: azimuth, altitude: altitude)
+        }
+        guard let threshold else {
+            return PKStrokePoint(location: location, timeOffset: timeOffset, size: size, opacity: opacity,
+                                 force: force, azimuth: azimuth, altitude: altitude, secondaryScale: secondaryScale)
+        }
+        if #available(iOS 27.0, *), let lateralJitter {
+            return PKStrokePoint(location: location, timeOffset: timeOffset, size: size, opacity: opacity, force: force,
+                                 azimuth: azimuth, altitude: altitude, secondaryScale: secondaryScale,
+                                 threshold: threshold, lateralJitter: lateralJitter)
+        }
+        return PKStrokePoint(location: location, timeOffset: timeOffset, size: size, opacity: opacity, force: force,
+                             azimuth: azimuth, altitude: altitude, secondaryScale: secondaryScale, threshold: threshold)
     }
 }
 
