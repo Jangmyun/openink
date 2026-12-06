@@ -43,6 +43,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0018](0018-frames.md) | Frames on infinite notes (no nesting); pages ⇄ frames conversion deferred until users ask | accepted |
 | [0019](0019-compact-ink-encoding.md) | Store ink points as packed Float32 (14× faster to open) | accepted |
 | [0020](0020-import-scope.md) | Import PDF, images and documents like mainstream apps; no proprietary app formats | accepted |
+| [0021](0021-math-blocks.md) | Math blocks: LaTeX typeset natively with SwiftMath (first third-party dependency) | proposed |
 
 ## Open questions (need a decision)
 
