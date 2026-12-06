@@ -80,7 +80,7 @@ Gate: App Store release
 - ✅ Function graph blocks — functions of x (own expression parser in Core), ranges, grid, colors; vector on the canvas and in exports ([0022](decisions/0022-structured-blocks.md))
 - ✅ Mind map blocks — a diagram block: branches, automatic tree layout ([0022](decisions/0022-structured-blocks.md))
 - ✅ Flowchart and diagram blocks — boxes (rectangle, rounded, ellipse, diamond) and arrows; steps insert into the flow
-- 🚧 Table and database blocks — tables: insert, tap to edit cells/rows/columns/header, touch and hold to move, in exports; database views planned
+- ✅ Table and database blocks — tables: insert, tap to edit cells/rows/columns/header, touch and hold to move, in exports; database view: column types (text, number, date, checkbox, choice), sort and filter ([0022](decisions/0022-structured-blocks.md))
 - ✅ Math (LaTeX) and code blocks — code: text boxes in a code style (monospaced, tinted, no autocorrect); math: typed LaTeX typeset with SwiftMath ([0021](decisions/0021-math-blocks.md)), vector on the canvas and in PDFs
 - 🚧 FigJam-style board elements — sticky notes ([0022](decisions/0022-structured-blocks.md)); stamps, sections and voting not yet
 - ⬜ Audio recording synced with ink, dictation

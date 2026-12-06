@@ -484,6 +484,16 @@
         }
       }
     },
+    "글자": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
+          }
+        }
+      }
+    },
     "글자 크기": {
       "localizations": {
         "en": {
@@ -590,6 +600,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Exit Side by Side"
+          }
+        }
+      }
+    },
+    "날짜": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date"
+          }
+        }
+      }
+    },
+    "내림차순 정렬": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort Descending"
           }
         }
       }
@@ -831,6 +861,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Diagram"
+          }
+        }
+      }
+    },
+    "데이터베이스": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Database"
           }
         }
       }
@@ -1385,6 +1425,16 @@
         }
       }
     },
+    "비우기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear"
+          }
+        }
+      }
+    },
     "사진": {
       "localizations": {
         "en": {
@@ -1615,6 +1665,26 @@
         }
       }
     },
+    "선택지": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choice"
+          }
+        }
+      }
+    },
+    "선택지 편집…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Choices…"
+          }
+        }
+      }
+    },
     "선택할 필기를 둘러싸세요": {
       "localizations": {
         "en": {
@@ -1812,6 +1882,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Insert Flowchart"
+          }
+        }
+      }
+    },
+    "숫자": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number"
+          }
+        }
+      }
+    },
+    "쉼표로 구분": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separated by commas"
           }
         }
       }
@@ -2106,6 +2196,16 @@
         }
       }
     },
+    "오름차순 정렬": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort Ascending"
+          }
+        }
+      }
+    },
     "오픈소스 라이선스": {
       "localizations": {
         "en": {
@@ -2262,6 +2362,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete This Color"
+          }
+        }
+      }
+    },
+    "이 열에 포함된 글자": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text in this column"
           }
         }
       }
@@ -2455,6 +2565,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sort"
+          }
+        }
+      }
+    },
+    "정렬 해제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Sort"
           }
         }
       }
@@ -2746,6 +2866,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "First row: series names; first column: labels. A pie chart uses the first series."
+          }
+        }
+      }
+    },
+    "체크된 행만 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Checked Rows Only"
+          }
+        }
+      }
+    },
+    "체크된 행만 보는 중": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing checked rows only"
+          }
+        }
+      }
+    },
+    "체크박스": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkbox"
           }
         }
       }
@@ -3469,6 +3619,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Colors you write with appear here"
+          }
+        }
+      }
+    },
+    "필터 해제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Filter"
+          }
+        }
+      }
+    },
+    "필터…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter…"
           }
         }
       }

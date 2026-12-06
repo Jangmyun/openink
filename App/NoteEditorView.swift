@@ -354,6 +354,30 @@ private struct NoteEditorContent: View {
                                  at: CGPoint(x: center.x - 240 + Double(i) * 240, y: center.y), undoName: "sticky")
             }
         }
+        if DebugLaunch.ui == "database" || DebugLaunch.ui == "databaseEdit" {
+            // A table as a database: checkbox, number, date and choice columns, sorted by score.
+            try? await Task.sleep(for: .milliseconds(1200))
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            let id = document.addTable(at: center)
+            var table = TableContent(columnWidths: [140, 70, 90, 140, 110], rows: [
+                ["과제", "완료", "점수", "마감", "상태"],
+                ["선형대수 3장", "1", "92", "2026-12-10", "끝"],
+                ["물리 실험 보고서", "", "", "2026-12-12", "진행"],
+                ["영어 에세이", "1", "78", "2026-12-08", "끝"],
+                ["OS 과제", "", "85", "2026-12-15", "시작"],
+            ])
+            table.setType(.checkbox, of: 1)
+            table.setType(.number, of: 2)
+            table.setType(.date, of: 3)
+            table.setType(.choice, of: 4)
+            table.setChoices(["시작", "진행", "끝"], of: 4)
+            table.sort(by: 2, ascending: false)
+            document.setTable(id, table)
+            if DebugLaunch.ui == "databaseEdit" {
+                try? await Task.sleep(for: .milliseconds(500))
+                editingTable = id
+            }
+        }
         if DebugLaunch.ui == "lassoObjects" {
             // A picture and a text box among the ink, for the lasso to take along.
             try? await Task.sleep(for: .milliseconds(1200))
