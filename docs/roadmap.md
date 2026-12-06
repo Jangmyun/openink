@@ -26,7 +26,8 @@ Gate: writing latency validated in a beta
 
 ### Writing
 - ✅ Tool bar (4 pens, highlighter, stroke and pixel erasers, lasso, undo)
-- ✅ Color and width remembered per tool; tap the selected pen again for pen types
+- ✅ Lasso of our own: resizable box at once, move with finger or pencil, copy/duplicate/delete
+- ✅ Color and width remembered per tool; editable color and width slots (typed widths, 0.1 pt); tap the selected pen again for pen types
 - ✅ Color slots (3 by default, up to 8 with +, tap the selected color again for the picker), recent colors
 - ✅ Pencil double-tap and squeeze (follows the system setting)
 - ✅ Two-finger tap to undo, three-finger tap to redo
@@ -48,6 +49,7 @@ Gate: writing latency validated in a beta
 - ✅ Export and share as PDF (vector ink) or PNG
 - ✅ PDF page editing (add blank pages, hide, reorder), page bookmarks, PDF table of contents — all in one pages panel with thumbnails and search (handwriting too, per page)
 - ✅ Split View and multiple windows
+- ✅ Tabs and side by side in one window, browser style (joined pair in the tab strip, resizable panes, choose what goes beside)
 
 ### Organizing and search
 - ✅ Library (thumbnail grid, rename, duplicate, delete, Recently Deleted)
