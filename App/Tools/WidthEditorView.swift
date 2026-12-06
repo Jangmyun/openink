@@ -19,6 +19,7 @@ struct WidthEditorView: View {
     @State private var position: Double = 0
     @State private var text = ""
     @FocusState private var typing: Bool
+    @State private var selection: TextSelection?
 
     /// Slider position 0…1 ⇄ width, on a log scale.
     private func width(at position: Double) -> CGFloat {
@@ -60,7 +61,7 @@ struct WidthEditorView: View {
                 Text("두께")
                     .font(.headline)
                 Spacer()
-                TextField("두께", text: $text)
+                TextField("두께", text: $text, selection: $selection)
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .font(.body.monospacedDigit())
@@ -71,7 +72,15 @@ struct WidthEditorView: View {
                     .focused($typing)
                     .submitLabel(.done)
                     .onSubmit(commitText)
-                    .onChange(of: typing) { _, focused in if !focused { commitText() } }
+                    .onChange(of: typing) { _, focused in
+                        if focused {
+                            // The cursor goes after the number, where deleting starts (after the
+                            // tap has placed it, so it isn't moved back).
+                            DispatchQueue.main.async { selection = TextSelection(insertionPoint: text.endIndex) }
+                        } else {
+                            commitText()
+                        }
+                    }
                 Text("pt")
                     .foregroundStyle(.secondary)
             }
