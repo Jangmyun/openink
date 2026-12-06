@@ -305,6 +305,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
             self.onChange = onChange
         }
 
+        func canvasViewDidFinishRendering(_ canvasView: PKCanvasView) {
+            lasso.canvasDidRender()
+        }
+
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
             // The lasso lifted its strokes off for a drag: not a change to the note.
             if lasso.holdsChanges { return }

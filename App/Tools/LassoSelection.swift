@@ -103,7 +103,27 @@ final class LassoController {
             without.strokes.remove(at: index)
         }
         canvas.drawing = without
+        // The picture shows once the canvas has drawn the strokes away, so
+        // they're never on screen twice (bold) for a frame.
+        whenRendered { [weak self] in self?.view?.revealPreview() }
         return image
+    }
+
+    /// Runs `action` once PencilKit has drawn the latest drawing (it draws
+    /// asynchronously, a few frames after the drawing is set).
+    private func whenRendered(_ action: @escaping () -> Void) {
+        afterRender = action
+        // In case no rendering pass comes (nothing visible changed).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.canvasDidRender() }
+    }
+
+    private var afterRender: (() -> Void)?
+
+    /// Called by the canvas delegate when PencilKit finished drawing.
+    func canvasDidRender() {
+        let action = afterRender
+        afterRender = nil
+        action?()
     }
 
     /// Puts the strokes back moved/resized by `transform` (canvas points), as one undo step.
@@ -113,13 +133,19 @@ final class LassoController {
         for index in selection where after.strokes.indices.contains(index) {
             after.strokes[index] = Self.transformed(after.strokes[index], by: transform)
         }
-        // Back to the full drawing quietly, then the change as one undoable step.
-        isChangingCanvas = true
-        canvas.drawing = before
-        isChangingCanvas = false
+        // Straight from the lifted drawing to the moved one (one undoable step);
+        // going back to `before` first made the strokes jump for a frame.
         lifted = nil
-        if !transform.isIdentity { commit(after, before) }
-        view?.showSelection(bounds())
+        if transform.isIdentity {
+            isChangingCanvas = true
+            canvas.drawing = before
+            isChangingCanvas = false
+        } else {
+            commit(after, before)
+        }
+        // The picture stays in place until the canvas has drawn the strokes there.
+        view?.settle(at: bounds())
+        whenRendered { [weak self] in self?.view?.clearPreview() }
     }
 
     private func cancelDrag() {
@@ -128,7 +154,8 @@ final class LassoController {
         canvas.drawing = before
         isChangingCanvas = false
         lifted = nil
-        view?.showSelection(bounds())
+        view?.settle(at: bounds())
+        whenRendered { [weak self] in self?.view?.clearPreview() }
     }
 
     /// A new stroke rather than a copy with a new transform: the canvas skips
@@ -313,6 +340,27 @@ final class LassoView: UIView {
         update()
     }
 
+    /// The lifted strokes are off the canvas: show their picture instead.
+    func revealPreview() {
+        previewLayer.isHidden = false
+    }
+
+    /// A drag ended: the box moves to `rect` (canvas points), and the picture
+    /// stays there until `clearPreview`.
+    func settle(at rect: CGRect?) {
+        selection = rect.flatMap { $0.isNull || $0.isEmpty ? nil : $0 }
+        dragging = .identity
+        previewLayer.isHidden = false
+        update()
+    }
+
+    func clearPreview() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        previewLayer.contents = nil
+        CATransaction.commit()
+    }
+
     /// Shows the selection box around `rect` (canvas points), or hides it.
     func showSelection(_ rect: CGRect?) {
         selection = rect.flatMap { $0.isNull || $0.isEmpty ? nil : $0 }
@@ -445,6 +493,7 @@ final class LassoView: UIView {
                 guard hypot(point.x - start.x, point.y - start.y) > 4 else { return }
                 isDragging = true
                 showsActions = false
+                previewLayer.isHidden = true
                 previewLayer.contents = onLift?()?.cgImage
             }
             dragging = dragTransform(to: point)
