@@ -222,6 +222,12 @@ private struct NoteEditorContent: View {
                 } onDelete: {
                     document.deleteItem(selection.id)
                 }
+            case .sticky(let sticky):
+                StickyEditorView(sticky: sticky) { sticky in
+                    document.setItem(selection.id, .sticky(sticky))
+                } onDelete: {
+                    document.deleteItem(selection.id)
+                }
             }
         }
     }
@@ -338,6 +344,14 @@ private struct NoteEditorContent: View {
             if DebugLaunch.ui == "diagramEdit" {
                 try? await Task.sleep(for: .milliseconds(500))
                 editingItem = first
+            }
+        }
+        if DebugLaunch.ui == "sticky" {
+            try? await Task.sleep(for: .milliseconds(1200))
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            for (i, text) in ["시험 범위\n3장–5장", "과제 금요일까지", "질문: 고유벡터?"].enumerated() {
+                document.addItem(.sticky(StickyContent(text: text, color: StickyContent.colors[i])),
+                                 at: CGPoint(x: center.x - 240 + Double(i) * 240, y: center.y), undoName: "sticky")
             }
         }
         if DebugLaunch.ui == "lassoObjects" {
@@ -674,6 +688,15 @@ private struct NoteEditorContent: View {
                                                        undoName: String(localized: "순서도 넣기"))
                     } label: {
                         Label("순서도", systemImage: "flowchart")
+                    }
+                    Button {
+                        let colors = StickyContent.colors
+                        let count = document.items.filter { if case .sticky = $0.content { true } else { false } }.count
+                        editingItem = document.addItem(.sticky(StickyContent(color: colors[count % colors.count])),
+                                                       at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000),
+                                                       undoName: String(localized: "스티커 메모 넣기"))
+                    } label: {
+                        Label("스티커 메모", systemImage: "note.text")
                     }
                     if document.pages == nil {
                         Menu {

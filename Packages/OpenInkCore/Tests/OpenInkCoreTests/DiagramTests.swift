@@ -56,4 +56,13 @@ import Testing
         #expect(note.formatVersion == 5)
         #expect(try JSONDecoder().decode(Note.self, from: JSONEncoder().encode(note)) == note)
     }
+
+    @Test func stickyNotesRoundTripWithDefaults() throws {
+        var note = Note(title: "sticky", kind: .infinite)
+        try note.insert(Block(placement: .canvas(origin: .zero), content: .sticky(StickyContent(text: "할 일", color: StickyContent.colors[2]))))
+        #expect(note.formatVersion == 5)
+        #expect(try JSONDecoder().decode(Note.self, from: JSONEncoder().encode(note)) == note)
+        let partial = try JSONDecoder().decode(StickyContent.self, from: Data(#"{"text":"hi"}"#.utf8))
+        #expect(partial == StickyContent(text: "hi"))
+    }
 }

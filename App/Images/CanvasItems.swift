@@ -9,12 +9,14 @@ enum ItemContent: Hashable, Sendable {
     case graph(GraphContent)
     case chart(ChartContent)
     case diagram(DiagramContent)
+    case sticky(StickyContent)
 
     init?(_ content: BlockContent) {
         switch content {
         case .graph(let graph): self = .graph(graph)
         case .chart(let chart): self = .chart(chart)
         case .diagram(let diagram): self = .diagram(diagram)
+        case .sticky(let sticky): self = .sticky(sticky)
         default: return nil
         }
     }
@@ -24,6 +26,7 @@ enum ItemContent: Hashable, Sendable {
         case .graph(let graph): .graph(graph)
         case .chart(let chart): .chart(chart)
         case .diagram(let diagram): .diagram(diagram)
+        case .sticky(let sticky): .sticky(sticky)
         }
     }
 
@@ -32,6 +35,7 @@ enum ItemContent: Hashable, Sendable {
         case .graph(let graph): CGSize(width: graph.width, height: graph.height)
         case .chart(let chart): CGSize(width: chart.width, height: chart.height)
         case .diagram(let diagram): CGSize(width: diagram.size.width, height: diagram.size.height)
+        case .sticky(let sticky): CGSize(width: sticky.width, height: sticky.height)
         }
     }
 
@@ -56,6 +60,11 @@ enum ItemContent: Hashable, Sendable {
             }
             diagram.normalize()
             return .diagram(diagram)
+        case .sticky(var sticky):
+            sticky.width = min(max(sticky.width * scale, 80), 1200)
+            sticky.height = min(max(sticky.height * scale, 80), 1200)
+            sticky.fontSize = min(max(sticky.fontSize * scale, 10), 120)
+            return .sticky(sticky)
         }
     }
 
@@ -64,6 +73,7 @@ enum ItemContent: Hashable, Sendable {
         case .graph(let graph): graph.searchText
         case .chart(let chart): chart.searchText
         case .diagram(let diagram): diagram.searchText
+        case .sticky(let sticky): sticky.text
         }
     }
 }
@@ -96,6 +106,7 @@ enum ItemRenderer {
             case .graph(let graph): GraphDrawing.draw(graph, size: size, dark: dark, in: context.cgContext)
             case .chart(let chart): ChartBlockView.draw(chart, dark: dark, in: context.cgContext)
             case .diagram(let diagram): DiagramDrawing.draw(diagram, dark: dark, in: context.cgContext)
+            case .sticky(let sticky): StickyDrawing.draw(sticky, dark: dark, in: context.cgContext)
             }
         }
         let picture = VectorPicture(pdf: pdf, size: size, error: nil)

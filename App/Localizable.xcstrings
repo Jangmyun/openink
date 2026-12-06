@@ -1005,6 +1005,16 @@
         }
       }
     },
+    "메모 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Note"
+          }
+        }
+      }
+    },
     "모노라인": {
       "localizations": {
         "en": {
@@ -1802,6 +1812,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Insert Flowchart"
+          }
+        }
+      }
+    },
+    "스티커 메모": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sticky Note"
+          }
+        }
+      }
+    },
+    "스티커 메모 넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Sticky Note"
           }
         }
       }

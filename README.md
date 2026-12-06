@@ -30,7 +30,7 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Photos and text boxes** on notes, with undo, font sizes, and the box kept above the keyboard.
 - **Library**: nested folders, favorites, sorting, and search across titles,
   handwriting (Vision, Korean and English) and PDF text.
-- **Math**: typed LaTeX formulas, typeset sharp on the canvas and in PDFs, with a live-preview editor; function graphs, charts, mind maps and flowcharts.
+- **Math**: typed LaTeX formulas, typeset sharp on the canvas and in PDFs, with a live-preview editor; function graphs, charts, mind maps, flowcharts and sticky notes.
 - **Tabs and side by side**, the way a browser does it: open notes stay as tabs; two notes can share a
   tab side by side (a joined pair in the tab strip), with a handle to change their widths.
 - **Library extras**: tags, Recently Deleted (30 days), backup and restore, open notes in separate windows.
