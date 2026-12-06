@@ -44,6 +44,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0019](0019-compact-ink-encoding.md) | Store ink points as packed Float32 (14× faster to open) | accepted |
 | [0020](0020-import-scope.md) | Import PDF, images and documents like mainstream apps; no proprietary app formats | accepted |
 | [0021](0021-math-blocks.md) | Math blocks: LaTeX typeset natively with SwiftMath (first third-party dependency) | accepted |
+| [0022](0022-structured-blocks.md) | Function graphs, charts, diagrams, sticky notes as blocks (format 5); database views as table options | proposed |
 
 ## Open questions (need a decision)
 
