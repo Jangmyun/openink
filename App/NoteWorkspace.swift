@@ -14,6 +14,8 @@ struct NoteWorkspaceView: View {
     @Environment(\.openWindow) private var openWindow
     /// Choosing the note to put beside the current one (the right pane shows the choices).
     @State private var choosing: SplitPicker.Mode?
+    /// The split's width share while its handle is dragged; stored in the tabs on release.
+    @State private var liveRatio: Double?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -58,6 +60,8 @@ struct NoteWorkspaceView: View {
                 let split = right != nil || choosing != nil
                 let gap: CGFloat = split ? 14 : 0
                 let inset: CGFloat = split ? 6 : 0
+                // While the handle is dragged the panes keep their size (relaying out two
+                // editors every frame is slow); a guide shows where the split will be.
                 let ratio = tabs.current?.ratio ?? 0.5
                 let available = geometry.size.width - gap - 2 * inset
                 HStack(spacing: 0) {
@@ -65,7 +69,11 @@ struct NoteWorkspaceView: View {
                         .frame(width: split ? available * ratio : geometry.size.width)
                     if split {
                         SplitHandle { x in
-                            tabs.setRatio(Double((x - gap / 2) / max(available, 1)))
+                            let value = Double((x - gap / 2) / max(available, 1))
+                            liveRatio = min(max(value, OpenTabs.minimumRatio), 1 - OpenTabs.minimumRatio)
+                        } onEnd: {
+                            if let liveRatio { tabs.setRatio(liveRatio) }
+                            liveRatio = nil
                         }
                         .frame(width: gap)
                         if let right {
@@ -91,6 +99,18 @@ struct NoteWorkspaceView: View {
                     }
                 }
                 .coordinateSpace(name: "split")
+                .overlay(alignment: .topLeading) {
+                    if let liveRatio {
+                        ZStack(alignment: .topLeading) {
+                            Color.black.opacity(0.35)
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(Color.accentColor)
+                                .frame(width: 4)
+                                .offset(x: available * liveRatio + gap / 2 - 2)
+                        }
+                        .allowsHitTesting(false)
+                    }
+                }
                 .padding(inset)
             }
         }
@@ -155,6 +175,7 @@ struct NoteWorkspaceView: View {
 private struct SplitHandle: View {
     /// Called with the handle's x in the split's coordinates while dragging.
     var onDrag: (CGFloat) -> Void
+    var onEnd: () -> Void
     @State private var dragging = false
 
     var body: some View {
@@ -167,10 +188,20 @@ private struct SplitHandle: View {
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .named("split"))
                 .onChanged { value in
+                    #if DEBUG
+                    if !dragging { FrameMeter.shared.start() }
+                    FrameMeter.shared.updates += 1
+                    #endif
                     dragging = true
                     onDrag(value.location.x)
                 }
-                .onEnded { _ in dragging = false }
+                .onEnded { _ in
+                    dragging = false
+                    onEnd()
+                    #if DEBUG
+                    FrameMeter.shared.stop("split handle")
+                    #endif
+                }
         )
         .accessibilityLabel("나란히 보기 너비")
     }
@@ -447,3 +478,36 @@ private struct FolderPicker: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 }
+
+#if DEBUG
+/// Frame intervals while something is dragged, logged as `[OpenInk] frames …`.
+@MainActor
+final class FrameMeter: NSObject {
+    static let shared = FrameMeter()
+    private var link: CADisplayLink?
+    private var stamps: [CFTimeInterval] = []
+    var updates = 0
+
+    func start() {
+        stamps = []
+        updates = 0
+        link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        link?.add(to: .main, forMode: .common)
+    }
+
+    @objc private func tick(_ link: CADisplayLink) { stamps.append(link.timestamp) }
+
+    func stop(_ name: String) {
+        link?.invalidate()
+        link = nil
+        let gaps = zip(stamps, stamps.dropFirst()).map { ($1 - $0) * 1000 }.sorted()
+        guard gaps.count > 2, let first = stamps.first, let last = stamps.last else { return }
+        let fps = Double(gaps.count) / (last - first)
+        let p95 = gaps[Int(Double(gaps.count - 1) * 0.95)]
+        let slow = gaps.filter { $0 > 12 }.count
+        print(String(format: "[OpenInk] frames %@: %.0f fps over %.2fs, median %.1f ms, p95 %.1f ms, max %.1f ms, %d of %d frames over 12 ms, %d drag updates",
+                     name, fps, last - first, gaps[gaps.count / 2], p95, gaps.last ?? 0, slow, gaps.count, updates))
+    }
+}
+#endif

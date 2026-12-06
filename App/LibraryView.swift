@@ -63,8 +63,9 @@ struct LibraryView: View {
         }
         // Closing the last tab goes back to the library.
         .onChange(of: tabs.isEmpty) { _, isEmpty in if isEmpty { showsNotes = false } }
-        .onChange(of: tabs.stored) { _, stored in
-            restoredTabs = stored
+        // Compared as values on each update; encoded only when the tabs changed.
+        .onChange(of: tabs) { _, tabs in
+            restoredTabs = tabs.stored
             if showsNotes { restoredNote = tabs.left?.uuidString }
         }
         .onChange(of: selection) { search = "" }
