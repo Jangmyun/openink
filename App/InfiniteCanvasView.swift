@@ -297,6 +297,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
             let count = canvasView.drawing.strokes.count
             if count > strokeCount {
                 tools.noteColorUsed()
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-debugInkFidelity"), let last = canvasView.drawing.strokes.last {
+                    DebugInkFidelity.report(last)
+                }
+                #endif
                 if !changingShape, liveShape == nil { rememberLook(of: canvasView) }
             }
             strokeCount = count

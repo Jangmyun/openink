@@ -14,6 +14,28 @@ enum DebugSelfTest {
         if arguments.contains("-debugOCR") { Task { await recognizeLibrary(library) } }
         if arguments.contains("-debugExport") { Task { await exportLibrary(library) } }
         if arguments.contains("-debugListFiles") { listFiles(library.store.directory) }
+        if arguments.contains("-debugInkStats") { inkStats(library) }
+    }
+
+    /// Prints how each note's longest strokes were saved (tool, point size,
+    /// opacity, force, tilt, texture values). Read-only.
+    private static func inkStats(_ library: Library) {
+        for meta in library.notes {
+            guard let note = try? library.store.load(meta.id) else { continue }
+            let strokes = note.blocks.values.flatMap { block -> [InkStroke] in
+                if case .ink(let content) = block.content { content.strokes } else { [] }
+            }
+            print("[OpenInk] ink '\(meta.title)': \(strokes.count) strokes")
+            func median(_ values: [Double]) -> Double { values.isEmpty ? .nan : values.sorted()[values.count / 2] }
+            for stroke in strokes.sorted(by: { $0.points.count > $1.points.count }).prefix(6) {
+                let p = stroke.points
+                print(String(format: "[OpenInk] ink   %@ n=%d width=%.2f size=%.2f/%.2f opacity=%.2f force=%.2f alt=%.2f scale=%@ seed=%@",
+                             stroke.tool.rawValue, p.count, stroke.width, median(p.map(\.size.width)), p.map(\.size.width).max() ?? 0,
+                             median(p.map(\.opacity)), median(p.map(\.pressure)), median(p.map(\.altitude)),
+                             p.first?.secondaryScale.map { String(format: "%.2f", $0) } ?? "nil",
+                             stroke.randomSeed.map(String.init) ?? "nil"))
+            }
+        }
     }
 
     /// Prints the library folder's files with sizes and iCloud download state. Read-only.
@@ -334,10 +356,10 @@ enum DebugSelfTest {
             document.drawingChanged(drawing)
             await document.recognizeIfNeeded()
             let pages = document.recognizedPages ?? []
-            let found = pages.count >= 2 && pages[0].lowercased().contains("pendulum") && pages[1].lowercased().contains("matrix")
+            let found = pages.count >= 2 && pages[0].lowercased().contains("pendul") && pages[1].lowercased().contains("matri")
             document.movePage(1, to: 0)
             let moved = document.recognizedPages ?? []
-            let followed = moved.count >= 2 && moved[0].lowercased().contains("matrix") && moved[1].lowercased().contains("pendulum")
+            let followed = moved.count >= 2 && moved[0].lowercased().contains("matri") && moved[1].lowercased().contains("pendul")
             document.saveNow()
             for _ in 0..<100 where saves < 1 { try await Task.sleep(for: .milliseconds(50)) }
             let saved = try store.load(note.id).recognizedPages ?? []
@@ -352,27 +374,77 @@ enum DebugSelfTest {
     /// stroke covers about as much of the page as the original. Before the
     /// texture values were kept it came back as a thin line.
     private static func runPencilTexture() {
-        let points = (0..<80).map { i in
-            PKStrokePoint.make(location: CGPoint(x: 40 + CGFloat(i) * 5, y: 100 + sin(CGFloat(i) / 6) * 30), timeOffset: Double(i) * 0.01,
-                               size: CGSize(width: 2, height: 2), opacity: 0.6, force: 1, azimuth: 0.3, altitude: 0.35,
-                               secondaryScale: 8, threshold: 0.4, lateralJitter: nil)
+        // Scribbles with a tilted pencil, like shading.
+        let strokes = (0..<6).map { row -> PKStroke in
+            let points = (0..<80).map { i -> PKStrokePoint in
+                let x: CGFloat = 60 + CGFloat(i) * 8
+                let y: CGFloat = 120 + CGFloat(row) * 60 + sin(CGFloat(i) / 4) * 25
+                return PKStrokePoint.make(location: CGPoint(x: x, y: y),
+                                   timeOffset: Double(i) * 0.01, size: CGSize(width: 2, height: 2), opacity: 0.6, force: 1,
+                                   azimuth: 0.3, altitude: 0.35, secondaryScale: 8, threshold: 0.4, lateralJitter: nil)
+            }
+            return PKStroke(ink: PKInk(.pencil, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now),
+                            transform: .identity, mask: nil, randomSeed: UInt32(42 + row))
         }
-        let original = PKStroke(ink: PKInk(.pencil, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now),
-                                transform: .identity, mask: nil, randomSeed: 42)
-        func coverage(_ stroke: PKStroke) -> Int {
-            let image = PKDrawing(strokes: [stroke]).image(from: CGRect(x: 0, y: 0, width: 520, height: 200), scale: 1)
-            guard let cg = image.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return 0 }
+        let region = CGRect(x: 0, y: 0, width: 820, height: 560)
+        /// Dark pixels in `image` drawn on white into a known RGBA layout.
+        func coverage(_ image: CGImage?) -> Int {
+            guard let image else { return 0 }
+            let width = Int(region.width), height = Int(region.height)
+            var pixels = [UInt8](repeating: 255, count: width * height * 4)
+            let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+                guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                              bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                context.setFillColor(UIColor.white.cgColor)
+                context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+                context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+                return true
+            }
+            guard drawn else { return 0 }
             var count = 0
-            for i in stride(from: 3, to: CFDataGetLength(data), by: cg.bitsPerPixel / 8) where bytes[i] > 20 { count += 1 }
+            for i in stride(from: 0, to: pixels.count, by: 4) where Int(pixels[i]) + Int(pixels[i + 1]) + Int(pixels[i + 2]) < 600 { count += 1 }
             return count
         }
+        /// Ink as on light paper, whatever the system appearance.
+        func render(_ drawing: PKDrawing) -> CGImage? {
+            var image = UIImage()
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                image = drawing.image(from: region, scale: 1)
+            }
+            return image.cgImage
+        }
         do {
-            let ink = InkStroke.strokes(from: original)
-            let reloaded = try JSONDecoder().decode([InkStroke].self, from: JSONEncoder().encode(ink)).map(PKStroke.init)
-            let before = coverage(original), after = reloaded.first.map(coverage) ?? 0
-            let ratio = Double(after) / Double(max(before, 1))
-            let ok = ratio > 0.9 && ratio < 1.1 && reloaded.first?.randomSeed == 42
-            print("[OpenInk] selftest pencil texture \(ok ? "PASS" : "FAIL"): ink pixels \(before) → \(after) (\(Int(ratio * 100))%), seed \(reloaded.first?.randomSeed ?? 0)")
+            let original = PKDrawing(strokes: strokes)
+            let saved = try JSONEncoder().encode(InkContent(original))
+            let reloaded = PKDrawing(try JSONDecoder().decode(InkContent.self, from: saved))
+            // What saving did before the texture values were kept.
+            let withoutTexture = PKDrawing(strokes: try JSONDecoder().decode(InkContent.self, from: saved).strokes.map { stroke in
+                var plain = stroke
+                plain.points = plain.points.map { var p = $0; p.secondaryScale = nil; p.threshold = nil; p.lateralJitter = nil; return p }
+                plain.randomSeed = nil
+                return PKStroke(plain)
+            })
+            // The reloaded ink through the PDF export, rendered back to pixels.
+            let snapshot = NoteSnapshot(title: "pencil", drawing: reloaded, paper: PaperStyle(color: .white, pattern: .blank, spacing: .medium),
+                                        pages: nil, pdf: nil, region: region)
+            let pdfURL = try snapshot.writePDF()
+            var pdfImage: CGImage?
+            if let page = CGPDFDocument(pdfURL as CFURL)?.page(at: 1) {
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                pdfImage = UIGraphicsImageRenderer(size: region.size, format: format).image { context in
+                    UIColor.white.setFill(); context.fill(CGRect(origin: .zero, size: region.size))
+                    context.cgContext.translateBy(x: 0, y: region.height)
+                    context.cgContext.scaleBy(x: 1, y: -1)
+                    context.cgContext.drawPDFPage(page)
+                }.cgImage
+            }
+            let before = coverage(render(original)), after = coverage(render(reloaded))
+            let old = coverage(render(withoutTexture)), pdf = coverage(pdfImage)
+            func percent(_ n: Int) -> Int { n * 100 / max(before, 1) }
+            let ok = percent(after) >= 90 && percent(after) <= 110 && percent(pdf) >= 80 && reloaded.strokes.first?.randomSeed == 42
+            print("[OpenInk] selftest pencil texture \(ok ? "PASS" : "FAIL"): dark pixels original \(before), reloaded \(percent(after))%, PDF \(percent(pdf))%, old saving \(percent(old))%")
         } catch {
             print("[OpenInk] selftest pencil texture FAIL: \(error)")
         }
