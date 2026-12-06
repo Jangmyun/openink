@@ -88,6 +88,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
         #endif
         context.coordinator.installImageSelection(on: container)
+        context.coordinator.installLasso(on: container)
+        #if DEBUG
+        if DebugLaunch.ui == "lasso" {
+            tools.select(.lasso)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { context.coordinator.lasso.debugRun() }
+        }
+        #endif
 
         tools.canvas = canvas
         tools.refreshUndoState()
@@ -121,6 +128,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.setZoomWindow(zoomWindow)
         container.zoomWindow?.setTool(tool)
         container.canvas.drawingPolicy = AppSettings.shared.fingerDrawing ? .anyInput : .default
+        let lassoActive = tools.current == .lasso
+        if !lassoActive, container.lassoView.isLassoActive { context.coordinator.lasso.clear() }
+        container.lassoView.isLassoActive = lassoActive
+        container.lassoView.allowsFinger = AppSettings.shared.fingerDrawing
         context.coordinator.onZoom = onZoom
         if context.coordinator.minimap !== minimap {
             context.coordinator.minimap = minimap
@@ -289,6 +300,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+            // The lasso lifted its strokes off for a drag: not a change to the note.
+            if lasso.holdsChanges { return }
+            if !committingLasso, lasso.hasSelection { lasso.clear() }
             onChange(canvasView.drawing)
             minimap?.inkChanged(canvasView.drawing, style: canvasView.overrideUserInterfaceStyle)
             container?.zoomWindow?.mainDrawingChanged(canvasView.drawing)
@@ -509,6 +523,23 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
         #endif
 
+        // MARK: Lasso
+
+        let lasso = LassoController()
+        /// Set while a lasso edit replaces the drawing, so the selection stays.
+        private var committingLasso = false
+
+        func installLasso(on container: CanvasContainerView) {
+            lasso.canvas = container.canvas
+            lasso.attach(to: container.lassoView)
+            lasso.commit = { [weak self, weak container] drawing, previous in
+                guard let self, let canvas = container?.canvas else { return }
+                self.committingLasso = true
+                self.setDrawing(drawing, previous: previous, on: canvas)
+                self.committingLasso = false
+            }
+        }
+
         private func setDrawing(_ drawing: PKDrawing, previous: PKDrawing, on canvas: PKCanvasView) {
             canvas.drawing = drawing
             canvas.undoManager?.registerUndo(withTarget: canvas) { [weak self] canvas in
@@ -629,12 +660,13 @@ final class CanvasContainerView: UIView {
     let canvas = PKCanvasView()
     let frameLayer = FrameLayerView()
     let shapeEditor = ShapeEditView()
+    let lassoView = LassoView()
     let selectionView = ImageSelectionView()
     let textEditor = TextEditingView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, pdfView, imageView, tableLayer, textLayer, canvas, frameLayer, shapeEditor, selectionView, textEditor] as [UIView] {
+        for view in [paperView, pdfView, imageView, tableLayer, textLayer, canvas, frameLayer, shapeEditor, lassoView, selectionView, textEditor] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
@@ -810,6 +842,7 @@ final class CanvasContainerView: UIView {
         tableLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         frameLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         shapeEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        lassoView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         textEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         zoomWindow?.follow()
     }

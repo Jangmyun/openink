@@ -30,6 +30,7 @@ last_verified: 2026-12-05
 - [ ] Pages panel: tap a page's ribbon to bookmark, search narrows to matching pages (including handwriting), contents tab, bottom buttons; drag to reorder, area excerpt drag, moving and rotating the ruler with two fingers
 - [x] Pencil scribbles keep their shading after reopening and in PDF export (maintainer, build 2, 2026-12-06): captures of the stroke as drawn, after reopening and in the exported PDF overlap, with 96.5% and 95% of the drawn dark pixels. Strokes saved by build 1 lost their texture values and stay thinner
 - [x] Shape snapping with a real Pencil (maintainer, 2026-12-05): hold still mid-stroke → the rough stroke disappears and the shape appears; keep moving to size it; lift; drag corner/end handles, drag the body with a finger; undo order
+- [ ] Lasso with a real Pencil: select, drag with finger and pencil, resize from the corner, menu, undo; width slots: adjust, add, delete
 - [ ] Squeeze palette
 - [ ] Pencil double-tap and squeeze, two- and three-finger taps, moving the tool bar
 - [ ] App icon, backup export and restore, two windows side by side (Stage Manager, Split View)
@@ -50,6 +51,7 @@ last_verified: 2026-12-05
 - [x] Korean as the app's default language (date formats)
 - [x] Public GitHub repository and first push
 - [x] Tool bar (4 pens, highlighter, 2 eraser modes, lasso; color and width per tool; Pencil double-tap and squeeze; undo)
+- [x] Lasso of our own: the selection shows at once as a dashed box with a corner handle; drag to move (finger or pencil), drag the handle to resize, tap for copy, duplicate, delete; one undo step each
 - [x] Width slots like color slots: tap the selected width to adjust it, "+" adds one (up to 6), favorites keep the width
 - [x] Pen type icons (ballpoint, fountain pen, pencil, monoline) and a popover to choose
 - [x] Editable color slots (3 by default, add, remove, system color picker) and the last 10 colors used

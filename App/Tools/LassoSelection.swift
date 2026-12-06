@@ -1,0 +1,437 @@
+import PencilKit
+import UIKit
+import UniformTypeIdentifiers
+
+/// OpenInk's lasso. PencilKit's own lasso can't be resized and doesn't tell
+/// the app what it selected, so the lasso tool is handled here: draw around
+/// ink with the pencil (or a finger when finger drawing is on), and the
+/// selection shows at once as a dashed box with a handle at its bottom-right
+/// corner. Drag inside the box (finger or pencil) to move it, drag the handle
+/// to resize it (proportions kept), tap it for copy, duplicate and delete.
+@MainActor
+final class LassoController {
+    weak var canvas: PKCanvasView?
+    weak var view: LassoView?
+    /// Replaces the canvas drawing as one undoable step.
+    var commit: (_ drawing: PKDrawing, _ previous: PKDrawing) -> Void = { _, _ in }
+
+    /// Indices of the selected strokes in the canvas drawing.
+    private(set) var selection: [Int] = []
+    /// The drawing before the selected strokes were lifted off for a drag.
+    private var lifted: PKDrawing?
+    /// Set while the lasso itself changes the canvas drawing.
+    private(set) var isChangingCanvas = false
+
+    /// The canvas drawing shouldn't be reported to the note: the selection
+    /// is lifted off for a drag, or the lasso is putting it back.
+    var holdsChanges: Bool { lifted != nil || isChangingCanvas }
+
+    var hasSelection: Bool { !selection.isEmpty }
+
+    func attach(to view: LassoView) {
+        self.view = view
+        view.onLasso = { [weak self] points in self?.select(inside: points) }
+        view.onClear = { [weak self] in self?.clear() }
+        view.onLift = { [weak self] in self?.lift() }
+        view.onDrop = { [weak self] transform in self?.drop(transform) }
+        view.onCancelDrag = { [weak self] in self?.cancelDrag() }
+        view.onCopy = { [weak self] in self?.copy() }
+        view.onDuplicate = { [weak self] in self?.duplicate() }
+        view.onDelete = { [weak self] in self?.delete() }
+    }
+
+    func clear() {
+        if lifted != nil { cancelDrag() }
+        selection = []
+        view?.showSelection(nil)
+    }
+
+    // MARK: Selecting
+
+    /// Selects the strokes that are mostly inside the lasso (canvas points).
+    private func select(inside points: [CGPoint]) {
+        guard let canvas, points.count > 2 else { return clear() }
+        let path = CGMutablePath()
+        path.addLines(between: points)
+        path.closeSubpath()
+        let lassoBounds = path.boundingBox
+        var picked: [Int] = []
+        for (index, stroke) in canvas.drawing.strokes.enumerated() where stroke.renderBounds.intersects(lassoBounds) {
+            let samples = stroke.path.interpolatedPoints(by: .distance(4)).map { $0.location.applying(stroke.transform) }
+            guard !samples.isEmpty else { continue }
+            let inside = samples.filter { path.contains($0) }.count
+            if inside * 10 >= samples.count * 6 { picked.append(index) }
+        }
+        selection = picked
+        view?.showSelection(bounds())
+    }
+
+    private func bounds() -> CGRect? {
+        guard let canvas, !selection.isEmpty else { return nil }
+        let strokes = canvas.drawing.strokes
+        return selection.filter { strokes.indices.contains($0) }
+            .map { strokes[$0].renderBounds }
+            .reduce(CGRect.null) { $0.union($1) }
+    }
+
+    private var selectedStrokes: [PKStroke] {
+        guard let canvas else { return [] }
+        let strokes = canvas.drawing.strokes
+        return selection.filter { strokes.indices.contains($0) }.map { strokes[$0] }
+    }
+
+    // MARK: Moving and resizing
+
+    /// Takes the selected strokes off the canvas while a preview image
+    /// follows the drag; returns that image.
+    private func lift() -> UIImage? {
+        guard let canvas, let rect = bounds(), lifted == nil else { return nil }
+        let before = canvas.drawing
+        let scale = min(canvas.zoomScale * (canvas.window?.screen.scale ?? 2), 4)
+        var image = UIImage()
+        canvas.traitCollection.performAsCurrent {
+            image = PKDrawing(strokes: selectedStrokes).image(from: rect, scale: scale)
+        }
+        lifted = before
+        var without = before
+        for index in selection.sorted(by: >) where without.strokes.indices.contains(index) {
+            without.strokes.remove(at: index)
+        }
+        canvas.drawing = without
+        return image
+    }
+
+    /// Puts the strokes back moved/resized by `transform` (canvas points), as one undo step.
+    private func drop(_ transform: CGAffineTransform) {
+        guard let canvas, let before = lifted else { return }
+        var after = before
+        for index in selection where after.strokes.indices.contains(index) {
+            after.strokes[index] = Self.transformed(after.strokes[index], by: transform)
+        }
+        // Back to the full drawing quietly, then the change as one undoable step.
+        isChangingCanvas = true
+        canvas.drawing = before
+        isChangingCanvas = false
+        lifted = nil
+        if !transform.isIdentity { commit(after, before) }
+        view?.showSelection(bounds())
+    }
+
+    private func cancelDrag() {
+        guard let canvas, let before = lifted else { return }
+        isChangingCanvas = true
+        canvas.drawing = before
+        isChangingCanvas = false
+        lifted = nil
+        view?.showSelection(bounds())
+    }
+
+    /// A new stroke rather than a copy with a new transform: the canvas skips
+    /// redrawing a stroke it has already drawn.
+    static func transformed(_ stroke: PKStroke, by transform: CGAffineTransform) -> PKStroke {
+        PKStroke(ink: stroke.ink, path: stroke.path, transform: stroke.transform.concatenating(transform),
+                 mask: stroke.mask, randomSeed: stroke.randomSeed)
+    }
+
+    #if DEBUG
+    /// `-debugUI lasso`: lassoes the first strokes of the note,
+    /// moves and enlarges them, then undoes; logs `lasso PASS/FAIL`.
+    func debugRun() {
+        guard let canvas else { return }
+        // Around the first few strokes.
+        let area = canvas.drawing.strokes.prefix(5).map(\.renderBounds).reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -20, dy: -20)
+        guard !area.isNull else { return print("[OpenInk] lasso FAIL: no ink") }
+        select(inside: [CGPoint(x: area.minX, y: area.minY), CGPoint(x: area.maxX, y: area.minY),
+                        CGPoint(x: area.maxX, y: area.maxY), CGPoint(x: area.minX, y: area.maxY)])
+        guard let before = bounds() else { return print("[OpenInk] lasso FAIL: nothing selected") }
+        let count = canvas.drawing.strokes.count, picked = selection.count
+        let image = lift()
+        let liftedCount = canvas.drawing.strokes.count
+        let move = CGAffineTransform(translationX: -before.minX, y: -before.minY)
+            .concatenating(CGAffineTransform(scaleX: 1.5, y: 1.5))
+            .concatenating(CGAffineTransform(translationX: before.minX + 120, y: before.minY + 80))
+        drop(move)
+        let after = bounds() ?? .null
+        let stillSelected = selection.count
+        canvas.undoManager?.undo()
+        let undone = canvas.drawing.strokes.count == count
+            && canvas.drawing.strokes.map(\.renderBounds).reduce(CGRect.null) { $0.union($1) }.contains(before.insetBy(dx: 1, dy: 1))
+        canvas.undoManager?.redo()
+        let ok = picked > 0 && image != nil && liftedCount == count - picked && abs(after.width - before.width * 1.5) < 4
+            && abs(after.minX - (before.minX + 120)) < 4 && stillSelected == picked && undone && canvas.drawing.strokes.count == count
+        print("[OpenInk] lasso \(ok ? "PASS" : "FAIL"): \(picked)/\(count) strokes, lifted leaves \(liftedCount), box \(before.integral) → \(after.integral), undo \(undone)")
+        // Select the moved strokes again to show the box (undo/redo cleared it).
+        let moved = after.insetBy(dx: -10, dy: -10)
+        select(inside: [CGPoint(x: moved.minX, y: moved.minY), CGPoint(x: moved.maxX, y: moved.minY),
+                        CGPoint(x: moved.maxX, y: moved.maxY), CGPoint(x: moved.minX, y: moved.maxY)])
+    }
+    #endif
+
+    // MARK: Menu
+
+    private func copy() {
+        guard let rect = bounds() else { return }
+        let drawing = PKDrawing(strokes: selectedStrokes)
+        var image = UIImage()
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            image = drawing.image(from: rect.insetBy(dx: -8, dy: -8), scale: 2)
+        }
+        var item: [String: Any] = ["com.apple.drawing": drawing.dataRepresentation()]
+        if let png = image.pngData() { item[UTType.png.identifier] = png }
+        UIPasteboard.general.items = [item]
+    }
+
+    private func duplicate() {
+        guard let canvas, !selection.isEmpty else { return }
+        let before = canvas.drawing
+        var after = before
+        let offset = CGAffineTransform(translationX: 24, y: 24)
+        let copies = selectedStrokes.map { Self.transformed($0, by: offset) }
+        after.strokes.append(contentsOf: copies)
+        commit(after, before)
+        selection = Array(before.strokes.count..<after.strokes.count)
+        view?.showSelection(bounds())
+    }
+
+    private func delete() {
+        guard let canvas, !selection.isEmpty else { return }
+        let before = canvas.drawing
+        var after = before
+        for index in selection.sorted(by: >) where after.strokes.indices.contains(index) {
+            after.strokes.remove(at: index)
+        }
+        selection = []
+        view?.showSelection(nil)
+        commit(after, before)
+    }
+}
+
+/// Draws the lasso and the selection box above the canvas and takes the
+/// touches for them. Everything else passes through to the canvas.
+// UIEditMenuInteractionDelegate isn't marked @MainActor in the SDK, but
+// UIKit only calls it on the main thread, from the interaction this view owns.
+final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
+    /// The lasso tool is selected.
+    var isLassoActive = false {
+        didSet { if !isLassoActive { lassoPoints = []; update() } }
+    }
+    /// A finger can draw the lasso too (finger drawing is on).
+    var allowsFinger = false
+
+    var onLasso: (([CGPoint]) -> Void)?
+    var onClear: (() -> Void)?
+    var onLift: (() -> UIImage?)?
+    var onDrop: ((CGAffineTransform) -> Void)?
+    var onCancelDrag: (() -> Void)?
+    var onCopy: (() -> Void)?
+    var onDuplicate: (() -> Void)?
+    var onDelete: (() -> Void)?
+
+    private var contentOffset: CGPoint = .zero
+    private var zoomScale: CGFloat = 1
+    /// The lasso being drawn (canvas points).
+    private var lassoPoints: [CGPoint] = []
+    /// The selection's bounds (canvas points).
+    private var selection: CGRect?
+
+    private enum Mode { case lasso, move, resize }
+    private var mode: Mode?
+    private var start: CGPoint = .zero
+    private var dragging: CGAffineTransform = .identity
+    private var isDragging = false
+
+    private let lassoLayer = CAShapeLayer()
+    private let boxLayer = CAShapeLayer()
+    private let handleLayer = CAShapeLayer()
+    private let previewLayer = CALayer()
+    private static let handleRadius: CGFloat = 8
+    private static let handleHit: CGFloat = 28
+    private static let boxInset: CGFloat = 6
+    private lazy var menu = UIEditMenuInteraction(delegate: self)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        lassoLayer.fillColor = UIColor.tintColor.withAlphaComponent(0.06).cgColor
+        lassoLayer.strokeColor = UIColor.tintColor.cgColor
+        lassoLayer.lineWidth = 1.5
+        lassoLayer.lineDashPattern = [6, 4]
+        lassoLayer.lineJoin = .round
+        boxLayer.fillColor = nil
+        boxLayer.strokeColor = UIColor.tintColor.cgColor
+        boxLayer.lineWidth = 1.5
+        boxLayer.lineDashPattern = [6, 4]
+        handleLayer.fillColor = UIColor.white.cgColor
+        handleLayer.strokeColor = UIColor.tintColor.cgColor
+        handleLayer.lineWidth = 2
+        previewLayer.contentsGravity = .resize
+        for sublayer in [previewLayer, lassoLayer, boxLayer, handleLayer] { layer.addSublayer(sublayer) }
+        addInteraction(menu)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func follow(contentOffset: CGPoint, zoomScale: CGFloat) {
+        self.contentOffset = contentOffset
+        self.zoomScale = zoomScale
+        update()
+    }
+
+    /// Shows the selection box around `rect` (canvas points), or hides it.
+    func showSelection(_ rect: CGRect?) {
+        selection = rect.flatMap { $0.isNull || $0.isEmpty ? nil : $0 }
+        dragging = .identity
+        previewLayer.contents = nil
+        update()
+    }
+
+    private func screen(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: p.x * zoomScale - contentOffset.x, y: p.y * zoomScale - contentOffset.y)
+    }
+
+    private func canvasPoint(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: (p.x + contentOffset.x) / zoomScale, y: (p.y + contentOffset.y) / zoomScale)
+    }
+
+    private func screen(_ rect: CGRect) -> CGRect {
+        CGRect(origin: screen(rect.origin), size: CGSize(width: rect.width * zoomScale, height: rect.height * zoomScale))
+    }
+
+    /// The selection box on screen, with the current drag applied.
+    private var box: CGRect? {
+        selection.map { screen($0.applying(dragging)).insetBy(dx: -Self.boxInset, dy: -Self.boxInset) }
+    }
+
+    private func update() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if lassoPoints.count > 1 {
+            let path = UIBezierPath()
+            path.move(to: screen(lassoPoints[0]))
+            for p in lassoPoints.dropFirst() { path.addLine(to: screen(p)) }
+            lassoLayer.path = path.cgPath
+        } else {
+            lassoLayer.path = nil
+        }
+        guard let box, let selection else {
+            boxLayer.path = nil
+            handleLayer.path = nil
+            previewLayer.contents = nil
+            return
+        }
+        boxLayer.path = UIBezierPath(rect: box).cgPath
+        let r = Self.handleRadius
+        handleLayer.path = UIBezierPath(ovalIn: CGRect(x: box.maxX - r, y: box.maxY - r, width: 2 * r, height: 2 * r)).cgPath
+        previewLayer.frame = screen(selection.applying(dragging))
+    }
+
+    private func onHandle(_ point: CGPoint) -> Bool {
+        guard let box else { return false }
+        return hypot(point.x - box.maxX, point.y - box.maxY) <= Self.handleHit
+    }
+
+    private func insideBox(_ point: CGPoint) -> Bool {
+        box?.contains(point) ?? false
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if onHandle(point) || insideBox(point) { return self }
+        guard isLassoActive else { return nil }
+        let pencil = event?.allTouches?.contains { $0.type == .pencil } ?? false
+        return pencil || allowsFinger ? self : nil
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard mode == nil, let touch = touches.first else { return }
+        let point = touch.location(in: self)
+        start = point
+        isDragging = false
+        if onHandle(point) {
+            mode = .resize
+        } else if insideBox(point) {
+            mode = .move
+        } else {
+            mode = .lasso
+            if selection != nil { onClear?() }
+            lassoPoints = [canvasPoint(point)]
+            update()
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let mode, let touch = touches.first else { return }
+        let point = touch.location(in: self)
+        switch mode {
+        case .lasso:
+            let p = canvasPoint(point)
+            if let last = lassoPoints.last, hypot(p.x - last.x, p.y - last.y) * zoomScale < 2 { return }
+            lassoPoints.append(p)
+        case .move, .resize:
+            if !isDragging {
+                guard hypot(point.x - start.x, point.y - start.y) > 4 else { return }
+                isDragging = true
+                previewLayer.contents = onLift?()?.cgImage
+            }
+            dragging = dragTransform(to: point)
+        }
+        update()
+    }
+
+    private func dragTransform(to point: CGPoint) -> CGAffineTransform {
+        guard let selection else { return .identity }
+        let dx = (point.x - start.x) / zoomScale, dy = (point.y - start.y) / zoomScale
+        if mode == .move { return CGAffineTransform(translationX: dx, y: dy) }
+        // Resize from the top-left corner, keeping proportions.
+        let anchor = selection.origin
+        let diagonal = CGPoint(x: selection.width, y: selection.height)
+        let corner = CGPoint(x: diagonal.x + dx, y: diagonal.y + dy)
+        let length2 = max(diagonal.x * diagonal.x + diagonal.y * diagonal.y, 0.0001)
+        let minimum = 12 / max(selection.width, selection.height, 1)
+        let scale = max((corner.x * diagonal.x + corner.y * diagonal.y) / length2, minimum)
+        return CGAffineTransform(translationX: -anchor.x, y: -anchor.y)
+            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+            .concatenating(CGAffineTransform(translationX: anchor.x, y: anchor.y))
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let mode else { return }
+        self.mode = nil
+        switch mode {
+        case .lasso:
+            let points = lassoPoints
+            lassoPoints = []
+            update()
+            if points.count > 2 { onLasso?(points) }
+        case .move, .resize:
+            if isDragging {
+                isDragging = false
+                onDrop?(dragging)
+            } else if let box {
+                // A tap on the selection: its menu.
+                menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: box.midX, y: box.minY)))
+            }
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let mode else { return }
+        self.mode = nil
+        if mode == .lasso {
+            lassoPoints = []
+            update()
+        } else if isDragging {
+            isDragging = false
+            onCancelDrag?()
+        }
+    }
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                             suggestedActions: [UIMenuElement]) -> UIMenu? {
+        UIMenu(children: [
+            UIAction(title: String(localized: "복사"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.onCopy?() },
+            UIAction(title: String(localized: "복제"), image: UIImage(systemName: "plus.square.on.square")) { [weak self] _ in self?.onDuplicate?() },
+            UIAction(title: String(localized: "삭제"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.onDelete?() },
+        ])
+    }
+}

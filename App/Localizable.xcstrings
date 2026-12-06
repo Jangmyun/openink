@@ -945,6 +945,16 @@
         }
       }
     },
+    "복사": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        }
+      }
+    },
     "복원": {
       "localizations": {
         "en": {
