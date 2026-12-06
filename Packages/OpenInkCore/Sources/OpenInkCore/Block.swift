@@ -73,6 +73,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
     case graph(GraphContent)
     /// A bar, line or pie chart (format version 5).
     case chart(ChartContent)
+    /// A mind map or flowchart (format version 5).
+    case diagram(DiagramContent)
     /// A block kind from a newer version, kept as it was read.
     case unknown(kind: String, payload: JSONValue)
 
@@ -112,6 +114,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
             self = .graph(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(GraphContent.self, forKey: ._0))
         case "chart":
             self = .chart(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(ChartContent.self, forKey: ._0))
+        case "diagram":
+            self = .diagram(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(DiagramContent.self, forKey: ._0))
         case "textBox":
             let c = try outer.nestedContainer(keyedBy: Fields.self, forKey: key)
             self = .textBox(text: try c.decode(String.self, forKey: .text), width: try c.decode(Double.self, forKey: .width),
@@ -157,6 +161,9 @@ public enum BlockContent: Codable, Hashable, Sendable {
         case .chart(let chart):
             var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("chart"))
             try c.encode(chart, forKey: ._0)
+        case .diagram(let diagram):
+            var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("diagram"))
+            try c.encode(diagram, forKey: ._0)
         case .unknown(let kind, let payload):
             try outer.encode(payload, forKey: Key(kind))
         }

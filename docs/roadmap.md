@@ -78,8 +78,8 @@ Gate: App Store release
 
 - ✅ Graph and chart blocks — bar, line and pie charts from a small table, drawn with Swift Charts ([0022](decisions/0022-structured-blocks.md))
 - ✅ Function graph blocks — functions of x (own expression parser in Core), ranges, grid, colors; vector on the canvas and in exports ([0022](decisions/0022-structured-blocks.md))
-- ⬜ Mind map blocks
-- ⬜ Flowchart and diagram blocks
+- ✅ Mind map blocks — a diagram block: branches, automatic tree layout ([0022](decisions/0022-structured-blocks.md))
+- ✅ Flowchart and diagram blocks — boxes (rectangle, rounded, ellipse, diamond) and arrows; steps insert into the flow
 - 🚧 Table and database blocks — tables: insert, tap to edit cells/rows/columns/header, touch and hold to move, in exports; database views planned
 - ✅ Math (LaTeX) and code blocks — code: text boxes in a code style (monospaced, tinted, no autocorrect); math: typed LaTeX typeset with SwiftMath ([0021](decisions/0021-math-blocks.md)), vector on the canvas and in PDFs
 - ⬜ FigJam-style board elements

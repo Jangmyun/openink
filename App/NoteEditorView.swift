@@ -216,6 +216,12 @@ private struct NoteEditorContent: View {
                 } onDelete: {
                     document.deleteItem(selection.id)
                 }
+            case .diagram(let diagram):
+                DiagramEditorView(diagram: diagram, dark: document.paper.isDark) { diagram, shift in
+                    document.setItem(selection.id, .diagram(diagram), shift: shift)
+                } onDelete: {
+                    document.deleteItem(selection.id)
+                }
             }
         }
     }
@@ -306,6 +312,30 @@ private struct NoteEditorContent: View {
             pie.width = 360
             document.addItem(.chart(pie), at: CGPoint(x: center.x, y: center.y + 200), undoName: "chart")
             if DebugLaunch.ui == "chartEdit" {
+                try? await Task.sleep(for: .milliseconds(500))
+                editingItem = first
+            }
+        }
+        if DebugLaunch.ui == "diagram" || DebugLaunch.ui == "diagramEdit" {
+            // A mind map and a flowchart; diagramEdit opens the mind map's editor.
+            try? await Task.sleep(for: .milliseconds(1200))
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            var map = DiagramContent.mindMap()
+            if let first = map.children(of: map.nodes[0].id).first {
+                map.addChild(of: first, text: "세부 A")
+                map.addChild(of: first, text: "세부 B")
+            }
+            map.addChild(of: map.nodes[0].id, text: "생각 3")
+            map.layOutTree()
+            let first = document.addItem(.diagram(map), at: CGPoint(x: center.x - 220, y: center.y), undoName: "diagram")
+            var flow = DiagramContent.flowchart()
+            if let step = flow.nodes.dropFirst().first {
+                flow.nodes[1].text = "입력 확인"
+                let check = flow.addNext(after: step.id, text: "올바른가?", shape: .diamond)
+                if let check { flow.connect(check, step.id, arrow: true) }
+            }
+            document.addItem(.diagram(flow), at: CGPoint(x: center.x + 330, y: center.y), undoName: "diagram")
+            if DebugLaunch.ui == "diagramEdit" {
                 try? await Task.sleep(for: .milliseconds(500))
                 editingItem = first
             }
@@ -630,6 +660,20 @@ private struct NoteEditorContent: View {
                                                        undoName: String(localized: "차트 넣기"))
                     } label: {
                         Label("차트", systemImage: "chart.bar")
+                    }
+                    Button {
+                        editingItem = document.addItem(.diagram(.mindMap(topic: String(localized: "주제"),
+                                                                                         ideas: [String(localized: "생각 1"), String(localized: "생각 2")])), at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000),
+                                                       undoName: String(localized: "마인드맵 넣기"))
+                    } label: {
+                        Label("마인드맵", systemImage: "point.3.connected.trianglepath.dotted")
+                    }
+                    Button {
+                        editingItem = document.addItem(.diagram(.flowchart(start: String(localized: "시작"), step: String(localized: "처리"),
+                                                                                           end: String(localized: "끝"))), at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000),
+                                                       undoName: String(localized: "순서도 넣기"))
+                    } label: {
+                        Label("순서도", systemImage: "flowchart")
                     }
                     if document.pages == nil {
                         Menu {

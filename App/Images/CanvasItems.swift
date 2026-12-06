@@ -8,11 +8,13 @@ import UIKit
 enum ItemContent: Hashable, Sendable {
     case graph(GraphContent)
     case chart(ChartContent)
+    case diagram(DiagramContent)
 
     init?(_ content: BlockContent) {
         switch content {
         case .graph(let graph): self = .graph(graph)
         case .chart(let chart): self = .chart(chart)
+        case .diagram(let diagram): self = .diagram(diagram)
         default: return nil
         }
     }
@@ -21,6 +23,7 @@ enum ItemContent: Hashable, Sendable {
         switch self {
         case .graph(let graph): .graph(graph)
         case .chart(let chart): .chart(chart)
+        case .diagram(let diagram): .diagram(diagram)
         }
     }
 
@@ -28,6 +31,7 @@ enum ItemContent: Hashable, Sendable {
         switch self {
         case .graph(let graph): CGSize(width: graph.width, height: graph.height)
         case .chart(let chart): CGSize(width: chart.width, height: chart.height)
+        case .diagram(let diagram): CGSize(width: diagram.size.width, height: diagram.size.height)
         }
     }
 
@@ -42,6 +46,16 @@ enum ItemContent: Hashable, Sendable {
             chart.width = min(max(chart.width * scale, 160), 2400)
             chart.height = min(max(chart.height * scale, 120), 2400)
             return .chart(chart)
+        case .diagram(var diagram):
+            let s = Double(min(max(scale, 0.3), 3))
+            for i in diagram.nodes.indices {
+                diagram.nodes[i].x *= s
+                diagram.nodes[i].y *= s
+                diagram.nodes[i].width = max(diagram.nodes[i].width * s, 40)
+                diagram.nodes[i].height = max(diagram.nodes[i].height * s, 24)
+            }
+            diagram.normalize()
+            return .diagram(diagram)
         }
     }
 
@@ -49,6 +63,7 @@ enum ItemContent: Hashable, Sendable {
         switch self {
         case .graph(let graph): graph.searchText
         case .chart(let chart): chart.searchText
+        case .diagram(let diagram): diagram.searchText
         }
     }
 }
@@ -80,6 +95,7 @@ enum ItemRenderer {
             switch content {
             case .graph(let graph): GraphDrawing.draw(graph, size: size, dark: dark, in: context.cgContext)
             case .chart(let chart): ChartBlockView.draw(chart, dark: dark, in: context.cgContext)
+            case .diagram(let diagram): DiagramDrawing.draw(diagram, dark: dark, in: context.cgContext)
             }
         }
         let picture = VectorPicture(pdf: pdf, size: size, error: nil)

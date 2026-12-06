@@ -354,6 +354,16 @@
         }
       }
     },
+    "가지 추가": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Branch"
+          }
+        }
+      }
+    },
     "간격": {
       "localizations": {
         "en": {
@@ -544,6 +554,16 @@
         }
       }
     },
+    "끝": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End"
+          }
+        }
+      }
+    },
     "나란히 보기": {
       "localizations": {
         "en": {
@@ -580,6 +600,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export"
+          }
+        }
+      }
+    },
+    "내용": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text"
           }
         }
       }
@@ -765,12 +795,42 @@
         }
       }
     },
+    "다음 단계": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next Step"
+          }
+        }
+      }
+    },
     "다음 줄": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Next Line"
+          }
+        }
+      }
+    },
+    "다이어그램": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagram"
+          }
+        }
+      }
+    },
+    "다이어그램 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Diagram"
           }
         }
       }
@@ -875,6 +935,26 @@
         }
       }
     },
+    "마인드맵": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mind Map"
+          }
+        }
+      }
+    },
+    "마인드맵 넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Mind Map"
+          }
+        }
+      }
+    },
     "막대": {
       "localizations": {
         "en": {
@@ -971,6 +1051,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "All pages, bookmarks, contents and search"
+          }
+        }
+      }
+    },
+    "모양": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shape"
           }
         }
       }
@@ -1345,6 +1435,26 @@
         }
       }
     },
+    "상자 추가": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Box"
+          }
+        }
+      }
+    },
+    "상자를 누르면 고칠 수 있고, 끌면 옮겨집니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a box to edit it; drag it to move it."
+          }
+        }
+      }
+    },
     "새 노트": {
       "localizations": {
         "en": {
@@ -1451,6 +1561,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add Color"
+          }
+        }
+      }
+    },
+    "생각 1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idea 1"
+          }
+        }
+      }
+    },
+    "생각 2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idea 2"
           }
         }
       }
@@ -1656,12 +1786,42 @@
         }
       }
     },
+    "순서도": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flowchart"
+          }
+        }
+      }
+    },
+    "순서도 넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Flowchart"
+          }
+        }
+      }
+    },
     "슬레이트": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Slate"
+          }
+        }
+      }
+    },
+    "시작": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start"
           }
         }
       }
@@ -1752,6 +1912,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "None"
+          }
+        }
+      }
+    },
+    "연결": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        }
+      }
+    },
+    "연결할 상자를 누르세요": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a box to connect"
           }
         }
       }
@@ -2179,6 +2359,16 @@
         }
       }
     },
+    "자동 정렬": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidy Up"
+          }
+        }
+      }
+    },
     "작게": {
       "localizations": {
         "en": {
@@ -2349,6 +2539,16 @@
         }
       }
     },
+    "주제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Topic"
+          }
+        }
+      }
+    },
     "줄": {
       "localizations": {
         "en": {
@@ -2486,6 +2686,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Chart"
+          }
+        }
+      }
+    },
+    "처리": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process"
           }
         }
       }

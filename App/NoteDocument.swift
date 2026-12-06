@@ -270,10 +270,14 @@ final class NoteDocument {
         return id
     }
 
-    func setItem(_ id: BlockID, _ content: ItemContent) {
-        guard let index = items.firstIndex(where: { $0.id == id }), items[index].content != content else { return }
+    /// Changes an item. `shift` is how far its drawing moved inside it (a
+    /// diagram re-normalized); the item moves back by as much so nothing jumps.
+    func setItem(_ id: BlockID, _ content: ItemContent, shift: CGPoint = .zero) {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].content != content || shift != .zero else { return }
         var state = canvasState
         state.items[index].content = content
+        state.items[index].origin.x -= shift.x
+        state.items[index].origin.y -= shift.y
         apply(state, undoName: String(localized: "편집"))
     }
 

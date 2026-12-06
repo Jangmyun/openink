@@ -332,6 +332,7 @@ enum DebugSelfTest {
             let graph = GraphContent(functions: [.init(expression: "x^2", color: GraphContent.colors[0])])
             let id = document.addItem(.graph(graph), at: CGPoint(x: 10_000, y: 10_000), undoName: "graph")
             document.addItem(.chart(.starter), at: CGPoint(x: 11_000, y: 11_000), undoName: "chart")
+            document.addItem(.diagram(.mindMap()), at: CGPoint(x: 12_000, y: 11_000), undoName: "diagram")
             document.moveItem(id, to: CGPoint(x: 9_000, y: 9_000))
             document.itemMoved(id, from: document.items[0].origin)
             document.saveNow()
@@ -339,6 +340,7 @@ enum DebugSelfTest {
             let loaded = try store.load(note.id)
             let stored = loaded.blocks.values.compactMap { if case .graph(let g) = $0.content { g } else { nil } }
             let charts = loaded.blocks.values.compactMap { if case .chart(let c) = $0.content { c } else { nil } }
+            let diagrams = loaded.blocks.values.compactMap { if case .diagram(let d) = $0.content { d } else { nil } }
             var snapshot = document.snapshot
             snapshot.region = document.items[0].frame
             let png = await Task.detached { snapshot.png(page: nil) }.value
@@ -354,9 +356,9 @@ enum DebugSelfTest {
                 // The curve is blue: count clearly blue pixels.
                 for i in stride(from: 0, to: pixels.count, by: 4) where Int(pixels[i + 2]) > Int(pixels[i]) + 80 { colored += 1 }
             }
-            let ok = stored == [graph] && charts == [.starter] && loaded.formatVersion == 5 && loaded.recognizedText?.contains("x^2") != false
+            let ok = stored == [graph] && charts == [.starter] && diagrams.count == 1 && loaded.formatVersion == 5 && loaded.recognizedText?.contains("x^2") != false
                 && document.items[0].origin == CGPoint(x: 9_000, y: 9_000) && colored > 100
-            print("[OpenInk] selftest items \(ok ? "PASS" : "FAIL"): saved \(stored.count) graph(s), \(charts.count) chart(s), format \(loaded.formatVersion), curve pixels \(colored)")
+            print("[OpenInk] selftest items \(ok ? "PASS" : "FAIL"): saved \(stored.count) graph(s), \(charts.count) chart(s), \(diagrams.count) diagram(s), format \(loaded.formatVersion), curve pixels \(colored)")
         } catch {
             print("[OpenInk] selftest items FAIL: \(error)")
         }

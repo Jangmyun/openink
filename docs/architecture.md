@@ -39,6 +39,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | --- | --- |
 | `Note.swift` | `Note` (block tree and metadata fields), `NoteMetadata` (for the library), tag parsing |
 | `Chart.swift` | `ChartContent`: kind, title and a data table read into entries |
+| `Diagram.swift` | `DiagramContent`: nodes and edges for mind maps and flowcharts, adding branches/steps, tree layout |
 | `Graph.swift` | `GraphContent` and `MathExpression`, the expression parser/evaluator for function graphs |
 | `Math.swift` | `MathContent`: a formula's LaTeX, size and color; notes with one are format 4 |
 | `Block.swift` | `Block`, `BlockContent` (ink, text, frame, image, textBox), `Placement` (canvas, page, flow) |
@@ -61,7 +62,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Library.swift`, `LibraryView.swift`, `NoteCard.swift` | Library state and screens (sidebar, grid, search, sorting, Recently Deleted) |
 | `NoteDocument.swift` | Editing state, saving, undo and page edits for an open note |
 | `NoteEditorView.swift` | The editor: top menus (insert, view, export, pages), overlays, sheets |
-| `Images/CanvasItems.swift`, `Images/GraphEditorView.swift`, `Images/ChartBlock.swift` | Drawn blocks of 0022 (`ItemContent`: graph, …), `ItemRenderer` (vector picture per item), `ItemLayerView`; the graph editor |
+| `Images/CanvasItems.swift`, `Images/GraphEditorView.swift`, `Images/ChartBlock.swift`, `Images/DiagramBlock.swift` | Drawn blocks of 0022 (`ItemContent`: graph, …), `ItemRenderer` (vector picture per item), `ItemLayerView`; the graph editor |
 | `Images/CanvasMath.swift`, `Images/MathEditorView.swift` | Math blocks: `CanvasMath`, `MathRenderer` (SwiftMath → cached one-page vector PDF drawn by the canvas, exports and thumbnails), the formula layer and editor |
 | `NoteWorkspace.swift` | Open notes: the tab strip and the one or two editor panes |
 | `InfiniteCanvasView.swift` | Canvas layers, gestures (finger taps, shape snapping, long-press on photos), keyboard avoidance |
