@@ -404,6 +404,26 @@
         }
       }
     },
+    "나란히 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side by Side"
+          }
+        }
+      }
+    },
+    "나란히 보기 닫기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Side by Side"
+          }
+        }
+      }
+    },
     "내보내기": {
       "localizations": {
         "en": {
@@ -511,6 +531,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Find in Note"
+          }
+        }
+      }
+    },
+    "다른 노트 열기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Another Note"
+          }
+        }
+      }
+    },
+    "다른 탭 모두 닫기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Other Tabs"
           }
         }
       }
@@ -1466,6 +1506,16 @@
         }
       }
     },
+    "열린 노트 옆에 열기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Beside the Open Note"
+          }
+        }
+      }
+    },
     "영구 삭제": {
       "localizations": {
         "en": {
@@ -1512,6 +1562,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Right"
+          }
+        }
+      }
+    },
+    "오른쪽에 나란히 열기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open on the Right"
           }
         }
       }
@@ -2156,6 +2216,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tags…"
+          }
+        }
+      }
+    },
+    "탭 닫기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Tab"
           }
         }
       }

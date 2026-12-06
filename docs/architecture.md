@@ -58,6 +58,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Library.swift`, `LibraryView.swift`, `NoteCard.swift` | Library state and screens (sidebar, grid, search, sorting, Recently Deleted) |
 | `NoteDocument.swift` | Editing state, saving, undo and page edits for an open note |
 | `NoteEditorView.swift` | The editor: top menus (insert, view, export, pages), overlays, sheets |
+| `NoteWorkspace.swift` | Open notes: the tab strip and the one or two editor panes |
 | `InfiniteCanvasView.swift` | Canvas layers, gestures (finger taps, shape snapping, long-press on photos), keyboard avoidance |
 | `InkBridge.swift` | `PKDrawing` ⇄ `InkContent` |
 | `Tools/` | The tool bar (`ToolBarView`, `EditorToolbarHost`), tool state (`ToolController`, `ToolSettings`), color editing, favorite pens, shape snapping |
@@ -76,7 +77,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 
 ### Open → edit → save
 
-1. `LibraryView` pushes a note id onto its `NavigationStack`; `NoteEditorView` reads the `Note` with `NoteStore.load`.
+1. `LibraryView` adds the note to its open tabs (`OpenTabs`, in Core) and shows `NoteWorkspaceView` in place of the library: a tab strip and one or two panes, each a `NavigationStack` with a `NoteEditorView`, which reads the `Note` with `NoteStore.load`.
 2. `NoteDocument` turns blocks into screen types: ink → `PKDrawing`, image blocks → `CanvasImage`,
    text boxes → `CanvasText`. For page notes, each page's ink is placed into one tall canvas
    (`PageLayout.join`).

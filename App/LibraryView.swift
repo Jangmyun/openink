@@ -8,10 +8,15 @@ struct LibraryView: View {
     @State var library: Library
     @Environment(\.openWindow) private var openWindow
     @State private var selection: LibrarySelection? = .all
-    @State private var path: [UUID] = []
+    /// Notes open as tabs, one or two on screen.
+    @State private var tabs = OpenTabs()
+    /// The open notes are on screen (rather than the library).
+    @State private var showsNotes = false
     /// The open note, so the app comes back to it after the system ends it.
     /// (Cleared by iOS when the user quits the app from the switcher.)
     @SceneStorage("openNote") private var restoredNote: String?
+    /// The open tabs and the notes on screen, restored with the note.
+    @SceneStorage("openTabs") private var restoredTabs: String?
     @State private var columns: NavigationSplitViewVisibility = .all
     @State private var search = ""
     @State private var prompt: NamePrompt?
@@ -23,40 +28,13 @@ struct LibraryView: View {
     @State private var showsNewPageNote = false
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
-            LibrarySidebar(
-                library: library,
-                selection: $selection,
-                onNewFolder: { parent in ask(.newFolder(parent: parent)) },
-                onRenameFolder: { folder in ask(.renameFolder(folder), text: folder.name) },
-                onDeleteFolder: { deletingFolder = $0 }
-            )
-            .toolbar(removing: path.isEmpty ? nil : .sidebarToggle)
-            .toolbar {
-                ToolbarItem(placement: .bottomBar) {
-                    Button { showsSettings = true } label: {
-                        Label("설정", systemImage: "gearshape")
-                    }
-                }
-            }
-        } detail: {
-            NavigationStack(path: $path) {
-                NoteGrid(
-                    library: library,
-                    selection: selection ?? .all,
-                    search: $search,
-                    onOpen: open,
-                    onCreate: create,
-                    onImportPDF: { importsPDF = true },
-                    onNewPageNote: { showsNewPageNote = true },
-                    onSelectFolder: { selection = .folder($0) },
-                    onRename: { note in ask(.renameNote(note), text: note.title) },
-                    onEditTags: { note in ask(.tags(note), text: note.tags.joined(separator: ", ")) },
-                    onDelete: { deletingNote = $0 }
-                )
-                .navigationDestination(for: UUID.self) { id in
-                    NoteEditorView(id: id, library: library)
-                }
+        Group {
+            // Open notes take the whole window, outside the split view: each pane
+            // then has its own navigation bar, and no sidebar can slide in.
+            if showsNotes, !tabs.isEmpty {
+                NoteWorkspaceView(tabs: $tabs, library: library) { withAnimation { showsNotes = false } }
+            } else {
+                librarySplit
             }
         }
         .sheet(isPresented: $showsSettings) {
@@ -80,11 +58,15 @@ struct LibraryView: View {
                 }
             }
         }
-        // The sidebar comes back when leaving the editor.
-        .onChange(of: path.isEmpty) { _, isEmpty in
-            if isEmpty { withAnimation { columns = .all } }
+        .onChange(of: showsNotes) { _, shows in
+            restoredNote = shows ? tabs.left?.uuidString : nil
         }
-        .onChange(of: path) { restoredNote = path.last?.uuidString }
+        // Closing the last tab goes back to the library.
+        .onChange(of: tabs.isEmpty) { _, isEmpty in if isEmpty { showsNotes = false } }
+        .onChange(of: tabs.stored) { _, stored in
+            restoredTabs = stored
+            if showsNotes { restoredNote = tabs.left?.uuidString }
+        }
         .onChange(of: selection) { search = "" }
         .onChange(of: library.trash.isEmpty) { _, isEmpty in
             if isEmpty && selection == .trash { selection = .all }
@@ -129,6 +111,49 @@ struct LibraryView: View {
         .task { await start() }
     }
 
+    /// The library: sidebar and the grid of notes.
+    private var librarySplit: some View {
+        NavigationSplitView(columnVisibility: $columns) {
+            LibrarySidebar(
+                library: library,
+                selection: $selection,
+                onNewFolder: { parent in ask(.newFolder(parent: parent)) },
+                onRenameFolder: { folder in ask(.renameFolder(folder), text: folder.name) },
+                onDeleteFolder: { deletingFolder = $0 }
+            )
+            .toolbar {
+                ToolbarItem(placement: .bottomBar) {
+                    Button { showsSettings = true } label: {
+                        Label("설정", systemImage: "gearshape")
+                    }
+                }
+            }
+        } detail: {
+            libraryGrid
+        }
+    }
+
+    /// The notes of the selected folder, tag or list.
+    private var libraryGrid: some View {
+        let beside: ((UUID) -> Void)? = tabs.left == nil ? nil : { openBeside($0) }
+        return NavigationStack {
+            NoteGrid(
+                library: library,
+                selection: selection ?? .all,
+                search: $search,
+                onOpen: open,
+                onOpenBeside: beside,
+                onCreate: create,
+                onImportPDF: { importsPDF = true },
+                onNewPageNote: { showsNewPageNote = true },
+                onSelectFolder: { selection = .folder($0) },
+                onRename: { note in ask(.renameNote(note), text: note.title) },
+                onEditTags: { note in ask(.tags(note), text: note.tags.joined(separator: ", ")) },
+                onDelete: { deletingNote = $0 }
+            )
+        }
+    }
+
     /// First appearance: index handwriting, run debug launch arguments, reopen the last note.
     private func start() async {
         library.indexHandwriting()
@@ -140,13 +165,26 @@ struct LibraryView: View {
         } else if let title = DebugLaunch.openTitle, let note = library.notes.first(where: { $0.title == title }) {
             try? await Task.sleep(for: .milliseconds(800))
             open(note.id)
-        } else if DebugLaunch.openFirstNote, path.isEmpty, let first = library.notes.first {
+            if DebugLaunch.ui == "tabs" || DebugLaunch.ui == "split" {
+                // Two more notes as tabs; split puts the first of them beside this one.
+                let others = library.notes.filter { $0.id != note.id }.prefix(2).map(\.id)
+                for id in others { tabs.open(id) }
+                tabs.open(note.id)
+                if DebugLaunch.ui == "split", let other = others.first { tabs.showBeside(other) }
+            }
+        } else if DebugLaunch.openFirstNote, !showsNotes, let first = library.notes.first {
             try? await Task.sleep(for: .milliseconds(800))
             open(first.id)
-        } else if path.isEmpty, let restoredNote, let id = UUID(uuidString: restoredNote),
+        } else if !showsNotes, let restoredNote, let id = UUID(uuidString: restoredNote),
                   library.notes.contains(where: { $0.id == id }), !library.openNotes.contains(id) {
-            columns = .detailOnly
-            path = [id]
+            // Notes open in other windows aren't brought back as tabs here.
+            let existing = Set(library.notes.map(\.id)).subtracting(library.openNotes)
+            if let restoredTabs { tabs.restore(restoredTabs, existing: existing) }
+            tabs.open(id)
+            showsNotes = true
+        } else if let restoredTabs {
+            // Back to the library with tabs still open.
+            tabs.restore(restoredTabs, existing: Set(library.notes.map(\.id)).subtracting(library.openNotes))
         }
     }
 
@@ -187,10 +225,17 @@ struct LibraryView: View {
         if case .folder(let id) = selection { id } else { nil }
     }
 
-    /// The editor gets the whole screen.
+    /// The editor gets the whole screen; the note gets a tab (or its tab is selected).
     private func open(_ id: UUID) {
-        withAnimation { columns = .detailOnly }
-        path.append(id)
+        tabs.open(id)
+        withAnimation { showsNotes = true }
+    }
+
+    /// The note beside the one already open, side by side.
+    private func openBeside(_ id: UUID) {
+        guard let left = tabs.left, left != id else { return open(id) }
+        tabs.showBeside(id)
+        withAnimation { showsNotes = true }
     }
 
     private func create(_ kind: NoteKind) {
@@ -354,6 +399,8 @@ private struct NoteGrid: View {
     let selection: LibrarySelection
     @Binding var search: String
     let onOpen: (UUID) -> Void
+    /// Opens the note beside the note already open; nil when no note is open.
+    var onOpenBeside: ((UUID) -> Void)? = nil
     let onCreate: (NoteKind) -> Void
     let onImportPDF: () -> Void
     let onNewPageNote: () -> Void
@@ -505,6 +552,11 @@ private struct NoteGrid: View {
         }
         Button { onEditTags(note) } label: {
             Label("태그…", systemImage: "number")
+        }
+        if let onOpenBeside {
+            Button { onOpenBeside(note.id) } label: {
+                Label("열린 노트 옆에 열기", systemImage: "rectangle.righthalf.inset.filled")
+            }
         }
         if supportsMultipleWindows {
             Button { openWindow(id: "note", value: note.id) } label: {

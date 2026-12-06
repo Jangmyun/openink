@@ -29,6 +29,8 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Photos and text boxes** on notes, with undo, font sizes, and the box kept above the keyboard.
 - **Library**: nested folders, favorites, sorting, and search across titles,
   handwriting (Vision, Korean and English) and PDF text.
+- **Tabs and side by side**: open notes stay as tabs above the editor; show two notes side by side and
+  write in either.
 - **Library extras**: tags, Recently Deleted (30 days), backup and restore, open notes in separate windows.
 - **Share as PDF or PNG** with paper, PDF pages, pictures, text and ink — ink stays vector in PDFs.
 - **Korean and English** UI.
