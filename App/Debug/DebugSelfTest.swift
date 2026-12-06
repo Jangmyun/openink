@@ -203,6 +203,7 @@ enum DebugSelfTest {
         await runFramesSynced()
         await runMath()
         await runItems()
+        await runTapes()
         await runSyncMerge()
         await runHandwritingPages()
         runPencilTexture()
@@ -364,6 +365,73 @@ enum DebugSelfTest {
             print("[OpenInk] selftest items \(ok ? "PASS" : "FAIL"): saved \(stored.count) graph(s), \(charts.count) chart(s), \(diagrams.count) diagram(s), \(stickies.count) sticky note(s), format \(loaded.formatVersion), curve pixels \(colored)")
         } catch {
             print("[OpenInk] selftest items FAIL: \(error)")
+        }
+    }
+
+    /// Cover tapes: drawn, toggled (with undo), saved, reloaded, erased, and
+    /// printed in a PNG export only while covered.
+    private static func runTapes() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-tapes-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let note = Note(title: "tapes", kind: .infinite, paper: PaperStyle(color: .white, pattern: .blank, spacing: .medium))
+            try store.save(note)
+            var saves = 0
+            let undo = UndoManager()
+            undo.groupsByEvent = false
+            let document = NoteDocument(note: try store.load(note.id), store: store) { _ in saves += 1 }
+            document.undoManager = { undo }
+            func step(_ action: () -> Void) {
+                undo.beginUndoGrouping(); action(); undo.endUndoGrouping()
+            }
+            let red = "#E03131FF"
+            step { document.addTape(through: [CGPoint(x: 10_000, y: 10_000), CGPoint(x: 10_200, y: 10_010)], width: 24, color: red) }
+            step { document.addTape(through: [CGPoint(x: 10_000, y: 10_100), CGPoint(x: 10_200, y: 10_100)], width: 24, color: red) }
+            let first = document.tapes[0].id
+            step { document.toggleTape(first) }
+            let revealed = document.tapes[0].content.revealed
+            undo.undo()
+            let coveredAgain = !document.tapes[0].content.revealed
+            step { document.setAllTapes(revealed: true) }
+            let allRevealed = document.tapes.allSatisfy(\.content.revealed)
+            step { document.toggleTape(first) }
+
+            func redPixels() async -> Int {
+                var snapshot = document.snapshot
+                snapshot.region = CGRect(x: 9_950, y: 9_950, width: 300, height: 200)
+                let png = await Task.detached { snapshot.png(page: nil) }.value
+                guard let png, let image = UIImage(data: png)?.cgImage else { return -1 }
+                let w = image.width, h = image.height
+                var pixels = [UInt8](repeating: 255, count: w * h * 4)
+                pixels.withUnsafeMutableBytes { buffer in
+                    let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                    context?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+                }
+                var count = 0
+                for i in stride(from: 0, to: pixels.count, by: 4) where Int(pixels[i]) > Int(pixels[i + 2]) + 80 { count += 1 }
+                return count
+            }
+            // One covered (first), one revealed: only the first prints.
+            let oneCovered = await redPixels()
+            step { document.setAllTapes(revealed: true) }
+            let noneCovered = await redPixels()
+
+            document.saveNow()
+            for _ in 0..<100 where saves < 1 { try await Task.sleep(for: .milliseconds(50)) }
+            let loaded = try store.load(note.id)
+            let stored = loaded.blocks.values.compactMap { if case .tape(let t) = $0.content { t } else { nil } }
+            step { document.deleteTapes([first]) }
+            let afterErase = document.tapes.count
+            undo.undo()
+            let afterUndo = document.tapes.count
+            let ok = revealed && coveredAgain && allRevealed && oneCovered > 1000 && noneCovered == 0
+                && stored.count == 2 && stored.allSatisfy(\.revealed) && loaded.formatVersion == 5
+                && afterErase == 1 && afterUndo == 2
+            print("[OpenInk] selftest tapes \(ok ? "PASS" : "FAIL"): toggle \(revealed)/\(coveredAgain), all \(allRevealed), red px \(oneCovered) → \(noneCovered), saved \(stored.count) format \(loaded.formatVersion), erase \(afterErase) undo \(afterUndo)")
+        } catch {
+            print("[OpenInk] selftest tapes FAIL: \(error)")
         }
     }
 

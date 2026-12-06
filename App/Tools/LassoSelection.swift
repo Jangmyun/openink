@@ -16,10 +16,11 @@ struct LassoObjects: Equatable {
     var tables: Set<BlockID> = []
     var maths: Set<BlockID> = []
     var items: Set<BlockID> = []
-    var isEmpty: Bool { images.isEmpty && texts.isEmpty && tables.isEmpty && maths.isEmpty && items.isEmpty }
+    var tapes: Set<BlockID> = []
+    var isEmpty: Bool { images.isEmpty && texts.isEmpty && tables.isEmpty && maths.isEmpty && items.isEmpty && tapes.isEmpty }
 }
 
-enum LassoObjectKind { case image, text, table, math, item }
+enum LassoObjectKind { case image, text, table, math, item, tape }
 
 @MainActor
 final class LassoController {
@@ -88,6 +89,7 @@ final class LassoController {
         objects.tables.formIntersection(existing)
         objects.maths.formIntersection(existing)
         objects.items.formIntersection(existing)
+        objects.tapes.formIntersection(existing)
         view?.settle(at: bounds())
     }
 
@@ -124,6 +126,7 @@ final class LassoController {
             case .table: found.tables.insert(object.id)
             case .math: found.maths.insert(object.id)
             case .item: found.items.insert(object.id)
+            case .tape: found.tapes.insert(object.id)
             }
         }
         objects = found
@@ -151,6 +154,7 @@ final class LassoController {
                 case .table: objects.tables.contains(object.id)
                 case .math: objects.maths.contains(object.id)
                 case .item: objects.items.contains(object.id)
+                case .tape: objects.tapes.contains(object.id)
                 }
                 if picked { rect = rect.union(object.frame) }
             }
@@ -289,6 +293,13 @@ final class LassoController {
     /// `-debugUI lassoObjects`: lassoes everything on screen (ink, a picture,
     /// a text box), moves it, checks the objects moved with the ink and that one
     /// undo puts all back; then turns the first strokes 30°. Logs `lasso objects PASS/FAIL`.
+    func debugSelectVisible() {
+        guard let canvas else { return }
+        let v = CGRect(x: canvas.contentOffset.x / canvas.zoomScale, y: canvas.contentOffset.y / canvas.zoomScale,
+                       width: canvas.bounds.width / canvas.zoomScale, height: canvas.bounds.height / canvas.zoomScale).insetBy(dx: 80, dy: 80)
+        select(inside: [CGPoint(x: v.minX, y: v.minY), CGPoint(x: v.maxX, y: v.minY), CGPoint(x: v.maxX, y: v.maxY), CGPoint(x: v.minX, y: v.maxY)])
+    }
+
     func debugRunObjects() {
         guard let canvas else { return }
         let visible = CGRect(x: canvas.contentOffset.x / canvas.zoomScale, y: canvas.contentOffset.y / canvas.zoomScale,

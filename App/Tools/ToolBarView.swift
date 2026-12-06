@@ -116,7 +116,7 @@ struct ToolBarView: View {
             iconButton(kind.label, kind.symbol, enabled: tools.canRedo) { tools.redo() }
         case .pen:
             penButton
-        case .highlighter, .eraser, .lasso:
+        case .highlighter, .tape, .eraser, .lasso:
             if let tool = kind.tool { toolButton(tool) }
         case .ruler:
             Button {
@@ -313,6 +313,15 @@ struct ToolBarView: View {
                 colorSwatches
                 separator
                 widthChips
+            }
+        case .tape:
+            stack {
+                colorSwatches
+                separator
+                widthChips
+                separator
+                iconButton(String(localized: "모두 가리기"), "eye.slash", enabled: tools.setAllTapes != nil) { tools.setAllTapes?(false) }
+                iconButton(String(localized: "모두 보이기"), "eye", enabled: tools.setAllTapes != nil) { tools.setAllTapes?(true) }
             }
         case .eraser:
             stack {

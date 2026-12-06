@@ -77,6 +77,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
     case diagram(DiagramContent)
     /// A sticky note (format version 5).
     case sticky(StickyContent)
+    /// A cover tape stroke (format version 5, decision 0023).
+    case tape(TapeContent)
     /// A block kind from a newer version, kept as it was read.
     case unknown(kind: String, payload: JSONValue)
 
@@ -120,6 +122,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
             self = .diagram(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(DiagramContent.self, forKey: ._0))
         case "sticky":
             self = .sticky(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(StickyContent.self, forKey: ._0))
+        case "tape":
+            self = .tape(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(TapeContent.self, forKey: ._0))
         case "textBox":
             let c = try outer.nestedContainer(keyedBy: Fields.self, forKey: key)
             self = .textBox(text: try c.decode(String.self, forKey: .text), width: try c.decode(Double.self, forKey: .width),
@@ -171,6 +175,9 @@ public enum BlockContent: Codable, Hashable, Sendable {
         case .sticky(let sticky):
             var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("sticky"))
             try c.encode(sticky, forKey: ._0)
+        case .tape(let tape):
+            var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("tape"))
+            try c.encode(tape, forKey: ._0)
         case .unknown(let kind, let payload):
             try outer.encode(payload, forKey: Key(kind))
         }

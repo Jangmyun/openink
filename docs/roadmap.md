@@ -27,6 +27,7 @@ Gate: writing latency validated in a beta
 ### Writing
 - ✅ Tool bar (4 pens, highlighter, stroke and pixel erasers, lasso, undo)
 - ✅ Lasso of our own: resizable box at once, move with finger or pencil, copy/duplicate/delete
+- ✅ Cover tape for self-testing: opaque bands, tap to reveal or cover, cover/reveal all, printed when covered ([0023](decisions/0023-cover-tape.md))
 - ✅ Color and width remembered per tool; editable color and width slots (typed widths, 0.1 pt); tap the selected pen again for pen types
 - ✅ Color slots (3 by default, up to 8 with +, tap the selected color again for the picker), recent colors
 - ✅ Pencil double-tap and squeeze (follows the system setting)

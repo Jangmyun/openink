@@ -334,6 +334,16 @@
         }
       }
     },
+    "가림 테이프": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover Tape"
+          }
+        }
+      }
+    },
     "가져오기 (PDF·이미지·문서)": {
       "localizations": {
         "en": {
@@ -1071,6 +1081,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grid"
+          }
+        }
+      }
+    },
+    "모두 가리기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover All"
+          }
+        }
+      }
+    },
+    "모두 보이기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal All"
           }
         }
       }
@@ -3096,6 +3126,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Moves to where you tap"
+          }
+        }
+      }
+    },
+    "테이프 가리기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cover Tape Again"
+          }
+        }
+      }
+    },
+    "테이프 보이기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reveal Tape"
+          }
+        }
+      }
+    },
+    "테이프 지우기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase Tape"
           }
         }
       }

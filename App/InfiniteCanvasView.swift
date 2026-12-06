@@ -66,6 +66,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var onOpenItem: ((BlockID) -> Void)? = nil
     var onMoveItem: ((BlockID, CGPoint) -> Void)? = nil
     var onItemMoved: ((BlockID, CGPoint) -> Void)? = nil
+    /// Cover tapes (decision 0023): drawn with the tape tool, tapped to reveal or cover.
+    var tapes: [CanvasTape] = []
+    var onAddTape: (([CGPoint], CGFloat, String) -> Void)? = nil
+    var onToggleTape: ((BlockID) -> Void)? = nil
+    var onEraseTapes: ((Set<BlockID>) -> Void)? = nil
     /// Frames of an infinite note and what their tabs can do.
     var frames: [CanvasFrame] = []
     var frameActions = FrameActions()
@@ -103,10 +108,15 @@ struct InfiniteCanvasView: UIViewRepresentable {
         #endif
         context.coordinator.installImageSelection(on: container)
         context.coordinator.installLasso(on: container)
+        context.coordinator.installTape(on: container)
         #if DEBUG
         if DebugLaunch.ui == "lasso" {
             tools.select(.lasso)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { context.coordinator.lasso.debugRun() }
+        }
+        if DebugLaunch.ui == "tapeLasso" {
+            // Everything on screen selected, for a touch test that drags the box.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugSelectVisible() }
         }
         if DebugLaunch.ui == "lassoObjects" {
             tools.select(.lasso)
@@ -155,7 +165,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
         // UI tests touch with a finger only: `-debugFingerLasso` lets it draw the lasso (settings untouched).
         if ProcessInfo.processInfo.arguments.contains("-debugFingerLasso") { lassoFinger = true }
         #endif
-        context.coordinator.configureLasso(active: lassoActive, finger: lassoFinger, canvas: container.canvas)
+        context.coordinator.configureLasso(active: lassoActive, tape: tools.current == .tape, finger: lassoFinger, canvas: container.canvas)
+        context.coordinator.eraserWatcher.isEnabled = tools.current == .eraser
+        context.coordinator.eraserWatcher.allowedTouchTypes = lassoFinger
+            ? [NSNumber(value: UITouch.TouchType.pencil.rawValue), NSNumber(value: UITouch.TouchType.direct.rawValue)]
+            : [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         context.coordinator.onZoom = onZoom
         if context.coordinator.minimap !== minimap {
             context.coordinator.minimap = minimap
@@ -186,6 +200,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
         context.coordinator.onMathMoved = onMathMoved
         container.itemLayer.show(items, dark: paper.isDark)
         context.coordinator.items = items
+        container.tapeLayer.show(tapes)
+        context.coordinator.tapes = tapes
+        context.coordinator.onAddTape = onAddTape
+        context.coordinator.onToggleTape = onToggleTape
+        context.coordinator.onEraseTapes = onEraseTapes
         context.coordinator.onOpenItem = onOpenItem
         context.coordinator.onMoveItem = onMoveItem
         context.coordinator.onItemMoved = onItemMoved
@@ -256,6 +275,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var onMoveItem: ((BlockID, CGPoint) -> Void)?
         var onItemMoved: ((BlockID, CGPoint) -> Void)?
         private var itemDrag: (id: BlockID, origin: CGPoint, start: CGPoint)?
+        var tapes: [CanvasTape] = []
+        var onAddTape: (([CGPoint], CGFloat, String) -> Void)?
+        var onToggleTape: ((BlockID) -> Void)?
+        var onEraseTapes: ((Set<BlockID>) -> Void)?
         var onTransformObjects: ((LassoObjects, CGAffineTransform) -> Void)?
         var onDeleteObjects: ((LassoObjects) -> Void)?
         /// The table being dragged: its id, where it started, and where the finger started (canvas points).
@@ -364,6 +387,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
             let canvas = container.canvas
             let location = CGPoint(x: (point.x + canvas.contentOffset.x) / canvas.zoomScale,
                                    y: (point.y + canvas.contentOffset.y) / canvas.zoomScale)
+            // Tapes cover everything, so a tap on one reveals or covers it first.
+            if let tape = tapes.last(where: { $0.contains(location) }) {
+                onToggleTape?(tape.id)
+                return
+            }
             if let text = texts.last(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(location) }) {
                 onEditText?(text.id)
                 return
@@ -632,17 +660,21 @@ struct InfiniteCanvasView: UIViewRepresentable {
         private var scrollMinimumTouches = 1
 
         /// With the lasso tool, the pencil (and a finger with finger drawing) draws
-        /// OpenInk's lasso instead of PencilKit's, and doesn't scroll.
-        func configureLasso(active: Bool, finger: Bool, canvas: PKCanvasView) {
+        /// OpenInk's lasso instead of PencilKit's, and doesn't scroll. The tape
+        /// tool takes the same touches to draw cover tape.
+        func configureLasso(active lassoActive: Bool, tape: Bool, finger: Bool, canvas: PKCanvasView) {
             let pan = canvas.panGestureRecognizer
+            let active = lassoActive || tape
             if active {
                 if scrollTouchTypes == nil {
                     scrollTouchTypes = pan.allowedTouchTypes
                     scrollMinimumTouches = pan.minimumNumberOfTouches
                 }
-                lassoRecognizer.allowedTouchTypes = finger
+                let types = finger
                     ? [NSNumber(value: UITouch.TouchType.pencil.rawValue), NSNumber(value: UITouch.TouchType.direct.rawValue)]
                     : [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+                lassoRecognizer.allowedTouchTypes = types
+                tapeRecognizer.allowedTouchTypes = types
                 pan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
                 pan.minimumNumberOfTouches = finger ? 2 : scrollMinimumTouches
             } else if let types = scrollTouchTypes {
@@ -650,8 +682,56 @@ struct InfiniteCanvasView: UIViewRepresentable {
                 pan.minimumNumberOfTouches = scrollMinimumTouches
                 scrollTouchTypes = nil
             }
-            lassoRecognizer.isEnabled = active
+            lassoRecognizer.isEnabled = lassoActive
+            tapeRecognizer.isEnabled = tape
             if canvas.drawingGestureRecognizer.isEnabled == active { canvas.drawingGestureRecognizer.isEnabled = !active }
+        }
+
+        // MARK: Cover tape
+
+        private let tapeRecognizer = TapeRecognizer(target: nil, action: nil)
+        let eraserWatcher = EraserWatcher(target: nil, action: nil)
+
+        func installTape(on container: CanvasContainerView) {
+            let toCanvas: (CGPoint) -> CGPoint = { [weak container] point in
+                guard let canvas = container?.canvas else { return point }
+                return CGPoint(x: (point.x + canvas.contentOffset.x) / canvas.zoomScale, y: (point.y + canvas.contentOffset.y) / canvas.zoomScale)
+            }
+            tapeRecognizer.toCanvas = toCanvas
+            tapeRecognizer.onMove = { [weak self, weak container] points in
+                guard let self else { return }
+                container?.tapeLayer.drawLive(points.isEmpty ? nil : points, width: tools.currentWidth, color: tools.currentInk?.color ?? TapeContent.colors[0])
+            }
+            tapeRecognizer.onEnd = { [weak self] points in
+                guard let self else { return }
+                onAddTape?(points, tools.currentWidth, tools.currentInk?.color ?? TapeContent.colors[0])
+            }
+            // Finger taps are handled by `tapOutside`, which works with any tool.
+            tapeRecognizer.onTap = { [weak self] point, pencil in
+                guard let self, pencil, let tape = tapes.last(where: { $0.contains(point) }) else { return }
+                onToggleTape?(tape.id)
+            }
+            tapeRecognizer.isEnabled = false
+            tapeRecognizer.cancelsTouchesInView = true
+            container.canvas.addGestureRecognizer(tapeRecognizer)
+
+            eraserWatcher.toCanvas = toCanvas
+            eraserWatcher.cancelsTouchesInView = false
+            eraserWatcher.delaysTouchesBegan = false
+            eraserWatcher.delaysTouchesEnded = false
+            eraserWatcher.delegate = self
+            eraserWatcher.isEnabled = false
+            eraserWatcher.onEnd = { [weak self] points in
+                guard let self else { return }
+                let width = max(tools.currentWidth, 8)
+                let hit = tapes.filter { tape in
+                    points.contains { point in
+                        tape.frame.insetBy(dx: -width, dy: -width).contains(point) && tape.contains(point)
+                    }
+                }
+                if !hit.isEmpty { onEraseTapes?(Set(hit.map(\.id))) }
+            }
+            container.canvas.addGestureRecognizer(eraserWatcher)
         }
 
         func installLasso(on container: CanvasContainerView) {
@@ -665,6 +745,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
                     + tables.map { (LassoObjectKind.table, $0.id, $0.frame) }
                     + maths.map { (LassoObjectKind.math, $0.id, $0.frame) }
                     + items.map { (LassoObjectKind.item, $0.id, $0.frame) }
+                    + tapes.map { (LassoObjectKind.tape, $0.id, $0.frame) }
             }
             lasso.previewObjects = { [weak container] objects, transform in
                 container?.imageView.preview(objects.images, transform: transform)
@@ -672,6 +753,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
                 container?.tableLayer.preview(objects.tables, transform: transform)
                 container?.mathLayer.preview(objects.maths, transform: transform)
                 container?.itemLayer.preview(objects.items, transform: transform)
+                container?.tapeLayer.preview(objects.tapes, transform: transform)
             }
             lasso.transformObjects = { [weak self] objects, transform in self?.onTransformObjects?(objects, transform) }
             lasso.deleteObjects = { [weak self] objects in self?.onDeleteObjects?(objects) }
@@ -807,6 +889,8 @@ final class CanvasContainerView: UIView {
     let mathLayer = MathLayerView()
     let itemLayer = ItemLayerView()
     let canvas = PKCanvasView()
+    /// Cover tapes, above the ink.
+    let tapeLayer = TapeLayerView()
     let frameLayer = FrameLayerView()
     let shapeEditor = ShapeEditView()
     let lassoView = LassoView()
@@ -815,7 +899,7 @@ final class CanvasContainerView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, pdfView, imageView, tableLayer, itemLayer, mathLayer, textLayer, canvas, frameLayer, shapeEditor, lassoView, selectionView, textEditor] as [UIView] {
+        for view in [paperView, pdfView, imageView, tableLayer, itemLayer, mathLayer, textLayer, canvas, tapeLayer, frameLayer, shapeEditor, lassoView, selectionView, textEditor] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
@@ -991,6 +1075,7 @@ final class CanvasContainerView: UIView {
         tableLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         mathLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         itemLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        tapeLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         frameLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         shapeEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         lassoView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)

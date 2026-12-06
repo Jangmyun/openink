@@ -19,7 +19,8 @@ enum Thumbnail {
     /// patch of paper from the middle of the canvas. Safe off the main thread.
     nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle, pages: PaperPages? = nil, pdf: URL? = nil,
                                 images: [(frame: CGRect, url: URL)] = [], texts: [CanvasText] = [],
-                                tables: [CanvasTable] = [], pictures: [(frame: CGRect, rendered: VectorPicture)] = []) -> Data {
+                                tables: [CanvasTable] = [], pictures: [(frame: CGRect, rendered: VectorPicture)] = [],
+                                tapes: [CanvasTape] = []) -> Data {
         var area: CGRect
         if let pages {
             // The first page, centered on the desk.
@@ -67,6 +68,9 @@ enum Thumbnail {
             for table in tables where table.frame.intersects(area) { table.draw(in: area, scale: scale, color: color) }
             drawPictures(pictures, in: area, scale: scale)
             ink.draw(in: CGRect(origin: .zero, size: size))
+            for tape in tapes where tape.frame.intersects(area) {
+                tape.draw(in: area, scale: scale, context: context.cgContext, outlineRevealed: false)
+            }
         }
     }
 

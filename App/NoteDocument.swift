@@ -302,6 +302,43 @@ final class NoteDocument {
         registerUndo(String(localized: "이동")) { $0.apply(before, undoName: String(localized: "이동")) }
     }
 
+    // MARK: Cover tape (decision 0023)
+
+    /// Cover tapes, above everything else.
+    private(set) var tapes: [CanvasTape] = []
+
+    /// Adds a tape drawn through `points` (canvas points).
+    func addTape(through points: [CGPoint], width: CGFloat, color: String) {
+        guard !points.isEmpty else { return }
+        let made = TapeContent.from(canvasPoints: points.map { Point(x: $0.x, y: $0.y) }, width: width, color: color)
+        var state = canvasState
+        state.tapes.append(CanvasTape(id: BlockID(), origin: CGPoint(x: made.origin.x, y: made.origin.y), content: made.tape))
+        apply(state, undoName: String(localized: "가림 테이프"))
+    }
+
+    /// Reveals a covered tape, or covers a revealed one.
+    func toggleTape(_ id: BlockID) {
+        guard let index = tapes.firstIndex(where: { $0.id == id }) else { return }
+        var state = canvasState
+        state.tapes[index].content.revealed.toggle()
+        apply(state, undoName: state.tapes[index].content.revealed ? String(localized: "테이프 보이기") : String(localized: "테이프 가리기"))
+    }
+
+    /// Reveals (true) or covers (false) every tape.
+    func setAllTapes(revealed: Bool) {
+        guard tapes.contains(where: { $0.content.revealed != revealed }) else { return }
+        var state = canvasState
+        for i in state.tapes.indices { state.tapes[i].content.revealed = revealed }
+        apply(state, undoName: revealed ? String(localized: "모두 보이기") : String(localized: "모두 가리기"))
+    }
+
+    func deleteTapes(_ ids: Set<BlockID>) {
+        guard tapes.contains(where: { ids.contains($0.id) }) else { return }
+        var state = canvasState
+        state.tapes.removeAll { ids.contains($0.id) }
+        apply(state, undoName: String(localized: "테이프 지우기"))
+    }
+
     // MARK: Tables
 
     /// Tables on the canvas.
@@ -355,6 +392,15 @@ final class NoteDocument {
             state.items[i].origin = state.items[i].origin.applying(transform)
             state.items[i].content = state.items[i].content.scaled(by: scale)
         }
+        for i in state.tapes.indices where objects.tapes.contains(state.tapes[i].id) {
+            let tape = state.tapes[i]
+            let points = tape.content.points.map { CGPoint(x: tape.origin.x + $0.x, y: tape.origin.y + $0.y).applying(transform) }
+            let made = TapeContent.from(canvasPoints: points.map { Point(x: $0.x, y: $0.y) }, width: tape.content.width * scale,
+                                        color: tape.content.color)
+            state.tapes[i].origin = CGPoint(x: made.origin.x, y: made.origin.y)
+            state.tapes[i].content.points = made.tape.points
+            state.tapes[i].content.width = made.tape.width
+        }
         apply(state, undoName: String(localized: "선택 항목 이동"))
     }
 
@@ -368,6 +414,7 @@ final class NoteDocument {
         state.tables.removeAll { objects.tables.contains($0.id) }
         state.maths.removeAll { objects.maths.contains($0.id) }
         state.items.removeAll { objects.items.contains($0.id) }
+        state.tapes.removeAll { objects.tapes.contains($0.id) }
         apply(state, undoName: String(localized: "선택 항목 삭제"))
     }
 
@@ -467,6 +514,9 @@ final class NoteDocument {
         for i in state.items.indices where inside(CGPoint(x: state.items[i].frame.midX, y: state.items[i].frame.midY)) {
             state.items[i].origin = CGPoint(x: state.items[i].origin.x + delta.x, y: state.items[i].origin.y + delta.y)
         }
+        for i in state.tapes.indices where inside(CGPoint(x: state.tapes[i].frame.midX, y: state.tapes[i].frame.midY)) {
+            state.tapes[i].origin = CGPoint(x: state.tapes[i].origin.x + delta.x, y: state.tapes[i].origin.y + delta.y)
+        }
         apply(state, undoName: String(localized: "프레임 이동"))
     }
 
@@ -479,10 +529,12 @@ final class NoteDocument {
         var tables: [CanvasTable]
         var maths: [CanvasMath]
         var items: [CanvasItem]
+        var tapes: [CanvasTape]
     }
 
     private var canvasState: CanvasState {
-        CanvasState(drawing: drawing, images: images, texts: texts, frames: frames, tables: tables, maths: maths, items: items)
+        CanvasState(drawing: drawing, images: images, texts: texts, frames: frames, tables: tables, maths: maths, items: items,
+                    tapes: tapes)
     }
 
     private func apply(_ state: CanvasState, undoName: String) {
@@ -496,6 +548,7 @@ final class NoteDocument {
         texts = state.texts
         frames = state.frames
         tables = state.tables
+        tapes = state.tapes
         if state.maths != maths || state.items != items {
             maths = state.maths
             items = state.items
@@ -537,7 +590,7 @@ final class NoteDocument {
     var snapshot: NoteSnapshot {
         NoteSnapshot(title: title, drawing: drawing, paper: paper, pages: pages, pdf: pdfURL,
                      images: images.map { (frame: $0.frame, url: imageURL($0.file)) }, texts: texts, tables: tables,
-                     pictures: renderedPictures)
+                     pictures: renderedPictures, tapes: tapes)
     }
 
     /// Formulas typeset for this paper, for exports and thumbnails.
@@ -646,6 +699,13 @@ final class NoteDocument {
             item.origin.y += CGFloat(Double(target - page) * pageLayout.stride)
             return item
         }
+        tapes = tapes.compactMap { tape in
+            var tape = tape
+            let page = pageLayout.pageIndex(atY: tape.frame.midY, pageCount: pageCount)
+            guard let target = newIndex(page) else { return nil }
+            tape.origin.y += CGFloat(Double(target - page) * pageLayout.stride)
+            return tape
+        }
         if let selectedImage, !kept.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         // Bookmarks and recognized handwriting stay with their page.
         bookmarks = bookmarks.compactMap(newIndex).sorted()
@@ -748,6 +808,7 @@ final class NoteDocument {
         tables = Self.loadTables(from: note)
         maths = Self.loadMaths(from: note)
         items = Self.loadItems(from: note)
+        tapes = Self.loadTapes(from: note)
         frames = note.kind == .infinite ? note.canvasFrames : []
     }
 
@@ -876,6 +937,7 @@ final class NoteDocument {
         let tables = tables
         let maths = maths
         let items = items
+        let tapes = tapes
         let renderedPictures = renderedPictures
         let frames = frames
         let imageFiles = images.map { (frame: $0.frame, url: imageURL($0.file)) }
@@ -900,10 +962,11 @@ final class NoteDocument {
                 try Self.storeTables(tables, in: &snapshot, pages: pages)
                 try Self.storeMaths(maths, in: &snapshot, pages: pages)
                 try Self.storeItems(items, in: &snapshot, pages: pages)
+                try Self.storeTapes(tapes, in: &snapshot, pages: pages)
                 let thumbnail: NoteStore.ThumbnailUpdate =
                     renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL,
                                                               images: imageFiles, texts: texts, tables: tables,
-                                                              pictures: renderedPictures)) : .keep
+                                                              pictures: renderedPictures, tapes: tapes)) : .keep
                 // Another device changed the note since this editor read it: merge, don't overwrite.
                 var merged = false
                 if store.coordinated, store.modificationDate(of: snapshot.id) != diskDate,
@@ -982,6 +1045,7 @@ final class NoteDocument {
         tables = Self.loadTables(from: newNote)
         maths = Self.loadMaths(from: newNote)
         items = Self.loadItems(from: newNote)
+        tapes = Self.loadTapes(from: newNote)
         frames = newNote.kind == .infinite ? newNote.canvasFrames : []
         if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         undoManager()?.removeAllActions()
@@ -1079,6 +1143,40 @@ final class NoteDocument {
             }
         }
         .sorted { $0.id.description < $1.id.description }
+    }
+
+    private static func loadTapes(from note: Note) -> [CanvasTape] {
+        let layout = note.kind == .page ? note.pageLayout : nil
+        return note.blocks.values.compactMap { block -> CanvasTape? in
+            guard case .tape(let content) = block.content else { return nil }
+            switch block.placement {
+            case .canvas(let point):
+                return CanvasTape(id: block.id, origin: CGPoint(x: point.x, y: point.y), content: content)
+            case .page(let index, let point):
+                let page = layout?.frame(ofPage: index).origin ?? .zero
+                return CanvasTape(id: block.id, origin: CGPoint(x: page.x + point.x, y: page.y + point.y), content: content)
+            case .flow:
+                return nil
+            }
+        }
+        .sorted { $0.id.description < $1.id.description }
+    }
+
+    nonisolated private static func storeTapes(_ tapes: [CanvasTape], in note: inout Note, pages: PaperPages?) throws {
+        for block in note.blocks.values {
+            if case .tape = block.content { try note.remove(block.id) }
+        }
+        for tape in tapes {
+            let placement: Placement
+            if let pages {
+                let index = pages.layout.pageIndex(atY: tape.frame.midY, pageCount: pages.count)
+                let page = pages.layout.frame(ofPage: index).origin
+                placement = .page(index: index, origin: Point(x: tape.origin.x - page.x, y: tape.origin.y - page.y))
+            } else {
+                placement = .canvas(origin: Point(x: tape.origin.x, y: tape.origin.y))
+            }
+            try note.insert(Block(id: tape.id, placement: placement, content: .tape(tape.content)))
+        }
     }
 
     /// Replaces the note's drawn-item blocks with `items`, keeping their ids.

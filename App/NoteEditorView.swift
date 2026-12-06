@@ -354,6 +354,19 @@ private struct NoteEditorContent: View {
                                  at: CGPoint(x: center.x - 240 + Double(i) * 240, y: center.y), undoName: "sticky")
             }
         }
+        if DebugLaunch.ui == "tape" || DebugLaunch.ui == "tapeLasso" {
+            // A sticky note of answers, two tapes over it (one revealed), and the tape tool.
+            try? await Task.sleep(for: .milliseconds(1200))
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            document.addItem(.sticky(StickyContent(text: "정답: 42\n풀이: 6 × 7", color: StickyContent.colors[0])),
+                             at: center, undoName: "sticky")
+            document.addTape(through: [CGPoint(x: center.x - 90, y: center.y - 40), CGPoint(x: center.x + 90, y: center.y - 38)],
+                             width: 30, color: TapeContent.colors[0])
+            document.addTape(through: [CGPoint(x: center.x - 90, y: center.y + 10), CGPoint(x: center.x + 90, y: center.y + 12)],
+                             width: 30, color: TapeContent.colors[1])
+            if let id = document.tapes.last?.id { document.toggleTape(id) }
+            tools.select(DebugLaunch.ui == "tape" ? .tape : .lasso)
+        }
         if DebugLaunch.ui == "database" || DebugLaunch.ui == "databaseEdit" {
             // A table as a database: checkbox, number, date and choice columns, sorted by score.
             try? await Task.sleep(for: .milliseconds(1200))
@@ -550,6 +563,10 @@ private struct NoteEditorContent: View {
                 onOpenItem: { editingItem = $0 },
                 onMoveItem: { document.moveItem($0, to: $1) },
                 onItemMoved: { document.itemMoved($0, from: $1) },
+                tapes: document.tapes,
+                onAddTape: { document.addTape(through: $0, width: $1, color: $2) },
+                onToggleTape: { document.toggleTape($0) },
+                onEraseTapes: { document.deleteTapes($0) },
                 frames: document.frames,
                 frameActions: FrameActions(
                     move: { document.moveFrame($0, by: $1) },
@@ -818,6 +835,7 @@ private struct NoteEditorContent: View {
             let tools = tools
             document.undoManager = { [weak tools] in tools?.canvas?.undoManager }
             document.onUndoChange = { [weak tools] in tools?.refreshUndoState() }
+            tools.setAllTapes = { [weak document] in document?.setAllTapes(revealed: $0) }
         }
         .task {
             if DebugLaunch.ui == "outline" {

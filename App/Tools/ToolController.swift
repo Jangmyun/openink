@@ -14,6 +14,8 @@ final class ToolController {
     private(set) var canUndo = false
     private(set) var canRedo = false
 
+    /// Covers (false) or reveals (true) every cover tape of the note (set by the editor).
+    @ObservationIgnored var setAllTapes: ((Bool) -> Void)?
     /// Pastes ink copied with the lasso into the middle of the screen (set by the canvas).
     @ObservationIgnored var pasteInk: (() -> Void)?
     @ObservationIgnored weak var canvas: PKCanvasView? {
@@ -75,6 +77,7 @@ final class ToolController {
         switch settings.current {
         case .pen: settings.pen.color = hex
         case .highlighter: settings.highlighter.color = hex
+        case .tape: settings.tape.color = hex
         case .eraser, .lasso: break
         }
     }
@@ -85,6 +88,7 @@ final class ToolController {
         switch settings.current {
         case .pen: change(&settings.pen)
         case .highlighter: change(&settings.highlighter)
+        case .tape: change(&settings.tape)
         case .eraser, .lasso: break
         }
     }
@@ -128,6 +132,7 @@ final class ToolController {
         case .pen: settings.pen.widthIndex = index
         case .highlighter: settings.highlighter.widthIndex = index
         case .eraser: settings.eraser.widthIndex = index
+        case .tape: settings.tape.widthIndex = index
         case .lasso: break
         }
     }
@@ -139,6 +144,7 @@ final class ToolController {
         switch settings.current {
         case .pen: settings.pen
         case .highlighter: settings.highlighter
+        case .tape: settings.tape
         case .eraser, .lasso: nil
         }
     }
@@ -148,6 +154,7 @@ final class ToolController {
         case .pen: settings.pen.widthIndex
         case .highlighter: settings.highlighter.widthIndex
         case .eraser: settings.eraser.widthIndex
+        case .tape: settings.tape.widthIndex
         case .lasso: 0
         }
     }
@@ -164,6 +171,7 @@ final class ToolController {
 
     /// Widths a pen or highlighter can take, in points.
     var currentWidthRange: ClosedRange<CGFloat> {
+        if settings.current == .tape { return 6...80 }
         let type: PKInk.InkType = settings.current == .highlighter ? .marker : PKInk.InkType(currentInk?.inkType ?? .pen)
         return type.validWidthRange
     }
@@ -223,7 +231,8 @@ final class ToolController {
             return PKInkingTool(type, color: UIColor(hexRGBA: ink.color) ?? .black, width: min(max(width, range.lowerBound), range.upperBound))
         case .eraser:
             return settings.eraser.mode == .stroke ? PKEraserTool(.vector) : PKEraserTool(.bitmap, width: width)
-        case .lasso:
+        case .lasso, .tape:
+            // Neither draws through PencilKit: OpenInk handles their touches.
             return PKLassoTool()
         }
     }
@@ -276,6 +285,7 @@ final class ToolController {
         switch favorite.tool {
         case .pen: apply(&settings.pen)
         case .highlighter: apply(&settings.highlighter)
+        case .tape: apply(&settings.tape)
         case .eraser, .lasso: break
         }
     }

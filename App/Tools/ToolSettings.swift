@@ -3,7 +3,7 @@ import OpenInkCore
 import PencilKit
 
 enum ToolKind: String, Codable, CaseIterable, Identifiable {
-    case pen, highlighter, eraser, lasso
+    case pen, highlighter, eraser, lasso, tape
 
     var id: Self { self }
 
@@ -13,6 +13,7 @@ enum ToolKind: String, Codable, CaseIterable, Identifiable {
         case .highlighter: String(localized: "형광펜")
         case .eraser: String(localized: "지우개")
         case .lasso: String(localized: "올가미")
+        case .tape: String(localized: "가림 테이프")
         }
     }
 
@@ -22,6 +23,7 @@ enum ToolKind: String, Codable, CaseIterable, Identifiable {
         case .highlighter: "highlighter"
         case .eraser: "eraser"
         case .lasso: "lasso"
+        case .tape: "eye.slash"
         }
     }
 }
@@ -118,6 +120,8 @@ struct ToolSettings: Codable, Equatable {
     var previous: ToolKind = .eraser
     var pen = InkToolSettings(inkType: .pen, color: ToolPalette.penDefaults[0], widthIndex: 1, swatches: ToolPalette.penDefaults)
     var highlighter = InkToolSettings(inkType: .marker, color: ToolPalette.highlighterDefaults[0], widthIndex: 1, swatches: ToolPalette.highlighterDefaults)
+    /// Cover tape (decision 0023): colors and widths like an ink tool.
+    var tape = InkToolSettings(inkType: .marker, color: TapeContent.colors[0], widthIndex: 1, swatches: TapeContent.colors)
     var eraser = EraserSettings(mode: .stroke, widthIndex: 1)
     var favorites: [FavoritePen] = []
 
@@ -125,7 +129,7 @@ struct ToolSettings: Codable, Equatable {
 
     init() {}
 
-    private enum CodingKeys: String, CodingKey { case current, previous, pen, highlighter, eraser, favorites }
+    private enum CodingKeys: String, CodingKey { case current, previous, pen, highlighter, tape, eraser, favorites }
 
     // Every field is optional on decode, so settings saved by older builds
     // keep what they have and get defaults for the rest.
@@ -136,6 +140,7 @@ struct ToolSettings: Codable, Equatable {
         previous = try c.decodeIfPresent(ToolKind.self, forKey: .previous) ?? defaults.previous
         pen = try c.decodeIfPresent(InkToolSettings.self, forKey: .pen) ?? defaults.pen
         highlighter = try c.decodeIfPresent(InkToolSettings.self, forKey: .highlighter) ?? defaults.highlighter
+        tape = try c.decodeIfPresent(InkToolSettings.self, forKey: .tape) ?? defaults.tape
         eraser = try c.decodeIfPresent(EraserSettings.self, forKey: .eraser) ?? defaults.eraser
         favorites = try c.decodeIfPresent([FavoritePen].self, forKey: .favorites) ?? []
     }
@@ -172,7 +177,7 @@ enum ToolbarPlacement: String, Codable, CaseIterable, Identifiable {
 
 /// Things the tool bar can show, in an order the user picks.
 enum ToolbarItemKind: String, Codable, CaseIterable, Identifiable {
-    case undo, redo, pen, highlighter, eraser, lasso, ruler, favorites
+    case undo, redo, pen, highlighter, tape, eraser, lasso, ruler, favorites
 
     var id: Self { self }
 
@@ -184,6 +189,7 @@ enum ToolbarItemKind: String, Codable, CaseIterable, Identifiable {
         case .highlighter: ToolKind.highlighter.label
         case .eraser: ToolKind.eraser.label
         case .lasso: ToolKind.lasso.label
+        case .tape: ToolKind.tape.label
         case .ruler: String(localized: "자")
         case .favorites: String(localized: "즐겨찾기 펜")
         }
@@ -197,6 +203,7 @@ enum ToolbarItemKind: String, Codable, CaseIterable, Identifiable {
         case .highlighter: ToolKind.highlighter.symbol
         case .eraser: ToolKind.eraser.symbol
         case .lasso: ToolKind.lasso.symbol
+        case .tape: ToolKind.tape.symbol
         case .ruler: "ruler"
         case .favorites: "star"
         }
@@ -208,6 +215,7 @@ enum ToolbarItemKind: String, Codable, CaseIterable, Identifiable {
         case .highlighter: .highlighter
         case .eraser: .eraser
         case .lasso: .lasso
+        case .tape: .tape
         default: nil
         }
     }
@@ -219,7 +227,7 @@ enum ToolbarItemKind: String, Codable, CaseIterable, Identifiable {
     var group: Int {
         switch self {
         case .undo, .redo: 0
-        case .pen, .highlighter, .eraser, .lasso, .ruler: 1
+        case .pen, .highlighter, .tape, .eraser, .lasso, .ruler: 1
         case .favorites: 2
         }
     }
@@ -275,6 +283,7 @@ enum ToolPalette {
         case .highlighter: presets = [10, 18, 30]
         case .eraser: presets = [8, 20, 40]
         case .lasso: presets = []
+        case .tape: presets = [14, 24, 36]
         }
         guard tool == .pen || tool == .highlighter else { return presets }
         let range = PKInk.InkType(inkType).validWidthRange

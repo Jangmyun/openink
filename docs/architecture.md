@@ -41,6 +41,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Chart.swift` | `ChartContent`: kind, title and a data table read into entries |
 | `Diagram.swift` | `DiagramContent`: nodes and edges for mind maps and flowcharts, adding branches/steps, tree layout |
 | `Sticky.swift` | `StickyContent`: text, color, size |
+| `Tape.swift` | `TapeContent`: a cover tape's points, width, color and whether it's revealed ([0023](decisions/0023-cover-tape.md)) |
 | `Graph.swift` | `GraphContent` and `MathExpression`, the expression parser/evaluator for function graphs |
 | `Math.swift` | `MathContent`: a formula's LaTeX, size and color; notes with one are format 4 |
 | `Block.swift` | `Block`, `BlockContent` (ink, text, frame, image, textBox), `Placement` (canvas, page, flow) |
@@ -63,6 +64,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Library.swift`, `LibraryView.swift`, `NoteCard.swift` | Library state and screens (sidebar, grid, search, sorting, Recently Deleted) |
 | `NoteDocument.swift` | Editing state, saving, undo and page edits for an open note |
 | `NoteEditorView.swift` | The editor: top menus (insert, view, export, pages), overlays, sheets |
+| `Images/CanvasTapes.swift` | Cover tape (0023): `CanvasTape`, `TapeLayerView` above the ink, `TapeRecognizer` (draw with the tape tool, pencil tap toggles), `EraserWatcher` (the eraser removes tapes it passes) |
 | `Images/CanvasItems.swift`, `Images/GraphEditorView.swift`, `Images/ChartBlock.swift`, `Images/DiagramBlock.swift`, `Images/StickyBlock.swift` | Drawn blocks of 0022 (`ItemContent`: graph, …), `ItemRenderer` (vector picture per item), `ItemLayerView`; the graph editor |
 | `Images/CanvasMath.swift`, `Images/MathEditorView.swift` | Math blocks: `CanvasMath`, `MathRenderer` (SwiftMath → cached one-page vector PDF drawn by the canvas, exports and thumbnails), the formula layer and editor |
 | `NoteWorkspace.swift` | Open notes: the tab strip and the one or two editor panes |
