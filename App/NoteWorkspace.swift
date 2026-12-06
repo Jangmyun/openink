@@ -12,14 +12,34 @@ struct NoteWorkspaceView: View {
     /// Back to the library (the tabs stay open).
     var onLibrary: () -> Void
     @Environment(\.openWindow) private var openWindow
+    /// Choosing the note to put beside the current one (the right pane shows the choices).
+    @State private var choosing: SplitPicker.Mode?
 
     var body: some View {
         VStack(spacing: 0) {
-            TabStrip(tabs: $tabs, library: library, onLibrary: onLibrary, onNewWindow: openInNewWindow)
+            TabStrip(tabs: $tabs, library: library, onLibrary: onLibrary, onNewWindow: openInNewWindow,
+                     onSplit: startSplit, choosing: choosing != nil)
             panes
         }
         .background(Color(white: 0.08))
         .onChange(of: library.notes.map(\.id)) { _, ids in tabs.keep(only: Set(ids)) }
+        .onChange(of: tabs.selected) { choosing = nil }
+    }
+
+    /// The split button, the way a browser does it: with one open note, pick
+    /// any note from the library; with two, they go side by side; with more,
+    /// pick one of the open notes (or any note). On a split tab it ends the split.
+    private func startSplit() {
+        if choosing != nil { return withAnimation { choosing = nil } }
+        if tabs.right != nil { return withAnimation { tabs.unsplit() } }
+        let others = tabs.notes.filter { $0 != tabs.left }
+        withAnimation {
+            switch others.count {
+            case 0: choosing = .library
+            case 1: tabs.split(with: others[0])
+            default: choosing = .openNotes
+            }
+        }
     }
 
     /// A note in its own window: it leaves this window's tabs first (one editor per note).
@@ -35,19 +55,39 @@ struct NoteWorkspaceView: View {
         if let left = tabs.left {
             GeometryReader { geometry in
                 let right = tabs.right
-                let gap: CGFloat = right == nil ? 0 : 14
-                let inset: CGFloat = right == nil ? 0 : 6
+                let split = right != nil || choosing != nil
+                let gap: CGFloat = split ? 14 : 0
+                let inset: CGFloat = split ? 6 : 0
                 let ratio = tabs.current?.ratio ?? 0.5
                 let available = geometry.size.width - gap - 2 * inset
                 HStack(spacing: 0) {
-                    pane(left, side: right == nil ? .only : .left)
-                        .frame(width: right == nil ? geometry.size.width : available * ratio)
-                    if let right {
+                    pane(left, side: split ? .left : .only)
+                        .frame(width: split ? available * ratio : geometry.size.width)
+                    if split {
                         SplitHandle { x in
                             tabs.setRatio(Double((x - gap / 2) / max(available, 1)))
                         }
                         .frame(width: gap)
-                        pane(right, side: .right)
+                        if let right {
+                            pane(right, side: .right)
+                        } else if let mode = choosing {
+                            SplitPicker(mode: mode, library: library, openNotes: tabs.notes.filter { $0 != left },
+                                        busy: library.openNotes.subtracting(tabs.notes).union([left]),
+                                        onMode: { choosing = $0 },
+                                        onPick: { id in
+                                            withAnimation {
+                                                choosing = nil
+                                                tabs.split(with: id)
+                                            }
+                                        },
+                                        onCancel: { withAnimation { choosing = nil } })
+                                .clipShape(.rect(cornerRadius: 12))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                                        .allowsHitTesting(false)
+                                }
+                        }
                     }
                 }
                 .coordinateSpace(name: "split")
@@ -60,7 +100,8 @@ struct NoteWorkspaceView: View {
 
     private func pane(_ id: UUID, side: Side) -> some View {
         let split = side != .only
-        let focused = split && tabs.focused == id
+        // While choosing the other note, the chooser is the pane in use.
+        let focused = split && tabs.right != nil && tabs.focused == id
         return NavigationStack {
             NoteEditorView(id: id, library: library) { tabs.close(id) }
                 .toolbar {
@@ -140,6 +181,9 @@ private struct TabStrip: View {
     let library: Library
     var onLibrary: () -> Void
     var onNewWindow: (UUID) -> Void
+    var onSplit: () -> Void
+    /// The split button is choosing a note.
+    var choosing: Bool
 
     private static let maxWidth: CGFloat = 220
     private static let minWidth: CGFloat = 110
@@ -167,14 +211,11 @@ private struct TabStrip: View {
                     }
                 }
             }
-            Button {
-                if tabs.right == nil { tabs.splitWithNeighbor() } else { tabs.unsplit() }
-            } label: {
-                Image(systemName: tabs.right == nil ? "rectangle.split.2x1" : "rectangle")
+            Button(action: onSplit) {
+                Image(systemName: tabs.right == nil && !choosing ? "rectangle.split.2x1" : "rectangle")
                     .frame(width: 36, height: 32)
             }
-            .disabled(tabs.right == nil && tabs.tabs.count < 2)
-            .accessibilityLabel(tabs.right == nil ? "나란히 보기" : "나란히 보기 해제")
+            .accessibilityLabel(tabs.right == nil && !choosing ? "나란히 보기" : "나란히 보기 해제")
             Button(action: onLibrary) {
                 Image(systemName: "plus")
                     .frame(width: 36, height: 32)
@@ -274,5 +315,135 @@ private struct TabStrip: View {
                 Label("다른 탭 모두 닫기", systemImage: "xmark.square")
             }
         }
+    }
+}
+
+/// The right pane while choosing what goes beside the current note: the
+/// other open notes, or the library's folders and notes.
+struct SplitPicker: View {
+    enum Mode { case openNotes, library }
+
+    let mode: Mode
+    let library: Library
+    /// Open notes other than the current one, in tab order.
+    let openNotes: [UUID]
+    /// Notes open in other windows, which can't be opened here too.
+    let busy: Set<UUID>
+    var onMode: (Mode) -> Void
+    var onPick: (UUID) -> Void
+    var onCancel: () -> Void
+
+    private let columns = [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 18)]
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                switch mode {
+                case .openNotes: openList
+                case .library: FolderPicker(folder: nil, library: library, busy: busy, onPick: onPick)
+                }
+            }
+            .navigationTitle(mode == .openNotes ? String(localized: "옆에 열 탭 선택") : String(localized: "옆에 열 노트 선택"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("취소", action: onCancel)
+                }
+                if mode == .library, openNotes.count >= 2 {
+                    ToolbarItem(placement: .navigation) {
+                        Button { onMode(.openNotes) } label: {
+                            Label("열린 탭", systemImage: "chevron.backward")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var openList: some View {
+        ScrollView {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 22) {
+                ForEach(openNotes, id: \.self) { id in
+                    if let note = library.notes.first(where: { $0.id == id }) {
+                        Button { onPick(id) } label: {
+                            NoteCard(note: note, thumbnailURL: library.store.thumbnailURL(for: id))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(20)
+            Button { onMode(.library) } label: {
+                Label("탭에 없는 노트 찾기", systemImage: "folder")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
+        }
+    }
+}
+
+/// One folder's subfolders and notes; a subfolder opens the next level.
+private struct FolderPicker: View {
+    let folder: Folder?
+    let library: Library
+    let busy: Set<UUID>
+    var onPick: (UUID) -> Void
+    @State private var search = ""
+
+    private let columns = [GridItem(.adaptive(minimum: 150, maximum: 200), spacing: 18)]
+
+    private var subfolders: [Folder] {
+        library.folders.filter { $0.parentID == folder?.id }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private var notes: [NoteMetadata] {
+        if !search.isEmpty { return library.notes(for: .all, search: search) }
+        if let folder { return library.notes(for: .folder(folder.id)) }
+        return library.notes(for: .all).filter { $0.folderID == nil }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if search.isEmpty, !subfolders.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(subfolders) { sub in
+                            NavigationLink {
+                                FolderPicker(folder: sub, library: library, busy: busy, onPick: onPick)
+                            } label: {
+                                HStack {
+                                    Label(sub.name, systemImage: "folder")
+                                    Spacer()
+                                    Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
+                                }
+                                .padding(.vertical, 12)
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            Divider()
+                        }
+                    }
+                }
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 22) {
+                    ForEach(notes) { note in
+                        Button { onPick(note.id) } label: {
+                            NoteCard(note: note, thumbnailURL: library.store.thumbnailURL(for: note.id))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(busy.contains(note.id))
+                        .opacity(busy.contains(note.id) ? 0.4 : 1)
+                    }
+                }
+                if notes.isEmpty && subfolders.isEmpty {
+                    ContentUnavailableView("노트가 없습니다", systemImage: "doc")
+                }
+            }
+            .padding(20)
+        }
+        .searchable(text: $search, prompt: "노트 검색")
+        .navigationTitle(folder?.name ?? String(localized: "옆에 열 노트 선택"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

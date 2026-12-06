@@ -504,6 +504,16 @@
         }
       }
     },
+    "노트 검색": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search Notes"
+          }
+        }
+      }
+    },
     "노트가 없습니다": {
       "localizations": {
         "en": {
@@ -1526,6 +1536,16 @@
         }
       }
     },
+    "열린 탭": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Tabs"
+          }
+        }
+      }
+    },
     "영구 삭제": {
       "localizations": {
         "en": {
@@ -1552,6 +1572,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Drag Out an Area"
+          }
+        }
+      }
+    },
+    "옆에 열 노트 선택": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a Note to Show Beside"
+          }
+        }
+      }
+    },
+    "옆에 열 탭 선택": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a Tab to Show Beside"
           }
         }
       }
@@ -2246,6 +2286,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close Tab"
+          }
+        }
+      }
+    },
+    "탭에 없는 노트 찾기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find a Note Not in Tabs"
           }
         }
       }
