@@ -21,7 +21,7 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Pens**: ballpoint, fountain pen, pencil, fineliner and highlighter, editable color and width slots,
   recent colors, favorite pens, two eraser modes.
 - **Lasso**: circle ink to select it, then drag the box to move it or its corner to resize it;
-  copy, duplicate and delete from its menu.
+  tap it for cut, copy, duplicate and delete.
 - **Draw and hold** to turn a rough line, circle, rectangle or triangle into a clean shape.
 - **Apple Pencil** double-tap and squeeze (quick palette), two-finger tap undo, three-finger redo.
 - **Movable tool bar**: dock it to any edge or let it float; touch and hold it to choose and reorder its items.

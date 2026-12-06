@@ -36,6 +36,10 @@ final class LassoController {
         view.onDrop = { [weak self] transform in self?.drop(transform) }
         view.onCancelDrag = { [weak self] in self?.cancelDrag() }
         view.onCopy = { [weak self] in self?.copy() }
+        view.onCut = { [weak self] in
+            self?.copy()
+            self?.delete()
+        }
         view.onDuplicate = { [weak self] in self?.duplicate() }
         view.onDelete = { [weak self] in self?.delete() }
     }
@@ -208,9 +212,7 @@ final class LassoController {
 
 /// Draws the lasso and the selection box above the canvas and takes the
 /// touches for them. Everything else passes through to the canvas.
-// UIEditMenuInteractionDelegate isn't marked @MainActor in the SDK, but
-// UIKit only calls it on the main thread, from the interaction this view owns.
-final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
+final class LassoView: UIView {
     /// The lasso tool is selected.
     var isLassoActive = false {
         didSet { if !isLassoActive { lassoPoints = []; update() } }
@@ -224,6 +226,7 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
     var onDrop: ((CGAffineTransform) -> Void)?
     var onCancelDrag: (() -> Void)?
     var onCopy: (() -> Void)?
+    var onCut: (() -> Void)?
     var onDuplicate: (() -> Void)?
     var onDelete: (() -> Void)?
 
@@ -247,7 +250,9 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
     private static let handleRadius: CGFloat = 8
     private static let handleHit: CGFloat = 28
     private static let boxInset: CGFloat = 6
-    private lazy var menu = UIEditMenuInteraction(delegate: self)
+    /// Cut, copy, duplicate, delete: shown above the box when it's tapped.
+    private let actionBar = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private var showsActions = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -266,7 +271,7 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
         handleLayer.lineWidth = 2
         previewLayer.contentsGravity = .resize
         for sublayer in [previewLayer, lassoLayer, boxLayer, handleLayer] { layer.addSublayer(sublayer) }
-        addInteraction(menu)
+        setUpActionBar()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -280,6 +285,7 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
     /// Shows the selection box around `rect` (canvas points), or hides it.
     func showSelection(_ rect: CGRect?) {
         selection = rect.flatMap { $0.isNull || $0.isEmpty ? nil : $0 }
+        if selection == nil { showsActions = false }
         dragging = .identity
         previewLayer.contents = nil
         update()
@@ -318,8 +324,10 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
             boxLayer.path = nil
             handleLayer.path = nil
             previewLayer.contents = nil
+            actionBar.isHidden = true
             return
         }
+        placeActionBar(over: box)
         boxLayer.path = UIBezierPath(rect: box).cgPath
         let r = Self.handleRadius
         handleLayer.path = UIBezierPath(ovalIn: CGRect(x: box.maxX - r, y: box.maxY - r, width: 2 * r, height: 2 * r)).cgPath
@@ -338,12 +346,25 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
     /// The selection box takes touches (finger or pencil); drawing a lasso
     /// comes from `LassoRecognizer` on the canvas, which knows the touch type.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        onHandle(point) || insideBox(point) ? self : nil
+        if !actionBar.isHidden, actionBar.frame.contains(point) {
+            return actionBar.hitTest(convert(point, to: actionBar), with: event)
+        }
+        return onHandle(point) || insideBox(point) ? self : nil
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = touches.first else { return }
         began(at: touch.location(in: self))
+    }
+
+    /// A tap on the box is the box's (it shows the actions): the editor's own
+    /// one-finger tap recognizers (image selection, …) mustn't take it.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer.view !== self, let tap = gestureRecognizer as? UITapGestureRecognizer,
+           tap.numberOfTouchesRequired == 1 {
+            return false
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -384,6 +405,7 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
             if !isDragging {
                 guard hypot(point.x - start.x, point.y - start.y) > 4 else { return }
                 isDragging = true
+                showsActions = false
                 previewLayer.contents = onLift?()?.cgImage
             }
             dragging = dragTransform(to: point)
@@ -420,9 +442,10 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
             if isDragging {
                 isDragging = false
                 onDrop?(dragging)
-            } else if let box {
-                // A tap on the selection: its menu.
-                menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: box.midX, y: box.minY)))
+            } else if box != nil {
+                // A tap on the selection shows (or hides) its actions.
+                showsActions.toggle()
+                update()
             }
         }
     }
@@ -439,13 +462,61 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
         }
     }
 
-    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
-                             suggestedActions: [UIMenuElement]) -> UIMenu? {
-        UIMenu(children: [
-            UIAction(title: String(localized: "복사"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.onCopy?() },
-            UIAction(title: String(localized: "복제"), image: UIImage(systemName: "plus.square.on.square")) { [weak self] _ in self?.onDuplicate?() },
-            UIAction(title: String(localized: "삭제"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.onDelete?() },
+    // MARK: Action bar
+
+    private func setUpActionBar() {
+        actionBar.layer.cornerRadius = 14
+        actionBar.clipsToBounds = true
+        actionBar.isHidden = true
+        let actions: [(String, String, Bool, () -> Void)] = [
+            (String(localized: "잘라내기"), "scissors", false, { [weak self] in self?.onCut?() }),
+            (String(localized: "복사"), "doc.on.doc", false, { [weak self] in self?.onCopy?() }),
+            (String(localized: "복제"), "plus.square.on.square", false, { [weak self] in self?.onDuplicate?() }),
+            (String(localized: "삭제"), "trash", true, { [weak self] in self?.onDelete?() }),
+        ]
+        let stack = UIStackView()
+        stack.axis = .horizontal
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        for (title, symbol, destructive, run) in actions {
+            var config = UIButton.Configuration.plain()
+            config.title = title
+            config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium))
+            config.imagePadding = 5
+            config.baseForegroundColor = destructive ? .systemRed : .label
+            config.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12)
+            config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var attributes = attributes
+                attributes.font = .systemFont(ofSize: 14, weight: .medium)
+                return attributes
+            }
+            let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+                run()
+                // The selection stays (copy, duplicate); the bar goes until the next tap.
+                self?.showsActions = false
+                self?.update()
+            })
+            stack.addArrangedSubview(button)
+        }
+        actionBar.contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: actionBar.contentView.leadingAnchor, constant: 4),
+            stack.trailingAnchor.constraint(equalTo: actionBar.contentView.trailingAnchor, constant: -4),
+            stack.topAnchor.constraint(equalTo: actionBar.contentView.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: actionBar.contentView.bottomAnchor),
         ])
+        addSubview(actionBar)
+    }
+
+    /// Above the box, or below it when there's no room; kept on screen.
+    private func placeActionBar(over box: CGRect) {
+        actionBar.isHidden = !showsActions || isDragging
+        guard !actionBar.isHidden else { return }
+        let size = actionBar.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        var y = box.minY - size.height - 10
+        if y < safeAreaInsets.top + 8 { y = box.maxY + 14 }
+        let x = min(max(box.midX - size.width / 2, 8), bounds.width - size.width - 8)
+        actionBar.frame = CGRect(x: x, y: y, width: size.width, height: size.height)
     }
 }
 
