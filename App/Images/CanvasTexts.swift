@@ -91,10 +91,31 @@ final class TextLayerView: UIView {
                 backgrounds[text.id] = panel
                 return panel
             }()
+            label.transform = .identity
+            panel.transform = .identity
+            previewBase[text.id] = nil
             panel.frame = text.frame.insetBy(dx: -8, dy: -6)
             panel.isHidden = !text.isCode || text.id == editing
             label.frame = text.frame
             label.isHidden = text.id == editing
+        }
+    }
+
+    /// Where the dragged boxes sat before the lasso moved them.
+    private var previewBase: [BlockID: [CGPoint]] = [:]
+
+    /// Shows `ids` moved and scaled by `transform` (canvas points) while the
+    /// lasso drags them; nil puts them back.
+    func preview(_ ids: Set<BlockID>, transform: CGAffineTransform?) {
+        let scale = transform.map { sqrt(abs($0.a * $0.d - $0.b * $0.c)) } ?? 1
+        for id in ids {
+            let views = [labels[id], backgrounds[id]].compactMap { $0 }
+            let base = previewBase[id] ?? views.map(\.center)
+            for (view, center) in zip(views, base) {
+                view.center = transform.map { center.applying($0) } ?? center
+                view.transform = transform == nil ? .identity : CGAffineTransform(scaleX: scale, y: scale)
+            }
+            previewBase[id] = transform == nil ? nil : base
         }
     }
 

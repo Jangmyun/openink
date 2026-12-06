@@ -231,6 +231,39 @@ final class NoteDocument {
         apply(state, undoName: String(localized: "표 편집"))
     }
 
+    /// The lasso moved, resized or turned pictures, text boxes and tables
+    /// with its ink: pictures take the transform's frame, text boxes move and
+    /// their type scales, tables move. One undo step (with the ink, as both
+    /// happen in the same touch).
+    func transformObjects(_ objects: LassoObjects, by transform: CGAffineTransform) {
+        guard !objects.isEmpty else { return }
+        let scale = sqrt(abs(transform.a * transform.d - transform.b * transform.c))
+        var state = canvasState
+        for i in state.images.indices where objects.images.contains(state.images[i].id) {
+            state.images[i].frame = state.images[i].frame.applying(transform)
+        }
+        for i in state.texts.indices where objects.texts.contains(state.texts[i].id) {
+            state.texts[i].origin = state.texts[i].origin.applying(transform)
+            state.texts[i].fontSize = min(max(state.texts[i].fontSize * scale, 6), 200)
+            state.texts[i].width = max(state.texts[i].width * scale, 40)
+        }
+        for i in state.tables.indices where objects.tables.contains(state.tables[i].id) {
+            state.tables[i].origin = state.tables[i].origin.applying(transform)
+        }
+        apply(state, undoName: String(localized: "선택 항목 이동"))
+    }
+
+    /// The lasso deleted pictures, text boxes and tables (with its ink).
+    func deleteObjects(_ objects: LassoObjects) {
+        guard !objects.isEmpty else { return }
+        var state = canvasState
+        for image in state.images where objects.images.contains(image.id) { removedImageFiles.insert(image.file) }
+        state.images.removeAll { objects.images.contains($0.id) }
+        state.texts.removeAll { objects.texts.contains($0.id) }
+        state.tables.removeAll { objects.tables.contains($0.id) }
+        apply(state, undoName: String(localized: "선택 항목 삭제"))
+    }
+
     func deleteTable(_ id: BlockID) {
         var state = canvasState
         state.tables.removeAll { $0.id == id }

@@ -20,7 +20,8 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Zoom window** for writing small, a **minimap** for infinite notes, and **find in note**.
 - **Pens**: ballpoint, fountain pen, pencil, fineliner and highlighter, editable color and width slots,
   recent colors, favorite pens, two eraser modes.
-- **Lasso**: circle ink to select it, then drag the box to move it or its corner to resize it;
+- **Lasso**: circle ink, pictures, text boxes and tables to select them, then drag the box to move it, its corner to
+  resize it or its top handle to turn ink;
   tap it for cut, copy, duplicate and delete.
 - **Draw and hold** to turn a rough line, circle, rectangle or triangle into a clean shape.
 - **Apple Pencil** double-tap and squeeze (quick palette), two-finger tap undo, three-finger redo.

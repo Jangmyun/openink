@@ -58,6 +58,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
     /// Frames of an infinite note and what their tabs can do.
     var frames: [CanvasFrame] = []
     var frameActions = FrameActions()
+    /// The lasso moved or deleted pictures, text boxes and tables.
+    var onTransformObjects: ((LassoObjects, CGAffineTransform) -> Void)? = nil
+    var onDeleteObjects: ((LassoObjects) -> Void)? = nil
     var onChange: (PKDrawing) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -93,6 +96,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
         if DebugLaunch.ui == "lasso" {
             tools.select(.lasso)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { context.coordinator.lasso.debugRun() }
+        }
+        if DebugLaunch.ui == "lassoObjects" {
+            tools.select(.lasso)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { context.coordinator.lasso.debugRunObjects() }
         }
         #endif
 
@@ -161,6 +168,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.imageView.show(images, url: imageURL)
         container.tableLayer.show(tables, color: paper.isDark ? .white : .black)
         context.coordinator.tables = tables
+        context.coordinator.onTransformObjects = onTransformObjects
+        context.coordinator.onDeleteObjects = onDeleteObjects
+        context.coordinator.lasso.objectsChanged()
         context.coordinator.onOpenTable = onOpenTable
         context.coordinator.onMoveTable = onMoveTable
         context.coordinator.onTableMoved = onTableMoved
@@ -215,6 +225,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var onOpenTable: ((BlockID) -> Void)?
         var onMoveTable: ((BlockID, CGPoint) -> Void)?
         var onTableMoved: ((BlockID, CGPoint) -> Void)?
+        var onTransformObjects: ((LassoObjects, CGAffineTransform) -> Void)?
+        var onDeleteObjects: ((LassoObjects) -> Void)?
         /// The table being dragged: its id, where it started, and where the finger started (canvas points).
         private var tableDrag: (id: BlockID, origin: CGPoint, start: CGPoint)?
 
@@ -571,6 +583,19 @@ struct InfiniteCanvasView: UIViewRepresentable {
             lasso.canvas = container.canvas
             lasso.attach(to: container.lassoView)
             lassoRecognizer.lassoView = container.lassoView
+            lasso.objectFrames = { [weak self] in
+                guard let self else { return [] }
+                return images.map { (LassoObjectKind.image, $0.id, $0.frame) }
+                    + texts.map { (LassoObjectKind.text, $0.id, $0.frame) }
+                    + tables.map { (LassoObjectKind.table, $0.id, $0.frame) }
+            }
+            lasso.previewObjects = { [weak container] objects, transform in
+                container?.imageView.preview(objects.images, transform: transform)
+                container?.textLayer.preview(objects.texts, transform: transform)
+                container?.tableLayer.preview(objects.tables, transform: transform)
+            }
+            lasso.transformObjects = { [weak self] objects, transform in self?.onTransformObjects?(objects, transform) }
+            lasso.deleteObjects = { [weak self] objects in self?.onDeleteObjects?(objects) }
             tools.pasteInk = { [weak self] in self?.lasso.paste() }
             lassoRecognizer.isEnabled = false
             lassoRecognizer.cancelsTouchesInView = true

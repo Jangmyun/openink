@@ -70,6 +70,16 @@ final class TableLayerView: UIView {
         guard tables != self.tables || color != self.color else { return }
         self.tables = tables
         self.color = color
+        moving = nil
+        setNeedsDisplay()
+    }
+
+    /// Tables the lasso is dragging and where to: they move (not resize).
+    private var moving: (ids: Set<BlockID>, transform: CGAffineTransform)?
+
+    func preview(_ ids: Set<BlockID>, transform: CGAffineTransform?) {
+        guard !ids.isEmpty else { return }
+        moving = transform.map { (ids, $0) }
         setNeedsDisplay()
     }
 
@@ -82,7 +92,9 @@ final class TableLayerView: UIView {
     override func draw(_ rect: CGRect) {
         let region = CGRect(x: contentOffset.x / zoomScale, y: contentOffset.y / zoomScale,
                             width: bounds.width / zoomScale, height: bounds.height / zoomScale)
-        for table in tables where table.frame.intersects(region) {
+        for var table in tables {
+            if let moving, moving.ids.contains(table.id) { table.origin = table.origin.applying(moving.transform) }
+            guard table.frame.intersects(region) else { continue }
             table.draw(in: region, scale: zoomScale, color: color)
         }
     }

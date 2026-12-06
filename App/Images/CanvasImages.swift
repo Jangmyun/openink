@@ -44,6 +44,18 @@ final class ImageLayerView: UIView {
                 view.image = cache[image.file]
             }
             view.frame = image.frame
+            frames[image.id] = image.frame
+        }
+    }
+
+    private var frames: [BlockID: CGRect] = [:]
+
+    /// Shows `ids` moved by `transform` (canvas points) while the lasso drags
+    /// them; nil puts them back.
+    func preview(_ ids: Set<BlockID>, transform: CGAffineTransform?) {
+        for id in ids {
+            guard let view = views[id], let frame = frames[id] else { continue }
+            view.frame = transform.map { frame.applying($0) } ?? frame
         }
     }
 

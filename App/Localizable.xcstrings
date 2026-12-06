@@ -1285,6 +1285,26 @@
         }
       }
     },
+    "선택 항목 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Selection"
+          }
+        }
+      }
+    },
+    "선택 항목 이동": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Selection"
+          }
+        }
+      }
+    },
     "선택할 필기를 둘러싸세요": {
       "localizations": {
         "en": {

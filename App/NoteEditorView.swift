@@ -217,6 +217,20 @@ private struct NoteEditorContent: View {
                 document.endText(id)
             }
         }
+        if DebugLaunch.ui == "lassoObjects" {
+            // A picture and a text box among the ink, for the lasso to take along.
+            try? await Task.sleep(for: .milliseconds(1200))
+            let sample = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { context in
+                UIColor.systemTeal.setFill(); context.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
+            }
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            document.addImage(sample, at: CGPoint(x: center.x - 250, y: center.y + 220))
+            document.addText(at: CGPoint(x: center.x + 80, y: center.y + 200))
+            if let id = document.editingText {
+                document.changeText(id, to: "lasso text")
+                document.endText(id)
+            }
+        }
         if DebugLaunch.ui == "image" {
             try? await Task.sleep(for: .milliseconds(1200))
             let sample = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).image { context in
@@ -377,7 +391,9 @@ private struct NoteEditorContent: View {
                     },
                     delete: { document.deleteFrame($0) },
                     focus: { focus(frame: $0) }
-                )
+                ),
+                onTransformObjects: { document.transformObjects($0, by: $1) },
+                onDeleteObjects: { document.deleteObjects($0) }
             ) { drawing in
                 document.drawingChanged(drawing)
             }
