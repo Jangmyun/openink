@@ -5,12 +5,14 @@ import UIKit
 /// zoom. Each stroke becomes round-capped segments whose width follows the
 /// stroke's points. Inks whose look comes from a texture (pencil, crayon,
 /// watercolor) can't be drawn this way and are drawn as an image, in their
-/// place in the stroke order so overlaps stay right.
+/// place in the stroke order so overlaps stay right. Highlighter strokes are
+/// drawn as an image too: their chisel tip makes the width follow the pen's
+/// angle, and they're multiplied onto what's under them like on screen.
 enum VectorInk {
     /// Inks drawn as paths; the rest are rasterized.
     nonisolated static func isVector(_ ink: PKInk.InkType) -> Bool {
         switch ink {
-        case .pen, .monoline, .fountainPen, .marker: true
+        case .pen, .monoline, .fountainPen: true
         default: false
         }
     }
@@ -20,7 +22,10 @@ enum VectorInk {
     /// - Parameter dark: the ink is shown on dark paper (PencilKit inverts its colors there).
     nonisolated static func draw(_ drawing: PKDrawing, in region: CGRect, scale: CGFloat,
                                  context: CGContext, dark: Bool) {
+        // Consecutive strokes drawn as one image; highlighters are kept apart
+        // from other inks because they're blended differently.
         var raster: [PKStroke] = []
+        var rasterIsMarker = false
         func flushRaster() {
             guard !raster.isEmpty else { return }
             var image = UIImage()
@@ -28,7 +33,11 @@ enum VectorInk {
                 image = PKDrawing(strokes: raster).image(from: region, scale: scale * 3)
             }
             UIGraphicsPushContext(context)
-            image.draw(in: CGRect(x: 0, y: 0, width: region.width * scale, height: region.height * scale))
+            // A highlighter tints what's under it instead of covering it:
+            // multiplied on light paper, screened on dark paper.
+            let blend: CGBlendMode = rasterIsMarker ? (dark ? .screen : .multiply) : .normal
+            image.draw(in: CGRect(x: 0, y: 0, width: region.width * scale, height: region.height * scale),
+                       blendMode: blend, alpha: 1)
             UIGraphicsPopContext()
             raster = []
         }
@@ -37,6 +46,9 @@ enum VectorInk {
                 flushRaster()
                 draw(stroke, in: region, scale: scale, context: context, dark: dark)
             } else {
+                let isMarker = stroke.ink.inkType == .marker
+                if isMarker != rasterIsMarker { flushRaster() }
+                rasterIsMarker = isMarker
                 raster.append(stroke)
             }
         }
@@ -62,13 +74,13 @@ enum VectorInk {
             context.addPath(mask.cgPath)
             context.clip()
         }
-        // One transparency layer per stroke so a translucent stroke (highlighter)
-        // doesn't darken where its own segments overlap.
+        // One transparency layer per stroke so a translucent stroke doesn't
+        // darken where its own segments overlap.
         context.setAlpha(alpha * CGFloat(first.opacity))
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         context.setStrokeColor(color.withAlphaComponent(1).cgColor)
         context.setFillColor(color.withAlphaComponent(1).cgColor)
-        context.setLineCap(stroke.ink.inkType == .marker ? .square : .round)
+        context.setLineCap(.round)
         context.setLineJoin(.round)
         if points.count == 1 {
             let r = max(first.size.width, first.size.height) / 2

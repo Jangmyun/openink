@@ -102,7 +102,8 @@ last_verified: 2026-12-05
 - [x] Photos resize from any of the four corners (opposite corner fixed, proportions kept)
 - [x] Build with no warnings
 - [x] Contributor structure: AGENTS.md (the single entry for people and AI agents), document map, decision records, architecture and development guides, CONTRIBUTING, code of conduct, security policy, issue templates (4) and PR template, CI (Core tests, app build)
-- [x] PDF export draws ink as vector paths (pen, monoline, fountain pen, marker; pencil, crayon and watercolor stay images in stroke order); Cornell template now appears in exports
+- [x] PDF export draws ink as vector paths (pen, monoline, fountain pen; pencil, crayon and watercolor stay images in stroke order); Cornell template now appears in exports
+- [x] PDF export: highlighter keeps its see-through look (multiplied onto what's under it) and its chisel-tip thickness
 - [x] Stroke stress test (`-debugStress`): panning 60 fps at 50k strokes; opening is the bottleneck (decode). Notes now decode off the main thread
 - [x] Import images (0020): pick several images in the library's Import → one page note, a page per image (A4 in the first image's orientation)
 - [x] Import documents (0020): Word, PowerPoint, Excel, HTML (WebKit print), RTF and text (text print formatter) → PDF pages; presentations and spreadsheets on landscape A4. Checked on device: docx 2 pages, pptx 3 (one slide per page), xlsx 1, html 3, rtf 3, txt 1

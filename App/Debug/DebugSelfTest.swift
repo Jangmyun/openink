@@ -15,6 +15,62 @@ enum DebugSelfTest {
         if arguments.contains("-debugExport") { Task { await exportLibrary(library) } }
         if arguments.contains("-debugListFiles") { listFiles(library.store.directory) }
         if arguments.contains("-debugInkStats") { inkStats(library) }
+        if arguments.contains("-debugMarker") { markerLook() }
+    }
+
+    /// `-debugMarker`: draws a straight highlighter stroke with PencilKit
+    /// and with the PDF export's vector path, and logs the color at its
+    /// middle and its thickness for both, so the export can match the screen.
+    private static func markerLook() {
+        let size = 200
+        func measure(_ draw: (CGContext) -> Void) -> String {
+            var pixels = [UInt8](repeating: 255, count: size * size * 4)
+            pixels.withUnsafeMutableBytes { buffer in
+                guard let context = CGContext(data: buffer.baseAddress, width: size, height: size, bitsPerComponent: 8,
+                                              bytesPerRow: size * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                context.setFillColor(UIColor.white.cgColor)
+                context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+                context.translateBy(x: 0, y: CGFloat(size))
+                context.scaleBy(x: 1, y: -1)
+                draw(context)
+            }
+            func pixel(_ x: Int, _ y: Int) -> (Int, Int, Int) { let o = (y * size + x) * 4; return (Int(pixels[o]), Int(pixels[o + 1]), Int(pixels[o + 2])) }
+            let rows = (0..<size).filter { pixel(60, $0).2 < 245 }
+            let mid = pixel(60, 100), over = pixel(100, 100)
+            return "middle rgb \(mid.0),\(mid.1),\(mid.2) over black line \(over.0),\(over.1),\(over.2) thickness \(rows.count)"
+        }
+        let color = UIColor(red: 1, green: 0xE0 / 255, blue: 0x66 / 255, alpha: 1)
+        for width in [10.0, 18.0, 30.0] {
+            for azimuth in [0.0, CGFloat.pi / 2] {
+                let tool = PKInkingTool(.marker, color: color, width: width)
+                let points = (0...60).map { i in
+                    PKStrokePoint(location: CGPoint(x: 40 + Double(i) * 2, y: 100), timeOffset: Double(i) * 0.01,
+                                  size: CGSize(width: width, height: width), opacity: 1, force: 1, azimuth: azimuth, altitude: .pi / 2)
+                }
+                let stroke = PKStroke(ink: tool.ink, path: PKStrokePath(controlPoints: points, creationDate: Date()))
+                // A black line under the highlighter, to see whether it shows through.
+                let line = PKStroke(ink: PKInk(.monoline, color: .black), path: PKStrokePath(controlPoints: (0...40).map { i in
+                    PKStrokePoint(location: CGPoint(x: 100, y: 60 + Double(i) * 2), timeOffset: Double(i) * 0.01,
+                                  size: CGSize(width: 4, height: 4), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+                }, creationDate: Date()))
+                let drawing = PKDrawing(strokes: [line, stroke])
+                let region = CGRect(x: 0, y: 0, width: size, height: size)
+                let screen = measure { context in
+                    var image = UIImage()
+                    UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                        image = drawing.image(from: region, scale: 1)
+                    }
+                    UIGraphicsPushContext(context)
+                    image.draw(in: region)
+                    UIGraphicsPopContext()
+                }
+                let export = measure { VectorInk.draw(drawing, in: region, scale: 1, context: $0, dark: false) }
+                let p = Array(stroke.path)[30]
+                print(String(format: "[OpenInk] marker width %.0f azimuth %.2f point size %.1fx%.1f opacity %.2f | screen %@ | export %@",
+                             width, azimuth, p.size.width, p.size.height, p.opacity, screen, export))
+            }
+        }
     }
 
     /// Prints how each note's longest strokes were saved (tool, point size,
