@@ -1,7 +1,7 @@
 ---
 id: "0022"
 title: Function graphs, charts, diagrams and sticky notes as blocks
-status: proposed
+status: accepted
 date: 2026-12-06
 deciders: [Jangmyun]
 supersedes: []
@@ -11,7 +11,7 @@ supersedes: []
 
 ## Status
 
-proposed
+accepted (maintainer, 2026-12-06)
 
 ## Context
 
