@@ -36,7 +36,8 @@ Monetization and generative-AI features are out of scope ([0001](docs/decisions/
   with Swift Testing.
 - **Respect Swift 6 strict concurrency.** Fix isolation instead of silencing it; don't paper over it
   with `@unchecked Sendable`. If an escape hatch is truly needed, explain why in a comment.
-- **No new third-party dependencies.** There are none today. Propose one with a decision record.
+- **No new third-party dependencies.** The only one is SwiftMath, for math blocks ([0021](docs/decisions/0021-math-blocks.md)).
+  Propose any other with a decision record.
 - **Localize UI strings.** Korean is the UI source language; English lives in
   `App/Localizable.xcstrings`. SwiftUI literals are extracted automatically; strings passed as
   `String` (UIKit titles, enum labels, messages) must use `String(localized:)`. Add English for every

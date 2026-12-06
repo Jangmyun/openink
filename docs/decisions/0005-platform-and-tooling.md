@@ -14,5 +14,6 @@ deciders: [Jangmyun]
 - SwiftUI for the UI; UIKit where finer control is needed (canvas, gestures).
 - The Xcode project is generated from `project.yml` with XcodeGen. `*.xcodeproj` is not committed.
 - No third-party packages. Propose one with a new decision record if it is truly needed.
+  - Exception: SwiftMath for math blocks, by [0021](0021-math-blocks.md) (2026-12-06).
 - Personal settings such as the signing team ID stay out of the repository and are passed as build
   arguments (`DEVELOPMENT_TEAM=...`).
