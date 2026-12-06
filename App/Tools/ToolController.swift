@@ -151,7 +151,62 @@ final class ToolController {
     }
 
     var currentWidths: [CGFloat] {
-        ToolPalette.widths(for: settings.current, inkType: currentInk?.inkType ?? .pen)
+        currentInk?.widths ?? ToolPalette.widths(for: settings.current, inkType: currentInk?.inkType ?? .pen)
+    }
+
+    /// The selected width in points.
+    var currentWidth: CGFloat {
+        let widths = currentWidths
+        return widths.isEmpty ? 1 : widths[min(max(currentWidthIndex, 0), widths.count - 1)]
+    }
+
+    /// Widths a pen or highlighter can take, in points.
+    var currentWidthRange: ClosedRange<CGFloat> {
+        let type: PKInk.InkType = settings.current == .highlighter ? .marker : PKInk.InkType(currentInk?.inkType ?? .pen)
+        return type.validWidthRange
+    }
+
+    // MARK: Width slots (pen and highlighter)
+
+    /// Changes the width of slot `index` and draws with it.
+    func setWidth(_ index: Int, to width: CGFloat) {
+        let presets = currentWidths
+        let range = currentWidthRange
+        updateCurrentInk { ink in
+            var widths = ink.widths ?? presets
+            guard widths.indices.contains(index) else { return }
+            widths[index] = min(max(width, range.lowerBound), range.upperBound)
+            ink.widths = widths
+            ink.widthIndex = index
+        }
+    }
+
+    /// Appends a width slot and selects it. Returns its index, or nil when full.
+    @discardableResult
+    func addWidth(_ width: CGFloat) -> Int? {
+        let presets = currentWidths
+        let range = currentWidthRange
+        var added: Int?
+        updateCurrentInk { ink in
+            var widths = ink.widths ?? presets
+            guard widths.count < InkToolSettings.maxWidths else { return }
+            widths.append(min(max(width, range.lowerBound), range.upperBound))
+            ink.widths = widths
+            ink.widthIndex = widths.count - 1
+            added = widths.count - 1
+        }
+        return added
+    }
+
+    func removeWidth(_ index: Int) {
+        let presets = currentWidths
+        updateCurrentInk { ink in
+            var widths = ink.widths ?? presets
+            guard widths.count > 1, widths.indices.contains(index) else { return }
+            widths.remove(at: index)
+            ink.widths = widths
+            if ink.widthIndex >= index { ink.widthIndex = max(ink.widthIndex - 1, 0) }
+        }
     }
 
     /// The PencilKit tool for the current selection.
@@ -162,7 +217,8 @@ final class ToolController {
         case .pen, .highlighter:
             let ink = currentInk!
             let type: PKInk.InkType = settings.current == .highlighter ? .marker : PKInk.InkType(ink.inkType)
-            return PKInkingTool(type, color: UIColor(hexRGBA: ink.color) ?? .black, width: width)
+            let range = type.validWidthRange
+            return PKInkingTool(type, color: UIColor(hexRGBA: ink.color) ?? .black, width: min(max(width, range.lowerBound), range.upperBound))
         case .eraser:
             return settings.eraser.mode == .stroke ? PKEraserTool(.vector) : PKEraserTool(.bitmap, width: width)
         case .lasso:
@@ -174,12 +230,13 @@ final class ToolController {
 
     var canAddFavorite: Bool {
         guard let ink = currentInk, settings.favorites.count < ToolSettings.maxFavorites else { return false }
-        return !settings.favorites.contains { $0.matches(settings.current, ink) }
+        return !settings.favorites.contains { $0.matches(settings.current, ink, width: currentWidth) }
     }
 
     func addFavorite() {
         guard canAddFavorite, let ink = currentInk else { return }
-        settings.favorites.append(FavoritePen(tool: settings.current, inkType: ink.inkType, color: ink.color, widthIndex: ink.widthIndex))
+        settings.favorites.append(FavoritePen(tool: settings.current, inkType: ink.inkType, color: ink.color,
+                                              widthIndex: ink.widthIndex, width: currentWidth))
     }
 
     func removeFavorite(_ id: UUID) {
@@ -192,7 +249,7 @@ final class ToolController {
 
     func isCurrent(_ favorite: FavoritePen) -> Bool {
         guard let ink = currentInk else { return false }
-        return favorite.matches(settings.current, ink)
+        return favorite.matches(settings.current, ink, width: currentWidth)
     }
 
     func apply(_ favorite: FavoritePen) {
@@ -201,6 +258,18 @@ final class ToolController {
             ink.inkType = favorite.inkType
             ink.color = favorite.color
             ink.widthIndex = favorite.widthIndex
+            // The slot with the favorite's width, or one added for it.
+            if let width = favorite.width {
+                let tool: ToolKind = favorite.tool
+                var widths = ink.widths ?? ToolPalette.widths(for: tool, inkType: ink.inkType)
+                if let index = widths.firstIndex(where: { abs($0 - width) < 0.01 }) {
+                    ink.widthIndex = index
+                } else if widths.count < InkToolSettings.maxWidths {
+                    widths.append(width)
+                    ink.widths = widths
+                    ink.widthIndex = widths.count - 1
+                }
+            }
         }
         switch favorite.tool {
         case .pen: apply(&settings.pen)

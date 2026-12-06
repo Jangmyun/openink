@@ -26,6 +26,8 @@ struct ToolBarView: View {
     @State private var colorEdit: ColorEdit?
     /// Slot created by the "+" picker that is still open.
     @State private var addedSlot: Int?
+    /// Which width slot's editor is open.
+    @State private var widthEdit: Int?
 
     private var isVertical: Bool { axis == .vertical }
     private var stack: AnyLayout {
@@ -190,6 +192,9 @@ struct ToolBarView: View {
         case "colorAdd":
             if tools.current != .pen && tools.current != .highlighter { tools.select(.pen) }
             colorEdit = .add
+        case "widthEdit":
+            if tools.current != .pen && tools.current != .highlighter { tools.select(.pen) }
+            widthEdit = tools.currentWidthIndex
         case "penTypes":
             tools.select(.pen)
             showsPenTypes = true
@@ -485,27 +490,90 @@ struct ToolBarView: View {
             .padding(1)
     }
 
+    /// The tool's width slots. Tapping one draws with it; tapping the one in
+    /// use opens its width editor (pen and highlighter), and "+" adds a slot.
     private var widthChips: some View {
         let widths = tools.currentWidths
+        let editable = tools.currentInk != nil
         return group {
             ForEach(widths.indices, id: \.self) { index in
+                let selected = tools.currentWidthIndex == index
                 Button {
-                    tools.setWidthIndex(index)
+                    if selected, editable {
+                        widthEdit = index
+                    } else {
+                        tools.setWidthIndex(index)
+                    }
                 } label: {
                     Circle()
                         .fill(.primary)
-                        .frame(width: dotSize(index), height: dotSize(index))
+                        .frame(width: dotSize(widths[index]), height: dotSize(widths[index]))
                         .frame(width: 34, height: 34)
-                        .background(tools.currentWidthIndex == index ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
+                        .background(selected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel([String(localized: "가늘게"), String(localized: "보통"), String(localized: "굵게")][min(index, 2)])
-                .accessibilityAddTraits(tools.currentWidthIndex == index ? .isSelected : [])
+                .accessibilityLabel(String(localized: "두께 \(String(format: "%.1f", widths[index]))"))
+                .accessibilityHint(selected && editable ? String(localized: "다시 누르면 두께를 바꿉니다") : "")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .popover(isPresented: widthBinding(index)) {
+                    widthEditor(for: index)
+                }
+            }
+
+            if editable, widths.count < InkToolSettings.maxWidths {
+                Button {
+                    let range = tools.currentWidthRange
+                    let next = min((widths.max() ?? 2) * 1.5, range.upperBound)
+                    if let index = tools.addWidth(next) { widthEdit = index }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22)
+                        .overlay(Circle().strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5])))
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("두께 추가")
             }
         }
     }
 
-    private func dotSize(_ index: Int) -> CGFloat { [5, 9, 14][min(index, 2)] }
+    private func widthBinding(_ index: Int) -> Binding<Bool> {
+        Binding(
+            get: { widthEdit == index },
+            set: { if !$0, widthEdit == index { widthEdit = nil } }
+        )
+    }
+
+    private func widthEditor(for index: Int) -> some View {
+        let widths = tools.currentWidths
+        let width = widths.indices.contains(index) ? widths[index] : tools.currentWidth
+        let ink = tools.currentInk
+        return WidthEditorView(
+            width: width,
+            range: tools.currentWidthRange,
+            color: Color(uiColor: displayColor(ink?.color ?? "#000000FF")),
+            highlighter: tools.current == .highlighter,
+            darkPaper: paper.isDark,
+            canDelete: widths.count > 1,
+            onChange: { tools.setWidth(index, to: $0) },
+            onDelete: {
+                tools.removeWidth(index)
+                widthEdit = nil
+            },
+            onDone: { widthEdit = nil }
+        )
+    }
+
+    /// A dot that grows with the width, within what fits the bar.
+    private func dotSize(_ width: CGFloat) -> CGFloat {
+        let range = tools.currentInk == nil ? (CGFloat(4)...CGFloat(60)) : tools.currentWidthRange
+        // Log scale: thin widths differ as visibly as thick ones.
+        let low = log(max(range.lowerBound, 0.1)), high = log(max(range.upperBound, 0.2))
+        let t = (log(max(width, 0.1)) - low) / max(high - low, 0.001)
+        return 4 + 16 * min(max(t, 0), 1)
+    }
 
     /// PencilKit shows ink inverted on dark paper; preview it the same way.
     private func displayColor(_ hex: String) -> UIColor {

@@ -47,14 +47,17 @@ struct InkToolSettings: Codable, Equatable {
     var inkType: InkTool
     /// sRGB hex, "#RRGGBBAA".
     var color: String
-    /// Index into the tool's width presets.
+    /// Index into the tool's widths.
     var widthIndex: Int
+    /// The user's width slots in points; nil until edited (then the presets for the ink apply).
+    var widths: [CGFloat]?
     /// The user's color slots shown in the bar.
     var swatches: [String]
     /// Colors recently drawn with, newest first.
     var recent: [String] = []
 
     static let maxSwatches = 8
+    static let maxWidths = 6
     static let maxRecent = 10
 
     init(inkType: InkTool, color: String, widthIndex: Int, swatches: [String]) {
@@ -64,7 +67,7 @@ struct InkToolSettings: Codable, Equatable {
         self.swatches = swatches
     }
 
-    private enum CodingKeys: String, CodingKey { case inkType, color, widthIndex, swatches, recent }
+    private enum CodingKeys: String, CodingKey { case inkType, color, widthIndex, widths, swatches, recent }
 
     // Older settings have no swatches or recents; default them per tool.
     init(from decoder: Decoder) throws {
@@ -72,6 +75,7 @@ struct InkToolSettings: Codable, Equatable {
         inkType = try c.decode(InkTool.self, forKey: .inkType)
         color = try c.decode(String.self, forKey: .color)
         widthIndex = try c.decode(Int.self, forKey: .widthIndex)
+        widths = try c.decodeIfPresent([CGFloat].self, forKey: .widths)
         let defaults = inkType == .marker ? ToolPalette.highlighterDefaults : ToolPalette.penDefaults
         swatches = try c.decodeIfPresent([String].self, forKey: .swatches) ?? defaults
         recent = try c.decodeIfPresent([String].self, forKey: .recent) ?? []
@@ -98,9 +102,12 @@ struct FavoritePen: Codable, Equatable, Identifiable {
     var inkType: InkTool
     var color: String
     var widthIndex: Int
+    /// The width in points (width slots can be edited, so the index alone may drift).
+    var width: CGFloat?
 
-    func matches(_ tool: ToolKind, _ ink: InkToolSettings) -> Bool {
-        self.tool == tool && inkType == ink.inkType && color == ink.color && widthIndex == ink.widthIndex
+    func matches(_ tool: ToolKind, _ ink: InkToolSettings, width current: CGFloat) -> Bool {
+        self.tool == tool && inkType == ink.inkType && color == ink.color
+            && (width.map { abs($0 - current) < 0.01 } ?? (widthIndex == ink.widthIndex))
     }
 }
 

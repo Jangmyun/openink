@@ -18,7 +18,7 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **PDF**: write on imported PDFs (tiled, sharp at any zoom); its text is searchable,
   its table of contents is in the page menu, and blank pages can go between its pages.
 - **Zoom window** for writing small, a **minimap** for infinite notes, and **find in note**.
-- **Pens**: ballpoint, fountain pen, pencil, fineliner and highlighter, editable color slots,
+- **Pens**: ballpoint, fountain pen, pencil, fineliner and highlighter, editable color and width slots,
   recent colors, favorite pens, two eraser modes.
 - **Draw and hold** to turn a rough line, circle, rectangle or triangle into a clean shape.
 - **Apple Pencil** double-tap and squeeze (quick palette), two-finger tap undo, three-finger redo.

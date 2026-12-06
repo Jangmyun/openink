@@ -505,6 +505,16 @@
         }
       }
     },
+    "다시 누르면 두께를 바꿉니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap again to change the width"
+          }
+        }
+      }
+    },
     "다시 누르면 색을 바꿉니다": {
       "localizations": {
         "en": {
@@ -571,6 +581,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Two-Finger Tap to Undo · Three-Finger Tap to Redo"
+          }
+        }
+      }
+    },
+    "두께": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Width"
+          }
+        }
+      }
+    },
+    "두께 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Width %@"
+          }
+        }
+      }
+    },
+    "두께 추가": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Width"
           }
         }
       }
@@ -1572,6 +1612,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This note is in Recently Deleted. You can restore it from the library."
+          }
+        }
+      }
+    },
+    "이 두께 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete This Width"
           }
         }
       }
