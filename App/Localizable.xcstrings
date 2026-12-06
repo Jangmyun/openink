@@ -414,12 +414,22 @@
         }
       }
     },
-    "나란히 보기 닫기": {
+    "나란히 보기 너비": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close Side by Side"
+            "value": "Side by Side Width"
+          }
+        }
+      }
+    },
+    "나란히 보기 해제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit Side by Side"
           }
         }
       }
@@ -1566,16 +1576,6 @@
         }
       }
     },
-    "오른쪽에 나란히 열기": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open on the Right"
-          }
-        }
-      }
-    },
     "오른쪽으로": {
       "localizations": {
         "en": {
@@ -1652,6 +1652,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saved on this device only"
+          }
+        }
+      }
+    },
+    "이 노트 닫기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close This Note"
           }
         }
       }
@@ -1965,6 +1975,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Paper Settings"
+          }
+        }
+      }
+    },
+    "좌우 바꾸기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swap Sides"
           }
         }
       }
@@ -2779,6 +2799,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add Row"
+          }
+        }
+      }
+    },
+    "현재 탭과 나란히 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side by Side with Current Tab"
           }
         }
       }

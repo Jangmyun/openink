@@ -170,7 +170,7 @@ struct LibraryView: View {
                 let others = library.notes.filter { $0.id != note.id }.prefix(2).map(\.id)
                 for id in others { tabs.open(id) }
                 tabs.open(note.id)
-                if DebugLaunch.ui == "split", let other = others.first { tabs.showBeside(other) }
+                if DebugLaunch.ui == "split", let other = others.first { tabs.split(with: other) }
             }
         } else if DebugLaunch.openFirstNote, !showsNotes, let first = library.notes.first {
             try? await Task.sleep(for: .milliseconds(800))
@@ -179,12 +179,12 @@ struct LibraryView: View {
                   library.notes.contains(where: { $0.id == id }), !library.openNotes.contains(id) {
             // Notes open in other windows aren't brought back as tabs here.
             let existing = Set(library.notes.map(\.id)).subtracting(library.openNotes)
-            if let restoredTabs { tabs.restore(restoredTabs, existing: existing) }
+            if let restoredTabs { tabs = OpenTabs.restored(restoredTabs, existing: existing) }
             tabs.open(id)
             showsNotes = true
         } else if let restoredTabs {
             // Back to the library with tabs still open.
-            tabs.restore(restoredTabs, existing: Set(library.notes.map(\.id)).subtracting(library.openNotes))
+            tabs = OpenTabs.restored(restoredTabs, existing: Set(library.notes.map(\.id)).subtracting(library.openNotes))
         }
     }
 
@@ -234,7 +234,7 @@ struct LibraryView: View {
     /// The note beside the one already open, side by side.
     private func openBeside(_ id: UUID) {
         guard let left = tabs.left, left != id else { return open(id) }
-        tabs.showBeside(id)
+        tabs.split(with: id)
         withAnimation { showsNotes = true }
     }
 
