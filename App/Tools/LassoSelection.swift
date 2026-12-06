@@ -335,16 +335,30 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
         box?.contains(point) ?? false
     }
 
+    /// The selection box takes touches (finger or pencil); drawing a lasso
+    /// comes from `LassoRecognizer` on the canvas, which knows the touch type.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if onHandle(point) || insideBox(point) { return self }
-        guard isLassoActive else { return nil }
-        let pencil = event?.allTouches?.contains { $0.type == .pencil } ?? false
-        return pencil || allowsFinger ? self : nil
+        onHandle(point) || insideBox(point) ? self : nil
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard mode == nil, let touch = touches.first else { return }
-        let point = touch.location(in: self)
+        guard let touch = touches.first else { return }
+        began(at: touch.location(in: self))
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = touches.first else { return }
+        moved(to: touch.location(in: self))
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { ended() }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { cancelled() }
+
+    /// A touch starts at `point` (this view's coordinates): on the handle it
+    /// resizes, in the box it moves, elsewhere it draws a new lasso.
+    func began(at point: CGPoint) {
+        guard mode == nil else { return }
         start = point
         isDragging = false
         if onHandle(point) {
@@ -359,9 +373,8 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
         }
     }
 
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let mode, let touch = touches.first else { return }
-        let point = touch.location(in: self)
+    func moved(to point: CGPoint) {
+        guard let mode else { return }
         switch mode {
         case .lasso:
             let p = canvasPoint(point)
@@ -394,7 +407,7 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
             .concatenating(CGAffineTransform(translationX: anchor.x, y: anchor.y))
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+    func ended() {
         guard let mode else { return }
         self.mode = nil
         switch mode {
@@ -414,7 +427,7 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
         }
     }
 
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+    func cancelled() {
         guard let mode else { return }
         self.mode = nil
         if mode == .lasso {
@@ -433,5 +446,37 @@ final class LassoView: UIView, @preconcurrency UIEditMenuInteractionDelegate {
             UIAction(title: String(localized: "복제"), image: UIImage(systemName: "plus.square.on.square")) { [weak self] _ in self?.onDuplicate?() },
             UIAction(title: String(localized: "삭제"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.onDelete?() },
         ])
+    }
+}
+
+/// Draws the lasso on the canvas while the lasso tool is selected: pencil
+/// touches (and finger ones when finger drawing is on), one at a time, handed
+/// to the `LassoView`. PencilKit's own drawing gesture is off meanwhile.
+final class LassoRecognizer: UIGestureRecognizer {
+    weak var lassoView: LassoView?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard state == .possible, touches.count == 1, let touch = touches.first, let lassoView else {
+            for touch in touches { ignore(touch, for: event) }
+            return
+        }
+        lassoView.began(at: touch.location(in: lassoView))
+        state = .began
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let touch = touches.first, let lassoView else { return }
+        lassoView.moved(to: touch.location(in: lassoView))
+        state = .changed
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        lassoView?.ended()
+        state = .ended
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        lassoView?.cancelled()
+        state = .cancelled
     }
 }

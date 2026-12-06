@@ -132,6 +132,12 @@ struct InfiniteCanvasView: UIViewRepresentable {
         if !lassoActive, container.lassoView.isLassoActive { context.coordinator.lasso.clear() }
         container.lassoView.isLassoActive = lassoActive
         container.lassoView.allowsFinger = AppSettings.shared.fingerDrawing
+        var lassoFinger = AppSettings.shared.fingerDrawing
+        #if DEBUG
+        // UI tests touch with a finger only: `-debugFingerLasso` lets it draw the lasso (settings untouched).
+        if ProcessInfo.processInfo.arguments.contains("-debugFingerLasso") { lassoFinger = true }
+        #endif
+        context.coordinator.configureLasso(active: lassoActive, finger: lassoFinger, canvas: container.canvas)
         context.coordinator.onZoom = onZoom
         if context.coordinator.minimap !== minimap {
             context.coordinator.minimap = minimap
@@ -529,9 +535,41 @@ struct InfiniteCanvasView: UIViewRepresentable {
         /// Set while a lasso edit replaces the drawing, so the selection stays.
         private var committingLasso = false
 
+        private let lassoRecognizer = LassoRecognizer(target: nil, action: nil)
+        /// The canvas's scrolling settings from before the lasso tool changed them.
+        private var scrollTouchTypes: [NSNumber]?
+        private var scrollMinimumTouches = 1
+
+        /// With the lasso tool, the pencil (and a finger with finger drawing) draws
+        /// OpenInk's lasso instead of PencilKit's, and doesn't scroll.
+        func configureLasso(active: Bool, finger: Bool, canvas: PKCanvasView) {
+            let pan = canvas.panGestureRecognizer
+            if active {
+                if scrollTouchTypes == nil {
+                    scrollTouchTypes = pan.allowedTouchTypes
+                    scrollMinimumTouches = pan.minimumNumberOfTouches
+                }
+                lassoRecognizer.allowedTouchTypes = finger
+                    ? [NSNumber(value: UITouch.TouchType.pencil.rawValue), NSNumber(value: UITouch.TouchType.direct.rawValue)]
+                    : [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+                pan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+                pan.minimumNumberOfTouches = finger ? 2 : scrollMinimumTouches
+            } else if let types = scrollTouchTypes {
+                pan.allowedTouchTypes = types
+                pan.minimumNumberOfTouches = scrollMinimumTouches
+                scrollTouchTypes = nil
+            }
+            lassoRecognizer.isEnabled = active
+            if canvas.drawingGestureRecognizer.isEnabled == active { canvas.drawingGestureRecognizer.isEnabled = !active }
+        }
+
         func installLasso(on container: CanvasContainerView) {
             lasso.canvas = container.canvas
             lasso.attach(to: container.lassoView)
+            lassoRecognizer.lassoView = container.lassoView
+            lassoRecognizer.isEnabled = false
+            lassoRecognizer.cancelsTouchesInView = true
+            container.canvas.addGestureRecognizer(lassoRecognizer)
             lasso.commit = { [weak self, weak container] drawing, previous in
                 guard let self, let canvas = container?.canvas else { return }
                 self.committingLasso = true

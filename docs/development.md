@@ -84,6 +84,7 @@ Sample note titles are Korean (`회의 메모`, `샘플 강의자료`, `강의 �
 | `-debugStress <count>` | With `-sampleLibrary`: add a note `스트레스 <count>` with that many handwriting-like strokes; with `-debugOpen "스트레스 <count>" -debugUI stress` it logs open time, memory, and frame times while panning and zooming (`[OpenInk] stress …`) |
 | `-debugOCR` | Log handwriting recognition for the library |
 | `-debugListFiles` | Log every file in the library folder with size and iCloud upload state (read-only) |
+| `-debugFingerLasso` | A finger draws the lasso too (UI tests can't touch with a pencil); settings untouched |
 | `-debugWidths` | Log the width PencilKit keeps for each requested pen width (0.5–6 pt in 0.1 steps) and each ink's valid range |
 | `-debugMarker` | Log a highlighter stroke's color, thickness and see-through look on screen and in the PDF export, side by side (`[OpenInk] marker …`) |
 | `-debugExport` | Export every note as PDF and PNG to the app's `tmp/DebugExport` |
