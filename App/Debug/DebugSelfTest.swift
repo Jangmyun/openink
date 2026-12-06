@@ -668,6 +668,8 @@ enum DebugSelfTest {
         let region = CGRect(x: 0, y: 0, width: 200, height: 400)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
+        // 8 bits per channel: on a wide-color screen the default is 16-bit, which the byte reads below don't expect.
+        format.preferredRange = .standard
         let image = UIGraphicsImageRenderer(size: region.size, format: format).image { context in
             UIColor.white.setFill()
             context.fill(CGRect(origin: .zero, size: region.size))
@@ -677,10 +679,27 @@ enum DebugSelfTest {
             print("[OpenInk] selftest vector ink FAIL: no image")
             return
         }
-        func blue(_ x: Int, _ y: Int) -> Int { Int(bytes[y * cg.bytesPerRow + x * (cg.bitsPerPixel / 8) + 2]) }
+        // The highlighter as PencilKit shows it on screen, for comparison.
+        let screen = UIGraphicsImageRenderer(size: region.size, format: format).image { _ in
+            UIColor.white.setFill()
+            UIRectFill(CGRect(origin: .zero, size: region.size))
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                PKDrawing(strokes: [cross]).image(from: region, scale: 1).draw(at: .zero)
+            }
+        }
+        guard let screenCG = screen.cgImage, let screenData = screenCG.dataProvider?.data,
+              let screenBytes = CFDataGetBytePtr(screenData) else { return }
+        // Blue is the first byte in little-endian (BGRA) images, the third in RGBA ones.
+        func blueOffset(_ image: CGImage) -> Int { image.byteOrderInfo == .order32Little ? 0 : 2 }
+        func blue(_ x: Int, _ y: Int) -> Int { Int(bytes[y * cg.bytesPerRow + x * (cg.bitsPerPixel / 8) + blueOffset(cg)]) }
+        func screenBlue(_ x: Int, _ y: Int) -> Int {
+            Int(screenBytes[y * screenCG.bytesPerRow + x * (screenCG.bitsPerPixel / 8) + blueOffset(screenCG)])
+        }
         let overlap = blue(100, 100), single = blue(60, 60), kept = blue(50, 300), cut = blue(150, 300)
-        let ok = abs(overlap - single) <= 3 && single < 200 && kept < 60 && cut > 240
-        print("[OpenInk] selftest vector ink \(ok ? "PASS" : "FAIL"): highlighter overlap \(overlap) vs single \(single), mask kept \(kept) cut \(cut)")
+        let onScreen = (overlap: screenBlue(100, 100), single: screenBlue(60, 60))
+        // Highlighter as on screen (where it crosses itself too); erased part of the pen line stays cut.
+        let ok = abs(overlap - onScreen.overlap) <= 8 && abs(single - onScreen.single) <= 8 && single < 200 && kept < 60 && cut > 240
+        print("[OpenInk] selftest vector ink \(ok ? "PASS" : "FAIL"): highlighter single \(single) (screen \(onScreen.single)), overlap \(overlap) (screen \(onScreen.overlap)), mask kept \(kept) cut \(cut)")
     }
 
     /// Each corner handle resizes with the opposite corner fixed.
