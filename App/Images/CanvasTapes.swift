@@ -140,10 +140,21 @@ final class TapeLayerView: UIView {
 
 /// Draws cover tape with the tape tool: pencil touches (and finger ones with
 /// finger drawing), one at a time. A tap (no movement) toggles the tape under it.
+/// Holding still mid-stroke snaps it to a shape, like the pens; moving on
+/// then sizes the shape until the touch lifts.
 final class TapeRecognizer: UIGestureRecognizer {
     /// Canvas points of the touch so far.
     var onMove: (([CGPoint]) -> Void)?
     var onEnd: (([CGPoint]) -> Void)?
+    /// Held still: the stroke's canvas points and where it's held. Return true if a shape took over.
+    var onHold: (([CGPoint], CGPoint) -> Bool)?
+    /// After a snap: the touch moved (canvas point), lifted, or was cancelled.
+    var onAdjust: ((CGPoint) -> Void)?
+    var onAdjustEnded: (() -> Void)?
+    var onAdjustCancelled: (() -> Void)?
+    private var holdTimer: Timer?
+    private var anchor: CGPoint = .zero
+    private var snapped = false
     /// A tap's canvas point, and whether the pencil made it.
     var onTap: ((CGPoint, Bool) -> Void)?
     /// Converts a point in the canvas's container to canvas coordinates.
@@ -162,13 +173,32 @@ final class TapeRecognizer: UIGestureRecognizer {
         pencil = touch.type == .pencil
         points = [toCanvas(start)]
         moved = false
+        snapped = false
+        restartHold(at: start)
         state = .began
+    }
+
+    private func restartHold(at location: CGPoint) {
+        anchor = location
+        holdTimer?.invalidate()
+        holdTimer = Timer.scheduledTimer(withTimeInterval: HoldToSnapRecognizer.holdDuration, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.moved, !self.snapped else { return }
+                self.snapped = self.onHold?(self.points, self.toCanvas(self.anchor)) ?? false
+            }
+        }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch = touches.first, let view = view?.superview else { return }
         let location = touch.location(in: view)
+        state = .changed
+        if snapped {
+            onAdjust?(toCanvas(location))
+            return
+        }
         if !moved, hypot(location.x - start.x, location.y - start.y) > 6 { moved = true }
+        if hypot(location.x - anchor.x, location.y - anchor.y) > 4 { restartHold(at: location) }
         for coalesced in event.coalescedTouches(for: touch) ?? [touch] {
             points.append(toCanvas(coalesced.location(in: view)))
         }
@@ -177,19 +207,29 @@ final class TapeRecognizer: UIGestureRecognizer {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        holdTimer?.invalidate()
+        if snapped {
+            onAdjustEnded?()
+            state = .ended
+            return
+        }
         if moved { onEnd?(points) } else if let first = points.first { onTap?(first, pencil) }
         onMove?([])
         state = .ended
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        holdTimer?.invalidate()
+        if snapped { onAdjustCancelled?() }
         onMove?([])
         state = .cancelled
     }
 
     override func reset() {
+        holdTimer?.invalidate()
         points = []
         moved = false
+        snapped = false
     }
 }
 

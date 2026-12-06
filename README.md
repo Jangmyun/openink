@@ -21,7 +21,7 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Pens**: ballpoint, fountain pen, pencil, fineliner and highlighter, editable color and width slots,
   recent colors, favorite pens, two eraser modes.
 - **Cover tape** for self-testing: draw an opaque band over an answer, tap it to reveal or cover it again;
-  cover or reveal every tape at once. Exports print covered tapes, for a quiz.
+  cover or reveal every tape at once; draw and hold for a straight band or a shape, as with the pens. Exports print covered tapes, for a quiz.
 - **Lasso**: circle ink, pictures, text boxes and tables to select them, then drag the box to move it, its corner to
   resize it or its top handle to turn ink;
   tap it for cut, copy, duplicate and delete.

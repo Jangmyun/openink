@@ -30,6 +30,7 @@ kept above everything (pictures, PDFs, formulas), and a new PencilKit ink type d
 - Each tape stroke is its own block, `tape`: its points (relative to the block), width, color and
   whether it's revealed. Drawn by OpenInk, not PencilKit. Notes with tape are **format version 5**
   (the version 0022 introduced; no released build reads 5 yet, so no further bump).
+- Draw and hold snaps a tape to a line or shape, as with the pens.
 - The eraser removes tapes it touches; the lasso moves them; undo covers drawing, toggling and
   erasing.
 - Exports (PDF/PNG) show tapes as they are on screen: covered tapes print as tape, for printing a

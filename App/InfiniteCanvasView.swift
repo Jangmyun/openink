@@ -114,6 +114,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
             tools.select(.lasso)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { context.coordinator.lasso.debugRun() }
         }
+        if DebugLaunch.ui == "tapeShape" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.debugTapeShapes() }
+        }
         if DebugLaunch.ui == "tapeLasso" {
             // Everything on screen selected, for a touch test that drags the box.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugSelectVisible() }
@@ -691,6 +694,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
         private let tapeRecognizer = TapeRecognizer(target: nil, action: nil)
         let eraserWatcher = EraserWatcher(target: nil, action: nil)
+        /// A tape snapped to a shape while the touch is still down.
+        private var tapeShape: (original: RecognizedShape, current: RecognizedShape, hold: Point)?
+
+        private func showTapeShape(_ shape: RecognizedShape, in container: CanvasContainerView) {
+            let outline = ShapeRecognizer.outline(of: shape).map { CGPoint(x: $0.x, y: $0.y) }
+            container.tapeLayer.drawLive(outline, width: tools.currentWidth, color: tools.currentInk?.color ?? TapeContent.colors[0])
+        }
 
         func installTape(on container: CanvasContainerView) {
             let toCanvas: (CGPoint) -> CGPoint = { [weak container] point in
@@ -710,6 +720,34 @@ struct InfiniteCanvasView: UIViewRepresentable {
             tapeRecognizer.onTap = { [weak self] point, pencil in
                 guard let self, pencil, let tape = tapes.last(where: { $0.contains(point) }) else { return }
                 onToggleTape?(tape.id)
+            }
+            // Hold still mid-stroke for a shape, as with the pens.
+            tapeRecognizer.onHold = { [weak self, weak container] points, hold in
+                guard let self, let container, AppSettings.shared.shapeSnapping,
+                      let shape = ShapeRecognizer.recognize(points.map { Point(x: $0.x, y: $0.y) }) else { return false }
+                let at = Point(x: hold.x, y: hold.y)
+                tapeShape = (shape, shape, at)
+                showTapeShape(shape, in: container)
+                let zoom = container.canvas.zoomScale
+                feedback.alignmentOccurred(at: CGPoint(x: hold.x * zoom, y: hold.y * zoom))
+                return true
+            }
+            tapeRecognizer.onAdjust = { [weak self, weak container] point in
+                guard let self, let container, var live = tapeShape else { return }
+                live.current = live.original.dragged(from: live.hold, to: Point(x: point.x, y: point.y))
+                tapeShape = live
+                showTapeShape(live.current, in: container)
+            }
+            tapeRecognizer.onAdjustEnded = { [weak self, weak container] in
+                guard let self, let live = tapeShape else { return }
+                tapeShape = nil
+                container?.tapeLayer.drawLive(nil, width: 0, color: "")
+                let outline = ShapeRecognizer.outline(of: live.current).map { CGPoint(x: $0.x, y: $0.y) }
+                onAddTape?(outline, tools.currentWidth, tools.currentInk?.color ?? TapeContent.colors[0])
+            }
+            tapeRecognizer.onAdjustCancelled = { [weak self, weak container] in
+                self?.tapeShape = nil
+                container?.tapeLayer.drawLive(nil, width: 0, color: "")
             }
             tapeRecognizer.isEnabled = false
             tapeRecognizer.cancelsTouchesInView = true
@@ -733,6 +771,26 @@ struct InfiniteCanvasView: UIViewRepresentable {
             }
             container.canvas.addGestureRecognizer(eraserWatcher)
         }
+
+        #if DEBUG
+        /// `-debugUI tapeShape`: a wobbly circle and a wobbly line drawn with
+        /// tape and held, through the same callbacks a touch uses.
+        func debugTapeShapes() {
+            guard let canvas = container?.canvas else { return }
+            let c = canvas.visibleCenter
+            let circle = (0...60).map { i -> CGPoint in
+                let a = Double(i) / 60 * 2 * .pi, r = 110 + 7 * sin(Double(i) * 1.7)
+                return CGPoint(x: c.x - 300 + r * cos(a), y: c.y - 180 + r * sin(a))
+            }
+            let line = (0...40).map { i in CGPoint(x: c.x + 50 + Double(i) * 8, y: c.y - 250 + 6 * sin(Double(i))) }
+            for points in [circle, line] {
+                guard tapeRecognizer.onHold?(points, points.last!) == true else { print("[OpenInk] tape shape FAIL: no shape"); continue }
+                tapeRecognizer.onAdjust?(CGPoint(x: points.last!.x + 20, y: points.last!.y))
+                tapeRecognizer.onAdjustEnded?()
+            }
+            print("[OpenInk] tape shape: \(tapes.count) tapes")
+        }
+        #endif
 
         func installLasso(on container: CanvasContainerView) {
             lasso.canvas = container.canvas
