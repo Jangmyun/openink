@@ -1115,6 +1115,16 @@
         }
       }
     },
+    "붙여넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste"
+          }
+        }
+      }
+    },
     "사진": {
       "localizations": {
         "en": {
@@ -2809,6 +2819,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Writing"
+          }
+        }
+      }
+    },
+    "필기 붙여넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste Ink"
           }
         }
       }

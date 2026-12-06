@@ -516,6 +516,11 @@ private struct NoteEditorContent: View {
                     Button { excerpting = true } label: {
                         Label("영역 발췌 (이미지로 복사)", systemImage: "crop")
                     }
+                    if LassoController.canPaste {
+                        Button { tools.pasteInk?() } label: {
+                            Label("필기 붙여넣기", systemImage: "doc.on.clipboard")
+                        }
+                    }
                     Button { pasteImage() } label: {
                         Label("이미지 붙여넣기", systemImage: "doc.on.clipboard")
                     }

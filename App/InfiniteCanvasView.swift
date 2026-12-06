@@ -567,6 +567,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
             lasso.canvas = container.canvas
             lasso.attach(to: container.lassoView)
             lassoRecognizer.lassoView = container.lassoView
+            tools.pasteInk = { [weak self] in self?.lasso.paste() }
             lassoRecognizer.isEnabled = false
             lassoRecognizer.cancelsTouchesInView = true
             container.canvas.addGestureRecognizer(lassoRecognizer)

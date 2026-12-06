@@ -14,6 +14,8 @@ final class ToolController {
     private(set) var canUndo = false
     private(set) var canRedo = false
 
+    /// Pastes ink copied with the lasso into the middle of the screen (set by the canvas).
+    @ObservationIgnored var pasteInk: (() -> Void)?
     @ObservationIgnored weak var canvas: PKCanvasView? {
         didSet { canvas?.isRulerActive = isRulerActive }
     }

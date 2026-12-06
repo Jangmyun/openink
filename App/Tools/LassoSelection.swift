@@ -42,6 +42,7 @@ final class LassoController {
         }
         view.onDuplicate = { [weak self] in self?.duplicate() }
         view.onDelete = { [weak self] in self?.delete() }
+        view.onPaste = { [weak self] point in self?.paste(at: point) }
     }
 
     func clear() {
@@ -180,9 +181,33 @@ final class LassoController {
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
             image = drawing.image(from: rect.insetBy(dx: -8, dy: -8), scale: 2)
         }
-        var item: [String: Any] = ["com.apple.drawing": drawing.dataRepresentation()]
+        // OpenInk's own type (not PencilKit's), so pasting goes through `paste`
+        // and the pasted ink gets the same box; a picture for other apps.
+        var item: [String: Any] = [Self.inkType: drawing.dataRepresentation()]
         if let png = image.pngData() { item[UTType.png.identifier] = png }
         UIPasteboard.general.items = [item]
+    }
+
+    /// Pasteboard type of copied ink.
+    static let inkType = "io.github.jangmyun.openink.ink"
+
+    static var canPaste: Bool { UIPasteboard.general.contains(pasteboardTypes: [inkType]) }
+
+    /// Pastes copied ink centered on `point` (canvas points; the middle of the
+    /// screen when nil), as one undo step, and selects it.
+    func paste(at point: CGPoint? = nil) {
+        guard let canvas, let data = UIPasteboard.general.data(forPasteboardType: Self.inkType),
+              let pasted = try? PKDrawing(data: data), !pasted.strokes.isEmpty else { return }
+        let target = point ?? CGPoint(x: (canvas.contentOffset.x + canvas.bounds.midX) / canvas.zoomScale,
+                                      y: (canvas.contentOffset.y + canvas.bounds.midY) / canvas.zoomScale)
+        let bounds = pasted.bounds
+        let shift = CGAffineTransform(translationX: target.x - bounds.midX, y: target.y - bounds.midY)
+        let before = canvas.drawing
+        var after = before
+        after.strokes.append(contentsOf: pasted.strokes.map { Self.transformed($0, by: shift) })
+        commit(after, before)
+        selection = Array(before.strokes.count..<after.strokes.count)
+        view?.showSelection(self.bounds())
     }
 
     private func duplicate() {
@@ -215,7 +240,7 @@ final class LassoController {
 final class LassoView: UIView {
     /// The lasso tool is selected.
     var isLassoActive = false {
-        didSet { if !isLassoActive { lassoPoints = []; update() } }
+        didSet { if !isLassoActive { lassoPoints = []; pastePoint = nil; update() } }
     }
     /// A finger can draw the lasso too (finger drawing is on).
     var allowsFinger = false
@@ -227,6 +252,11 @@ final class LassoView: UIView {
     var onCancelDrag: (() -> Void)?
     var onCopy: (() -> Void)?
     var onCut: (() -> Void)?
+    /// Paste copied ink at a point (canvas points).
+    var onPaste: ((CGPoint) -> Void)?
+    /// Where a tap with the lasso offered to paste (canvas points).
+    private var pastePoint: CGPoint?
+    private let pasteBar = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
     var onDuplicate: (() -> Void)?
     var onDelete: (() -> Void)?
 
@@ -272,6 +302,7 @@ final class LassoView: UIView {
         previewLayer.contentsGravity = .resize
         for sublayer in [previewLayer, lassoLayer, boxLayer, handleLayer] { layer.addSublayer(sublayer) }
         setUpActionBar()
+        setUpPasteBar()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -312,6 +343,7 @@ final class LassoView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
+        placePasteBar()
         if lassoPoints.count > 1 {
             let path = UIBezierPath()
             path.move(to: screen(lassoPoints[0]))
@@ -346,6 +378,9 @@ final class LassoView: UIView {
     /// The selection box takes touches (finger or pencil); drawing a lasso
     /// comes from `LassoRecognizer` on the canvas, which knows the touch type.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if !pasteBar.isHidden, pasteBar.frame.contains(point) {
+            return pasteBar.hitTest(convert(point, to: pasteBar), with: event)
+        }
         if !actionBar.isHidden, actionBar.frame.contains(point) {
             return actionBar.hitTest(convert(point, to: actionBar), with: event)
         }
@@ -380,6 +415,10 @@ final class LassoView: UIView {
     /// resizes, in the box it moves, elsewhere it draws a new lasso.
     func began(at point: CGPoint) {
         guard mode == nil else { return }
+        if pastePoint != nil {
+            pastePoint = nil
+            update()
+        }
         start = point
         isDragging = false
         if onHandle(point) {
@@ -437,7 +476,14 @@ final class LassoView: UIView {
             let points = lassoPoints
             lassoPoints = []
             update()
-            if points.count > 2 { onLasso?(points) }
+            // A tap rather than a lasso: offer to paste copied ink there.
+            let extent = points.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
+            if points.count > 2, max(extent.width, extent.height) * zoomScale > 8 {
+                onLasso?(points)
+            } else if LassoController.canPaste, let first = points.first {
+                pastePoint = first
+                update()
+            }
         case .move, .resize:
             if isDragging {
                 isDragging = false
@@ -506,6 +552,47 @@ final class LassoView: UIView {
             stack.bottomAnchor.constraint(equalTo: actionBar.contentView.bottomAnchor),
         ])
         addSubview(actionBar)
+    }
+
+    private func setUpPasteBar() {
+        pasteBar.layer.cornerRadius = 14
+        pasteBar.clipsToBounds = true
+        pasteBar.isHidden = true
+        var config = UIButton.Configuration.plain()
+        config.title = String(localized: "붙여넣기")
+        config.image = UIImage(systemName: "doc.on.clipboard", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium))
+        config.imagePadding = 5
+        config.baseForegroundColor = .label
+        config.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 14, bottom: 9, trailing: 14)
+        let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+            guard let self, let point = self.pastePoint else { return }
+            self.pastePoint = nil
+            self.update()
+            self.onPaste?(point)
+        })
+        button.translatesAutoresizingMaskIntoConstraints = false
+        pasteBar.contentView.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.leadingAnchor.constraint(equalTo: pasteBar.contentView.leadingAnchor),
+            button.trailingAnchor.constraint(equalTo: pasteBar.contentView.trailingAnchor),
+            button.topAnchor.constraint(equalTo: pasteBar.contentView.topAnchor),
+            button.bottomAnchor.constraint(equalTo: pasteBar.contentView.bottomAnchor),
+        ])
+        addSubview(pasteBar)
+    }
+
+    /// Just above where the lasso tapped.
+    private func placePasteBar() {
+        guard let pastePoint, isLassoActive else {
+            pasteBar.isHidden = true
+            return
+        }
+        pasteBar.isHidden = false
+        let size = pasteBar.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        let p = screen(pastePoint)
+        pasteBar.frame = CGRect(x: min(max(p.x - size.width / 2, 8), bounds.width - size.width - 8),
+                                y: max(p.y - size.height - 12, safeAreaInsets.top + 8),
+                                width: size.width, height: size.height)
     }
 
     /// Above the box, or below it when there's no room; kept on screen.
