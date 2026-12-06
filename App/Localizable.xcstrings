@@ -193,6 +193,16 @@
         }
       }
     },
+    "LaTeX": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LaTeX"
+          }
+        }
+      }
+    },
     "Letter 세로": {
       "localizations": {
         "en": {
@@ -250,6 +260,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The PDF couldn’t be opened."
+          }
+        }
+      }
+    },
+    "SwiftMath에 함께 들어 있는 다른 수식 글꼴(XITS, TeX Gyre Termes, Libertinus, Fira Math, Noto Sans Math 등)은 SIL Open Font License 1.1을 따르며, 라이선스 전문이 앱의 SwiftMath 리소스에 함께 들어 있습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other math fonts that come with SwiftMath (XITS, TeX Gyre Termes, Libertinus, Fira Math, Noto Sans Math and more) are under the SIL Open Font License 1.1; its full text ships in the app's SwiftMath resources."
           }
         }
       }
@@ -344,6 +364,16 @@
         }
       }
     },
+    "구조": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Structures"
+          }
+        }
+      }
+    },
     "굵게": {
       "localizations": {
         "en": {
@@ -374,6 +404,16 @@
         }
       }
     },
+    "기본 색": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default Color"
+          }
+        }
+      }
+    },
     "기본 종이": {
       "localizations": {
         "en": {
@@ -390,6 +430,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reset to Default"
+          }
+        }
+      }
+    },
+    "기호": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbols"
           }
         }
       }
@@ -1396,6 +1446,56 @@
         }
       }
     },
+    "수식": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Math"
+          }
+        }
+      }
+    },
+    "수식 넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Math"
+          }
+        }
+      }
+    },
+    "수식 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Math"
+          }
+        }
+      }
+    },
+    "수식 편집": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit Math"
+          }
+        }
+      }
+    },
+    "수식을 조판할 수 없습니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't typeset this formula"
+          }
+        }
+      }
+    },
     "수업, 중요": {
       "localizations": {
         "en": {
@@ -1652,6 +1752,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Move Right"
+          }
+        }
+      }
+    },
+    "오픈소스 라이선스": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Source Licenses"
           }
         }
       }

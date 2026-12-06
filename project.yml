@@ -9,6 +9,10 @@ options:
 packages:
   OpenInkCore:
     path: Packages/OpenInkCore
+  # Math blocks (decision 0021): pinned; update on purpose after reading its changes.
+  SwiftMath:
+    url: https://github.com/mgriebling/SwiftMath
+    exactVersion: 1.8.0
 
 targets:
   OpenInk:
@@ -17,6 +21,7 @@ targets:
     sources: [App]
     dependencies:
       - package: OpenInkCore
+      - package: SwiftMath
     scheme: {}
     settings:
       base:

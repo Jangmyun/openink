@@ -85,6 +85,7 @@ private struct NoteEditorContent: View {
     @State private var excerpting = false
     @State private var framing = false
     @State private var editingTable: BlockID?
+    @State private var editingMath: BlockID?
     @State private var renamingFrame: BlockID?
     @State private var frameTitle = ""
     @State private var showsZoomWindow = false
@@ -179,6 +180,21 @@ private struct NoteEditorContent: View {
         }
     }
 
+    private var mathSheet: Binding<MathSelection?> {
+        Binding(get: { editingMath.map(MathSelection.init) }, set: { editingMath = $0?.id })
+    }
+
+    @ViewBuilder
+    private func mathEditor(_ selection: MathSelection) -> some View {
+        if let math = document.maths.first(where: { $0.id == selection.id }) {
+            MathEditorView(content: math.content, dark: document.paper.isDark) { content in
+                document.setMath(selection.id, content)
+            } onDelete: {
+                document.deleteMath(selection.id)
+            }
+        }
+    }
+
     /// `-debugUI` values that drive the editor (DEBUG builds read them; release builds never set them).
     private func runDebugUI() async {
         if DebugLaunch.ui == "minimap" {
@@ -215,6 +231,20 @@ private struct NoteEditorContent: View {
                 document.changeText(id, to: "func greet(_ name: String) -> String {\n    \"Hello, \\(name)!\"\n}")
                 document.setTextStyle(id, .code)
                 document.endText(id)
+            }
+        }
+        if DebugLaunch.ui == "math" || DebugLaunch.ui == "mathCanvas" {
+            // Formulas on the canvas; `math` then opens the editor on the first.
+            try? await Task.sleep(for: .milliseconds(1200))
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            let first = document.addMath(at: CGPoint(x: center.x, y: center.y - 220))
+            document.addMath(at: CGPoint(x: center.x - 200, y: center.y), latex: #"\int_{0}^{\infty} e^{-x^2}\, dx = \frac{\sqrt{\pi}}{2}"#)
+            document.addMath(at: CGPoint(x: center.x + 220, y: center.y + 200),
+                             latex: #"A = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}, \quad \det A = -2"#)
+            document.addMath(at: CGPoint(x: center.x - 220, y: center.y + 220), latex: #"\sum_{k=1}^{n} k = \frac{n(n+1)}{2}"#)
+            if DebugLaunch.ui == "math" {
+                try? await Task.sleep(for: .milliseconds(500))
+                editingMath = first
             }
         }
         if DebugLaunch.ui == "lassoObjects" {
@@ -381,6 +411,8 @@ private struct NoteEditorContent: View {
                 onOpenTable: { editingTable = $0 },
                 onMoveTable: { document.moveTable($0, to: $1) },
                 onTableMoved: { document.tableMoved($0, from: $1) },
+                maths: document.maths,
+                onOpenMath: { editingMath = $0 },
                 frames: document.frames,
                 frameActions: FrameActions(
                     move: { document.moveFrame($0, by: $1) },
@@ -512,6 +544,11 @@ private struct NoteEditorContent: View {
                         editingTable = document.addTable(at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000))
                     } label: {
                         Label("표", systemImage: "tablecells")
+                    }
+                    Button {
+                        editingMath = document.addMath(at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000))
+                    } label: {
+                        Label("수식", systemImage: "function")
                     }
                     if document.pages == nil {
                         Menu {
@@ -647,6 +684,7 @@ private struct NoteEditorContent: View {
                 .presentationSizing(.page)
         }
         .sheet(item: tableSheet, content: tableEditor)
+        .sheet(item: mathSheet, content: mathEditor)
         .task { await runDebugUI() }
         .onReceive(NotificationCenter.default.publisher(for: .openInkSyncedFilesChanged)) { _ in
             document.reloadIfChangedOnDisk()
@@ -670,5 +708,10 @@ private struct NoteEditorContent: View {
 
 /// Identifies the table whose editor sheet is open.
 private struct TableSelection: Identifiable {
+    let id: BlockID
+}
+
+/// Identifies the formula whose editor sheet is open.
+private struct MathSelection: Identifiable {
     let id: BlockID
 }

@@ -38,6 +38,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | File | Contents |
 | --- | --- |
 | `Note.swift` | `Note` (block tree and metadata fields), `NoteMetadata` (for the library), tag parsing |
+| `Math.swift` | `MathContent`: a formula's LaTeX, size and color; notes with one are format 4 |
 | `Block.swift` | `Block`, `BlockContent` (ink, text, frame, image, textBox), `Placement` (canvas, page, flow) |
 | `Ink.swift` | `InkContent`, `InkStroke`, point data; points stored as packed Float32 ([0019](decisions/0019-compact-ink-encoding.md)) |
 | `Pages.swift` | `PageLayout` (A4/Letter, margins, gaps, point ↔ page), splitting and joining ink per page |
@@ -58,6 +59,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Library.swift`, `LibraryView.swift`, `NoteCard.swift` | Library state and screens (sidebar, grid, search, sorting, Recently Deleted) |
 | `NoteDocument.swift` | Editing state, saving, undo and page edits for an open note |
 | `NoteEditorView.swift` | The editor: top menus (insert, view, export, pages), overlays, sheets |
+| `Images/CanvasMath.swift`, `Images/MathEditorView.swift` | Math blocks: `CanvasMath`, `MathRenderer` (SwiftMath → cached one-page vector PDF drawn by the canvas, exports and thumbnails), the formula layer and editor |
 | `NoteWorkspace.swift` | Open notes: the tab strip and the one or two editor panes |
 | `InfiniteCanvasView.swift` | Canvas layers, gestures (finger taps, shape snapping, long-press on photos), keyboard avoidance |
 | `InkBridge.swift` | `PKDrawing` ⇄ `InkContent` |

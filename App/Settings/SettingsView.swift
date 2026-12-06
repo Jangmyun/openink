@@ -88,6 +88,7 @@ struct SettingsView: View {
                 Section("정보") {
                     LabeledContent("버전", value: version)
                     LabeledContent("라이선스", value: "MIT")
+                    NavigationLink("오픈소스 라이선스") { AcknowledgementsView() }
                     Link(destination: repository) {
                         Label("GitHub에서 소스 보기", systemImage: "chevron.left.forwardslash.chevron.right")
                     }

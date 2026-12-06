@@ -30,6 +30,7 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Photos and text boxes** on notes, with undo, font sizes, and the box kept above the keyboard.
 - **Library**: nested folders, favorites, sorting, and search across titles,
   handwriting (Vision, Korean and English) and PDF text.
+- **Math**: typed LaTeX formulas, typeset sharp on the canvas and in PDFs, with a live-preview editor.
 - **Tabs and side by side**, the way a browser does it: open notes stay as tabs; two notes can share a
   tab side by side (a joined pair in the tab strip), with a handle to change their widths.
 - **Library extras**: tags, Recently Deleted (30 days), backup and restore, open notes in separate windows.
@@ -84,3 +85,5 @@ Bug reports, ideas and pull requests are welcome — in Korean or English.
 ## License
 
 [MIT](LICENSE)
+
+Third-party: [SwiftMath](https://github.com/mgriebling/SwiftMath) (MIT) with its math fonts (GUST Font License, SIL OFL 1.1), for math blocks ([0021](docs/decisions/0021-math-blocks.md)). The app lists them under Settings › Open Source Licenses.

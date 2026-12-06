@@ -32,6 +32,7 @@ last_verified: 2026-12-05
 - [x] Shape snapping with a real Pencil (maintainer, 2026-12-05): hold still mid-stroke → the rough stroke disappears and the shape appears; keep moving to size it; lift; drag corner/end handles, drag the body with a finger; undo order
 - [ ] Lasso with a real Pencil: select, drag with finger and pencil, resize from the corner, menu, undo; width slots: adjust, add, delete
 - [ ] Tabs and side by side on a device: switch, close, split, write in both panes, relaunch restores
+- [ ] Math with a real Pencil/keyboard: insert, edit, structures, size/color, lasso, PDF export
 - [ ] Squeeze palette
 - [ ] Pencil double-tap and squeeze, two- and three-finger taps, moving the tool bar
 - [ ] App icon, backup export and restore, two windows side by side (Stage Manager, Split View)
@@ -53,6 +54,7 @@ last_verified: 2026-12-05
 - [x] Public GitHub repository and first push
 - [x] Tool bar (4 pens, highlighter, 2 eraser modes, lasso; color and width per tool; Pencil double-tap and squeeze; undo)
 - [x] Notes open as tabs, browser style (kept while back in the library, restored after relaunch; drag to reorder; open in a new window); two notes can share a tab side by side (a joined pair in the strip, rounded panes, the pane in use outlined, a handle to resize, swap sides); while the split's handle is dragged a guide shows the new split and the panes resize on release (resizing two editors every frame ran at about 30 fps; the guide keeps 60, and debug builds log `[OpenInk] frames split handle …`); the split button asks what goes beside, like a browser: with one open note any note from the library (folders, search), with two the other one, with more one of the open notes or any other; "open beside" from a note card; no sidebar while notes are open
+- [x] Math blocks ([0021](decisions/0021-math-blocks.md)): Insert › Math, an editor with live preview, structure and symbol buttons, size and color; tap a formula to edit it; lasso moves and scales it; vector in PDF/PNG exports and thumbnails; its LaTeX is searchable; notes with math are format 4. Settings › Open Source Licenses
 - [x] Lasso takes pictures, text boxes and tables along (middle inside the lasso): they move and resize with the ink (text scales, tables move), one undo step; delete removes them too; cut/copy/duplicate stay ink-only. Rotation handle above the box for ink (snaps to quarter turns)
 - [x] Lasso of our own: the selection shows at once as a dashed box with a corner handle; drag to move (finger or pencil), drag the handle to resize, tap for a bar with cut, copy, duplicate, delete; copied ink pastes back (tap an empty spot with the lasso, or Insert › Paste Ink) selected in the same box; one undo step each
 - [x] Width slots like color slots: tap the selected width to adjust it (slider or typed number, 0.1 pt steps), "+" adds one (up to 6), favorites keep the width

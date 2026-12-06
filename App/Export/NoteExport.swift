@@ -30,6 +30,7 @@ struct NoteSnapshot: Sendable {
     var images: [(frame: CGRect, url: URL)] = []
     var texts: [CanvasText] = []
     var tables: [CanvasTable] = []
+    var maths: [(frame: CGRect, rendered: RenderedMath)] = []
     /// Export only this area of an infinite note (a frame), in canvas points.
     var region: CGRect? = nil
 
@@ -101,6 +102,7 @@ extension NoteSnapshot {
         Thumbnail.drawTexts(texts, in: region, scale: scale, paper: paper)
         let color = paper.isDark ? UIColor.white : UIColor.black
         for table in tables where table.frame.intersects(region) { table.draw(in: region, scale: scale, color: color) }
+        Thumbnail.drawMaths(maths, in: region, scale: scale)
     }
 }
 

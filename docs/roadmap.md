@@ -81,7 +81,7 @@ Gate: App Store release
 - ⬜ Mind map blocks
 - ⬜ Flowchart and diagram blocks
 - 🚧 Table and database blocks — tables: insert, tap to edit cells/rows/columns/header, touch and hold to move, in exports; database views planned
-- 🚧 Math (LaTeX) and code blocks — code: text boxes in a code style (monospaced, tinted, no autocorrect); LaTeX planned
+- ✅ Math (LaTeX) and code blocks — code: text boxes in a code style (monospaced, tinted, no autocorrect); math: typed LaTeX typeset with SwiftMath ([0021](decisions/0021-math-blocks.md)), vector on the canvas and in PDFs
 - ⬜ FigJam-style board elements
 - ⬜ Audio recording synced with ink, dictation
 - ⬜ Text document format

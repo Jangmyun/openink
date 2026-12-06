@@ -201,6 +201,7 @@ enum DebugSelfTest {
         await runTiles()
         await runFrames()
         await runFramesSynced()
+        await runMath()
         await runSyncMerge()
         await runHandwritingPages()
         runPencilTexture()
@@ -313,6 +314,61 @@ enum DebugSelfTest {
             print("[OpenInk] selftest frames \(ok ? "PASS" : "FAIL"): titles \(titles), ink x \(movedX) → undo \(undoneX), frame y \(frameAfterMove ?? -1) → \(frameAfterUndo ?? -1), saved \(loaded.canvasFrames.map(\.rect.minY))")
         } catch {
             print("[OpenInk] selftest frames FAIL: \(error)")
+        }
+    }
+
+    /// Formulas survive save and reload, show in search text, and appear in a
+    /// PDF export (dark pixels where the formula is).
+    private static func runMath() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-math-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let note = Note(title: "math", kind: .infinite, paper: PaperStyle(color: .white, pattern: .blank, spacing: .medium))
+            try store.save(note)
+            var saves = 0
+            let undo = UndoManager()
+            undo.groupsByEvent = false
+            let document = NoteDocument(note: try store.load(note.id), store: store) { _ in saves += 1 }
+            document.undoManager = { undo }
+            func step(_ action: () -> Void) {
+                undo.beginUndoGrouping(); action(); undo.endUndoGrouping()
+            }
+            let center = CGPoint(x: 10_000, y: 10_000)
+            var id = BlockID()
+            step { id = document.addMath(at: center, latex: #"\frac{a}{b} + \sqrt{x}"#) }
+            let size = document.maths.first?.size ?? .zero
+            step { document.setMath(id, MathContent(latex: #"E = mc^2"#, fontSize: 40)) }
+            let edited = document.maths.first?.content.latex
+            undo.undo()
+            let undone = document.maths.first?.content.latex
+            undo.redo()
+            document.saveNow()
+            for _ in 0..<100 where saves < 1 { try await Task.sleep(for: .milliseconds(50)) }
+            let loaded = try store.load(note.id)
+            let stored = loaded.blocks.values.compactMap { if case .math(let m) = $0.content { m } else { nil } }
+            // Export the area around the formula and look for ink.
+            var snapshot = document.snapshot
+            let frame = document.maths.first?.frame ?? .null
+            snapshot.region = frame.insetBy(dx: -40, dy: -40)
+            let png = await Task.detached { snapshot.png(page: nil) }.value
+            var dark = 0
+            if let png, let image = UIImage(data: png)?.cgImage {
+                let w = image.width, h = image.height
+                var pixels = [UInt8](repeating: 255, count: w * h * 4)
+                pixels.withUnsafeMutableBytes { buffer in
+                    let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                    context?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+                }
+                for i in stride(from: 0, to: pixels.count, by: 4) where Int(pixels[i]) + Int(pixels[i + 1]) + Int(pixels[i + 2]) < 200 { dark += 1 }
+            }
+            let ok = size.width > 40 && edited == "E = mc^2" && undone == #"\frac{a}{b} + \sqrt{x}"#
+                && stored == [MathContent(latex: "E = mc^2", fontSize: 40)] && loaded.formatVersion == 4
+                && loaded.recognizedText?.contains("mc^2") != false && dark > 50
+            print("[OpenInk] selftest math \(ok ? "PASS" : "FAIL"): size \(size), edit/undo \(edited ?? "-") / \(undone ?? "-"), saved \(stored.map(\.latex)), format \(loaded.formatVersion), export dark pixels \(dark)")
+        } catch {
+            print("[OpenInk] selftest math FAIL: \(error)")
         }
     }
 

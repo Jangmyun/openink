@@ -55,6 +55,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var onOpenTable: ((BlockID) -> Void)? = nil
     var onMoveTable: ((BlockID, CGPoint) -> Void)? = nil
     var onTableMoved: ((BlockID, CGPoint) -> Void)? = nil
+    /// Typed formulas; a finger tap opens one.
+    var maths: [CanvasMath] = []
+    var onOpenMath: ((BlockID) -> Void)? = nil
     /// Frames of an infinite note and what their tabs can do.
     var frames: [CanvasFrame] = []
     var frameActions = FrameActions()
@@ -168,6 +171,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.imageView.show(images, url: imageURL)
         container.tableLayer.show(tables, color: paper.isDark ? .white : .black)
         context.coordinator.tables = tables
+        container.mathLayer.show(maths, dark: paper.isDark)
+        context.coordinator.maths = maths
+        context.coordinator.onOpenMath = onOpenMath
         context.coordinator.onTransformObjects = onTransformObjects
         context.coordinator.onDeleteObjects = onDeleteObjects
         context.coordinator.lasso.objectsChanged()
@@ -225,6 +231,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var onOpenTable: ((BlockID) -> Void)?
         var onMoveTable: ((BlockID, CGPoint) -> Void)?
         var onTableMoved: ((BlockID, CGPoint) -> Void)?
+        var maths: [CanvasMath] = []
+        var onOpenMath: ((BlockID) -> Void)?
         var onTransformObjects: ((LassoObjects, CGAffineTransform) -> Void)?
         var onDeleteObjects: ((LassoObjects) -> Void)?
         /// The table being dragged: its id, where it started, and where the finger started (canvas points).
@@ -299,6 +307,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
                                    y: (point.y + canvas.contentOffset.y) / canvas.zoomScale)
             if let text = texts.last(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(location) }) {
                 onEditText?(text.id)
+                return
+            }
+            if let math = maths.last(where: { $0.frame.contains(location) }) {
+                onOpenMath?(math.id)
                 return
             }
             if let table = tables.last(where: { $0.frame.contains(location) }) {
@@ -588,11 +600,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
                 return images.map { (LassoObjectKind.image, $0.id, $0.frame) }
                     + texts.map { (LassoObjectKind.text, $0.id, $0.frame) }
                     + tables.map { (LassoObjectKind.table, $0.id, $0.frame) }
+                    + maths.map { (LassoObjectKind.math, $0.id, $0.frame) }
             }
             lasso.previewObjects = { [weak container] objects, transform in
                 container?.imageView.preview(objects.images, transform: transform)
                 container?.textLayer.preview(objects.texts, transform: transform)
                 container?.tableLayer.preview(objects.tables, transform: transform)
+                container?.mathLayer.preview(objects.maths, transform: transform)
             }
             lasso.transformObjects = { [weak self] objects, transform in self?.onTransformObjects?(objects, transform) }
             lasso.deleteObjects = { [weak self] objects in self?.onDeleteObjects?(objects) }
@@ -725,6 +739,7 @@ final class CanvasContainerView: UIView {
     let imageView = ImageLayerView()
     let textLayer = TextLayerView()
     let tableLayer = TableLayerView()
+    let mathLayer = MathLayerView()
     let canvas = PKCanvasView()
     let frameLayer = FrameLayerView()
     let shapeEditor = ShapeEditView()
@@ -734,7 +749,7 @@ final class CanvasContainerView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, pdfView, imageView, tableLayer, textLayer, canvas, frameLayer, shapeEditor, lassoView, selectionView, textEditor] as [UIView] {
+        for view in [paperView, pdfView, imageView, tableLayer, mathLayer, textLayer, canvas, frameLayer, shapeEditor, lassoView, selectionView, textEditor] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
@@ -908,6 +923,7 @@ final class CanvasContainerView: UIView {
         selectionView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         textLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         tableLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        mathLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         frameLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         shapeEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         lassoView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
