@@ -16,6 +16,19 @@ enum DebugSelfTest {
         if arguments.contains("-debugListFiles") { listFiles(library.store.directory) }
         if arguments.contains("-debugInkStats") { inkStats(library) }
         if arguments.contains("-debugMarker") { markerLook() }
+        if arguments.contains("-debugWidths") { widthSteps() }
+    }
+
+    /// `-debugWidths`: the width PencilKit keeps for each requested pen
+    /// width, and its valid range per ink.
+    private static func widthSteps() {
+        for type in [PKInk.InkType.pen, .monoline, .fountainPen, .pencil, .marker] {
+            let range = type.validWidthRange
+            let steps = stride(from: 0.5, through: 6.0, by: 0.1).map { w -> String in
+                String(format: "%.1f→%.2f", w, PKInkingTool(type, color: .black, width: w).width)
+            }
+            print("[OpenInk] widths \(type.rawValue) range \(range) default \(type.defaultWidth): \(steps.joined(separator: " "))")
+        }
     }
 
     /// `-debugMarker`: draws a straight highlighter stroke with PencilKit

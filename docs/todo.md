@@ -52,7 +52,7 @@ last_verified: 2026-12-05
 - [x] Public GitHub repository and first push
 - [x] Tool bar (4 pens, highlighter, 2 eraser modes, lasso; color and width per tool; Pencil double-tap and squeeze; undo)
 - [x] Lasso of our own: the selection shows at once as a dashed box with a corner handle; drag to move (finger or pencil), drag the handle to resize, tap for copy, duplicate, delete; one undo step each
-- [x] Width slots like color slots: tap the selected width to adjust it, "+" adds one (up to 6), favorites keep the width
+- [x] Width slots like color slots: tap the selected width to adjust it (slider or typed number, 0.1 pt steps), "+" adds one (up to 6), favorites keep the width
 - [x] Pen type icons (ballpoint, fountain pen, pencil, monoline) and a popover to choose
 - [x] Editable color slots (3 by default, add, remove, system color picker) and the last 10 colors used
 - [x] Finger gestures: two-finger tap undo, three-finger tap redo, with on-screen feedback
