@@ -187,6 +187,7 @@ enum DebugSelfTest {
         }
         await runTiles()
         await runFrames()
+        await runFramesSynced()
         await runSyncMerge()
         await runHandwritingPages()
         runPencilTexture()
@@ -285,6 +286,12 @@ enum DebugSelfTest {
             document.saveNow()
             for _ in 0..<100 where saves < 1 { try await Task.sleep(for: .milliseconds(50)) }
             let loaded = try store.load(note.id)
+            // A second move, after the first one was saved, still carries the ink.
+            step { document.moveFrame(id, by: CGPoint(x: 500, y: 0)) }
+            let secondX = document.snapshot.drawing.strokes.map { $0.renderBounds.minX.rounded() }.sorted()
+            step { document.moveFrame(id, by: CGPoint(x: 0, y: 500)) }
+            let thirdY = document.snapshot.drawing.strokes.map { $0.renderBounds.minY.rounded() }.sorted()
+            print("[OpenInk] selftest frames repeat: ink x \(movedX) → \(secondX), y → \(thirdY), frame \(document.frames.first.map { "\($0.rect.minX),\($0.rect.minY)" } ?? "-")")
             let ok = titles.count == 2 && Set(titles).count == 2
                 && movedX.count == 2 && movedX[0] > 1000 && frameAfterMove == 3000
                 && undoneX.first.map { $0 < 200 } == true && frameAfterUndo == 0
@@ -293,6 +300,54 @@ enum DebugSelfTest {
             print("[OpenInk] selftest frames \(ok ? "PASS" : "FAIL"): titles \(titles), ink x \(movedX) → undo \(undoneX), frame y \(frameAfterMove ?? -1) → \(frameAfterUndo ?? -1), saved \(loaded.canvasFrames.map(\.rect.minY))")
         } catch {
             print("[OpenInk] selftest frames FAIL: \(error)")
+        }
+    }
+
+    /// Frames in an iCloud note: after each save iCloud may touch the file,
+    /// so the next save goes through the merge path. Moving the frame again
+    /// must still carry its ink, without leaving a copy behind.
+    private static func runFramesSynced() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-frames-sync-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func stroke(_ x: CGFloat, _ y: CGFloat) -> PKStroke {
+            let points = (0..<10).map { j in
+                PKStrokePoint(location: CGPoint(x: x + CGFloat(j) * 3, y: y), timeOffset: Double(j) * 0.01,
+                              size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        }
+        do {
+            let store = try NoteStore(directory: dir, coordinated: true)
+            var note = Note(title: "frames sync", kind: .infinite)
+            try note.setCanvasInk(InkContent(PKDrawing(strokes: [stroke(100, 100), stroke(200, 300)])).strokes)
+            try store.save(note)
+            var saves = 0
+            let document = NoteDocument(note: try store.load(note.id), store: store) { _ in saves += 1 }
+            document.addFrame(CGRect(x: 0, y: 0, width: 500, height: 500))
+            guard let id = document.frames.first?.id else { return }
+            let file = store.folder(for: note.id).appending(path: "note.json")
+            var log: [String] = []
+            for (n, delta) in [CGPoint(x: 1500, y: 0), CGPoint(x: 0, y: 1500), CGPoint(x: 700, y: 700)].enumerated() {
+                document.moveFrame(id, by: delta)
+                let target = saves + 1
+                document.saveNow()
+                for _ in 0..<100 where saves < target { try await Task.sleep(for: .milliseconds(50)) }
+                try await Task.sleep(for: .milliseconds(200))
+                // What iCloud does after an upload: the file's date changes.
+                try? FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(Double(n + 1))], ofItemAtPath: file.path(percentEncoded: false))
+                let frame = document.frames.first.map { CGRect($0.rect) } ?? .null
+                let strokes = document.snapshot.drawing.strokes
+                let inside = strokes.filter { frame.contains(CGPoint(x: $0.renderBounds.midX, y: $0.renderBounds.midY)) }.count
+                log.append("move \(n + 1): \(strokes.count) strokes, \(inside) inside")
+            }
+            let loaded = try store.load(note.id)
+            let frame = loaded.canvasFrames.first.map { CGRect($0.rect) } ?? .null
+            let saved = loaded.canvasInk()
+            let savedInside = saved.filter { $0.bounds.map { frame.contains(CGPoint(x: CGRect($0).midX, y: CGRect($0).midY)) } ?? false }.count
+            let ok = log.allSatisfy { $0.hasSuffix("2 strokes, 2 inside") } && saved.count == 2 && savedInside == 2
+            print("[OpenInk] selftest frames sync \(ok ? "PASS" : "FAIL"): \(log.joined(separator: "; ")); saved \(saved.count) strokes, \(savedInside) inside")
+        } catch {
+            print("[OpenInk] selftest frames sync FAIL: \(error)")
         }
     }
 

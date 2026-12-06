@@ -260,6 +260,20 @@ private struct NoteEditorContent: View {
             if DebugLaunch.ui == "frameMove", let id = document.frames.first?.id {
                 try? await Task.sleep(for: .milliseconds(1200))
                 document.moveFrame(id, by: CGPoint(x: -150, y: 220))
+                // Then again after the first move was saved: the ink must follow every time.
+                func report(_ step: String) {
+                    let frame = document.frames.first { $0.id == id }.map { CGRect($0.rect) } ?? .null
+                    let canvasInside = tools.canvas?.drawing.strokes.filter { frame.contains(CGPoint(x: $0.renderBounds.midX, y: $0.renderBounds.midY)) }.count ?? -1
+                    let documentInside = document.snapshot.drawing.strokes.filter { frame.contains(CGPoint(x: $0.renderBounds.midX, y: $0.renderBounds.midY)) }.count
+                    print("[OpenInk] frameMove \(step): frame \(frame.origin), strokes inside: canvas \(canvasInside), document \(documentInside)")
+                }
+                report("after 1st")
+                for step in ["2nd", "3rd"] {
+                    try? await Task.sleep(for: .milliseconds(2500))
+                    document.moveFrame(id, by: CGPoint(x: 120, y: -80))
+                    try? await Task.sleep(for: .milliseconds(300))
+                    report("after \(step)")
+                }
             }
             if DebugLaunch.ui == "frameResize", let id = document.frames.last?.id {
                 try? await Task.sleep(for: .milliseconds(1200))

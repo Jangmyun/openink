@@ -12,6 +12,7 @@ last_verified: 2026-12-05
 - [x] Packed Float32 ink points — [0019](decisions/0019-compact-ink-encoding.md) — opening 20k strokes 3.1 s → 0.76 s
 - [x] Ink blocks by 1024 pt area tiles — [0015](decisions/0015-ink-block-splitting.md)
 - [x] Frames on infinite notes (no nesting) — [0018](decisions/0018-frames.md)
+- [x] Frames: moving a frame again redraws its ink at once (it stayed behind on screen until the next zoom)
 - [x] iCloud Drive sync with block-level merge — [0016](decisions/0016-sync.md); the library moved to iCloud on the maintainer's iPad (2026-12-05)
 - [ ] Two-device sync test (second iPad, or a Mac build) — editing the same note on both
 - Not planned: pages ⇄ frames conversion (until users ask, 0018); custom renderer (0017, revisit on a real problem)

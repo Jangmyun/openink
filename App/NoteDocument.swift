@@ -304,10 +304,12 @@ final class NoteDocument {
         let strokes = drawing.strokes.map { stroke in
             let bounds = stroke.renderBounds
             guard inside(CGPoint(x: bounds.midX, y: bounds.midY)) else { return stroke }
-            var moved = stroke
-            moved.transform = stroke.transform.concatenating(shift)
             movedInk = true
-            return moved
+            // A new stroke, not a copy with a new transform: the canvas skips
+            // redrawing a stroke it already drew, so on the second move the
+            // ink would stay on screen where it was (until the next zoom).
+            return PKStroke(ink: stroke.ink, path: stroke.path, transform: stroke.transform.concatenating(shift),
+                            mask: stroke.mask, randomSeed: stroke.randomSeed)
         }
         if movedInk { state.drawing = PKDrawing(strokes: strokes) }
         for i in state.images.indices where inside(CGPoint(x: state.images[i].frame.midX, y: state.images[i].frame.midY)) {
@@ -726,6 +728,9 @@ final class NoteDocument {
                    let disk = try? store.load(snapshot.id), disk != diskBase {
                     snapshot = NoteMerge.merge(base: diskBase, local: snapshot, remote: disk).note
                     merged = true
+                    #if DEBUG
+                    print("[OpenInk] save merged with disk: \(snapshot.canvasInk().count) strokes")
+                    #endif
                 }
                 try store.save(snapshot, thumbnail: thumbnail)
                 return (snapshot, store.modificationDate(of: snapshot.id), merged)
@@ -762,6 +767,9 @@ final class NoteDocument {
                   !self.isDirty, disk != self.diskBase else { return }
             self.diskBase = disk
             self.diskDate = store.modificationDate(of: id)
+            #if DEBUG
+            print("[OpenInk] reloaded from disk: \(disk.canvasInk().count) strokes")
+            #endif
             self.adopt(disk)
             self.onSaved(disk.metadata)
         }
