@@ -1476,6 +1476,16 @@
         }
       }
     },
+    "수식 이동": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Math"
+          }
+        }
+      }
+    },
     "수식 편집": {
       "localizations": {
         "en": {

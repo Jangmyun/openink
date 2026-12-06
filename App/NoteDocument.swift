@@ -232,6 +232,22 @@ final class NoteDocument {
         apply(state, undoName: String(localized: "수식 편집"))
     }
 
+    /// Live position while dragging; `mathMoved` records the finished move.
+    func moveMath(_ id: BlockID, to origin: CGPoint) {
+        guard let index = maths.firstIndex(where: { $0.id == id }) else { return }
+        maths[index].origin = origin
+    }
+
+    func mathMoved(_ id: BlockID, from start: CGPoint) {
+        guard let index = maths.firstIndex(where: { $0.id == id }), maths[index].origin != start else { return }
+        var before = canvasState
+        before.maths[index].origin = start
+        thumbnailIsStale = true
+        scheduleSave()
+        // Undo puts the formula back; that step registers the redo.
+        registerUndo(String(localized: "수식 이동")) { $0.apply(before, undoName: String(localized: "수식 이동")) }
+    }
+
     func deleteMath(_ id: BlockID) {
         var state = canvasState
         state.maths.removeAll { $0.id == id }

@@ -413,6 +413,8 @@ private struct NoteEditorContent: View {
                 onTableMoved: { document.tableMoved($0, from: $1) },
                 maths: document.maths,
                 onOpenMath: { editingMath = $0 },
+                onMoveMath: { document.moveMath($0, to: $1) },
+                onMathMoved: { document.mathMoved($0, from: $1) },
                 frames: document.frames,
                 frameActions: FrameActions(
                     move: { document.moveFrame($0, by: $1) },

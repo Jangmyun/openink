@@ -58,6 +58,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
     /// Typed formulas; a finger tap opens one.
     var maths: [CanvasMath] = []
     var onOpenMath: ((BlockID) -> Void)? = nil
+    /// Touch and hold then drag moves a formula: live, then once more when it ends (for undo).
+    var onMoveMath: ((BlockID, CGPoint) -> Void)? = nil
+    var onMathMoved: ((BlockID, CGPoint) -> Void)? = nil
     /// Frames of an infinite note and what their tabs can do.
     var frames: [CanvasFrame] = []
     var frameActions = FrameActions()
@@ -174,6 +177,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.mathLayer.show(maths, dark: paper.isDark)
         context.coordinator.maths = maths
         context.coordinator.onOpenMath = onOpenMath
+        context.coordinator.onMoveMath = onMoveMath
+        context.coordinator.onMathMoved = onMathMoved
         context.coordinator.onTransformObjects = onTransformObjects
         context.coordinator.onDeleteObjects = onDeleteObjects
         context.coordinator.lasso.objectsChanged()
@@ -233,6 +238,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var onTableMoved: ((BlockID, CGPoint) -> Void)?
         var maths: [CanvasMath] = []
         var onOpenMath: ((BlockID) -> Void)?
+        var onMoveMath: ((BlockID, CGPoint) -> Void)?
+        var onMathMoved: ((BlockID, CGPoint) -> Void)?
+        private var mathDrag: (id: BlockID, origin: CGPoint, start: CGPoint)?
         var onTransformObjects: ((LassoObjects, CGAffineTransform) -> Void)?
         var onDeleteObjects: ((LassoObjects) -> Void)?
         /// The table being dragged: its id, where it started, and where the finger started (canvas points).
@@ -267,21 +275,44 @@ struct InfiniteCanvasView: UIViewRepresentable {
             return images.last { $0.frame.contains(location) }
         }
 
+        /// While a formula or table is dragged the canvas stays put; otherwise it
+        /// scrolls along with the finger and the object never moves on the page.
+        private func holdScrolling(_ container: CanvasContainerView) {
+            let pan = container.canvas.panGestureRecognizer
+            pan.isEnabled = false
+        }
+
         @objc private func longPress(_ recognizer: UILongPressGestureRecognizer) {
             guard let container else { return }
             let location = canvasLocation(recognizer.location(in: container), in: container)
             switch recognizer.state {
             case .began:
-                if let table = tables.last(where: { $0.frame.contains(location) }) {
+                // Formulas sit above tables, so they're found first.
+                if let math = maths.last(where: { $0.frame.contains(location) }) {
+                    mathDrag = (math.id, math.origin, location)
+                    holdScrolling(container)
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } else if let table = tables.last(where: { $0.frame.contains(location) }) {
                     tableDrag = (table.id, table.origin, location)
+                    holdScrolling(container)
                     UISelectionFeedbackGenerator().selectionChanged()
                 } else if let hit = image(at: recognizer.location(in: container), in: container) {
                     onSelectImage?(hit.id)
                 }
             case .changed:
+                if let drag = mathDrag {
+                    onMoveMath?(drag.id, CGPoint(x: drag.origin.x + location.x - drag.start.x, y: drag.origin.y + location.y - drag.start.y))
+                    return
+                }
                 guard let drag = tableDrag else { return }
                 onMoveTable?(drag.id, CGPoint(x: drag.origin.x + location.x - drag.start.x, y: drag.origin.y + location.y - drag.start.y))
             case .ended, .cancelled:
+                container.canvas.panGestureRecognizer.isEnabled = true
+                if let drag = mathDrag {
+                    mathDrag = nil
+                    onMathMoved?(drag.id, drag.origin)
+                    return
+                }
                 guard let drag = tableDrag else { return }
                 tableDrag = nil
                 onTableMoved?(drag.id, drag.origin)
