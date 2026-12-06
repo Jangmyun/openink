@@ -3,13 +3,13 @@ import PencilKit
 import UIKit
 
 enum Thumbnail {
-    /// Draws formulas that fall in `region` into the current context, whose origin is `region`'s corner.
-    nonisolated static func drawMaths(_ maths: [(frame: CGRect, rendered: RenderedMath)], in region: CGRect, scale: CGFloat) {
+    /// Draws formulas, graphs and other drawn blocks that fall in `region` into the current context, whose origin is `region`'s corner.
+    nonisolated static func drawPictures(_ pictures: [(frame: CGRect, rendered: VectorPicture)], in region: CGRect, scale: CGFloat) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
-        for math in maths where math.frame.intersects(region) {
-            let rect = CGRect(x: (math.frame.minX - region.minX) * scale, y: (math.frame.minY - region.minY) * scale,
-                              width: math.frame.width * scale, height: math.frame.height * scale)
-            MathRenderer.draw(math.rendered, in: rect, context: context)
+        for picture in pictures where picture.frame.intersects(region) {
+            let rect = CGRect(x: (picture.frame.minX - region.minX) * scale, y: (picture.frame.minY - region.minY) * scale,
+                              width: picture.frame.width * scale, height: picture.frame.height * scale)
+            MathRenderer.draw(picture.rendered, in: rect, context: context)
         }
     }
 
@@ -19,17 +19,17 @@ enum Thumbnail {
     /// patch of paper from the middle of the canvas. Safe off the main thread.
     nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle, pages: PaperPages? = nil, pdf: URL? = nil,
                                 images: [(frame: CGRect, url: URL)] = [], texts: [CanvasText] = [],
-                                tables: [CanvasTable] = [], maths: [(frame: CGRect, rendered: RenderedMath)] = []) -> Data {
+                                tables: [CanvasTable] = [], pictures: [(frame: CGRect, rendered: VectorPicture)] = []) -> Data {
         var area: CGRect
         if let pages {
             // The first page, centered on the desk.
             area = CGRect(pages.layout.frame(ofPage: 0)).insetBy(dx: -24, dy: -24)
-        } else if drawing.strokes.isEmpty && images.isEmpty && texts.isEmpty && tables.isEmpty && maths.isEmpty {
+        } else if drawing.strokes.isEmpty && images.isEmpty && texts.isEmpty && tables.isEmpty && pictures.isEmpty {
             let center = CGPoint(x: InfiniteCanvasView.canvasSize.width / 2, y: InfiniteCanvasView.canvasSize.height / 2)
             area = CGRect(x: center.x - 400, y: center.y - 300, width: 800, height: 600)
         } else {
             let ink = drawing.strokes.isEmpty ? CGRect.null : drawing.bounds
-            area = (images.map(\.frame) + texts.map(\.frame) + tables.map(\.frame) + maths.map(\.frame)).reduce(ink) { $0.union($1) }.insetBy(dx: -40, dy: -40)
+            area = (images.map(\.frame) + texts.map(\.frame) + tables.map(\.frame) + pictures.map(\.frame)).reduce(ink) { $0.union($1) }.insetBy(dx: -40, dy: -40)
         }
 
         let targetAspect = size.width / size.height
@@ -65,7 +65,7 @@ enum Thumbnail {
             drawTexts(texts, in: area, scale: scale, paper: paper)
             let color = paper.isDark ? UIColor.white : UIColor.black
             for table in tables where table.frame.intersects(area) { table.draw(in: area, scale: scale, color: color) }
-            drawMaths(maths, in: area, scale: scale)
+            drawPictures(pictures, in: area, scale: scale)
             ink.draw(in: CGRect(origin: .zero, size: size))
         }
     }

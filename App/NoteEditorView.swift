@@ -86,6 +86,7 @@ private struct NoteEditorContent: View {
     @State private var framing = false
     @State private var editingTable: BlockID?
     @State private var editingMath: BlockID?
+    @State private var editingItem: BlockID?
     @State private var renamingFrame: BlockID?
     @State private var frameTitle = ""
     @State private var showsZoomWindow = false
@@ -195,6 +196,24 @@ private struct NoteEditorContent: View {
         }
     }
 
+    private var itemSheet: Binding<ItemSelection?> {
+        Binding(get: { editingItem.map(ItemSelection.init) }, set: { editingItem = $0?.id })
+    }
+
+    @ViewBuilder
+    private func itemEditor(_ selection: ItemSelection) -> some View {
+        if let item = document.items.first(where: { $0.id == selection.id }) {
+            switch item.content {
+            case .graph(let graph):
+                GraphEditorView(graph: graph, dark: document.paper.isDark) { graph in
+                    document.setItem(selection.id, .graph(graph))
+                } onDelete: {
+                    document.deleteItem(selection.id)
+                }
+            }
+        }
+    }
+
     /// `-debugUI` values that drive the editor (DEBUG builds read them; release builds never set them).
     private func runDebugUI() async {
         if DebugLaunch.ui == "minimap" {
@@ -245,6 +264,24 @@ private struct NoteEditorContent: View {
             if DebugLaunch.ui == "math" {
                 try? await Task.sleep(for: .milliseconds(500))
                 editingMath = first
+            }
+        }
+        if DebugLaunch.ui == "graph" || DebugLaunch.ui == "graphEdit" {
+            // Two graphs; graphEdit opens the first's editor.
+            try? await Task.sleep(for: .milliseconds(1200))
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            var parabola = GraphContent(functions: [.init(expression: "x^2 - 3x + 1", color: GraphContent.colors[0]),
+                                                    .init(expression: "2sin(x)", color: GraphContent.colors[1])],
+                                        xMin: -4, xMax: 6, yMin: -4, yMax: 8)
+            parabola.width = 520
+            let first = document.addItem(.graph(parabola), at: CGPoint(x: center.x - 200, y: center.y - 120), undoName: "graph")
+            document.addItem(.graph(GraphContent(functions: [.init(expression: "1/x", color: GraphContent.colors[2]),
+                                                             .init(expression: "tan(x)", color: GraphContent.colors[3])],
+                                                 xMin: -5, xMax: 5, yMin: -5, yMax: 5, width: 360, height: 300)),
+                             at: CGPoint(x: center.x + 280, y: center.y + 180), undoName: "graph")
+            if DebugLaunch.ui == "graphEdit" {
+                try? await Task.sleep(for: .milliseconds(500))
+                editingItem = first
             }
         }
         if DebugLaunch.ui == "lassoObjects" {
@@ -415,6 +452,10 @@ private struct NoteEditorContent: View {
                 onOpenMath: { editingMath = $0 },
                 onMoveMath: { document.moveMath($0, to: $1) },
                 onMathMoved: { document.mathMoved($0, from: $1) },
+                items: document.items,
+                onOpenItem: { editingItem = $0 },
+                onMoveItem: { document.moveItem($0, to: $1) },
+                onItemMoved: { document.itemMoved($0, from: $1) },
                 frames: document.frames,
                 frameActions: FrameActions(
                     move: { document.moveFrame($0, by: $1) },
@@ -552,6 +593,12 @@ private struct NoteEditorContent: View {
                     } label: {
                         Label("수식", systemImage: "function")
                     }
+                    Button {
+                        editingItem = document.addItem(.graph(.starter), at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000),
+                                                       undoName: String(localized: "그래프 넣기"))
+                    } label: {
+                        Label("함수 그래프", systemImage: "chart.xyaxis.line")
+                    }
                     if document.pages == nil {
                         Menu {
                             Button { framing = true } label: {
@@ -687,6 +734,7 @@ private struct NoteEditorContent: View {
         }
         .sheet(item: tableSheet, content: tableEditor)
         .sheet(item: mathSheet, content: mathEditor)
+        .sheet(item: itemSheet, content: itemEditor)
         .task { await runDebugUI() }
         .onReceive(NotificationCenter.default.publisher(for: .openInkSyncedFilesChanged)) { _ in
             document.reloadIfChangedOnDisk()
@@ -710,6 +758,11 @@ private struct NoteEditorContent: View {
 
 /// Identifies the table whose editor sheet is open.
 private struct TableSelection: Identifiable {
+    let id: BlockID
+}
+
+/// Identifies the graph, chart, diagram or sticky note whose editor sheet is open.
+private struct ItemSelection: Identifiable {
     let id: BlockID
 }
 

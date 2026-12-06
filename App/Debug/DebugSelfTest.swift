@@ -202,6 +202,7 @@ enum DebugSelfTest {
         await runFrames()
         await runFramesSynced()
         await runMath()
+        await runItems()
         await runSyncMerge()
         await runHandwritingPages()
         runPencilTexture()
@@ -314,6 +315,48 @@ enum DebugSelfTest {
             print("[OpenInk] selftest frames \(ok ? "PASS" : "FAIL"): titles \(titles), ink x \(movedX) → undo \(undoneX), frame y \(frameAfterMove ?? -1) → \(frameAfterUndo ?? -1), saved \(loaded.canvasFrames.map(\.rect.minY))")
         } catch {
             print("[OpenInk] selftest frames FAIL: \(error)")
+        }
+    }
+
+    /// Graphs (and the other drawn blocks of 0022) survive save and reload,
+    /// carry their search text, and show in a PNG export.
+    private static func runItems() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-items-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let note = Note(title: "items", kind: .infinite, paper: PaperStyle(color: .white, pattern: .blank, spacing: .medium))
+            try store.save(note)
+            var saves = 0
+            let document = NoteDocument(note: try store.load(note.id), store: store) { _ in saves += 1 }
+            let graph = GraphContent(functions: [.init(expression: "x^2", color: GraphContent.colors[0])])
+            let id = document.addItem(.graph(graph), at: CGPoint(x: 10_000, y: 10_000), undoName: "graph")
+            document.moveItem(id, to: CGPoint(x: 9_000, y: 9_000))
+            document.itemMoved(id, from: document.items[0].origin)
+            document.saveNow()
+            for _ in 0..<100 where saves < 1 { try await Task.sleep(for: .milliseconds(50)) }
+            let loaded = try store.load(note.id)
+            let stored = loaded.blocks.values.compactMap { if case .graph(let g) = $0.content { g } else { nil } }
+            var snapshot = document.snapshot
+            snapshot.region = document.items[0].frame
+            let png = await Task.detached { snapshot.png(page: nil) }.value
+            var colored = 0
+            if let png, let image = UIImage(data: png)?.cgImage {
+                let w = image.width, h = image.height
+                var pixels = [UInt8](repeating: 255, count: w * h * 4)
+                pixels.withUnsafeMutableBytes { buffer in
+                    let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                    context?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+                }
+                // The curve is blue: count clearly blue pixels.
+                for i in stride(from: 0, to: pixels.count, by: 4) where Int(pixels[i + 2]) > Int(pixels[i]) + 80 { colored += 1 }
+            }
+            let ok = stored == [graph] && loaded.formatVersion == 5 && loaded.recognizedText?.contains("x^2") != false
+                && document.items[0].origin == CGPoint(x: 9_000, y: 9_000) && colored > 100
+            print("[OpenInk] selftest items \(ok ? "PASS" : "FAIL"): saved \(stored.count) graph(s), format \(loaded.formatVersion), curve pixels \(colored)")
+        } catch {
+            print("[OpenInk] selftest items FAIL: \(error)")
         }
     }
 

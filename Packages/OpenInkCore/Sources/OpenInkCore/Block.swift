@@ -69,6 +69,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
     case table(TableContent)
     /// A typed LaTeX formula (format version 4).
     case math(MathContent)
+    /// A function graph (format version 5, decision 0022).
+    case graph(GraphContent)
     /// A block kind from a newer version, kept as it was read.
     case unknown(kind: String, payload: JSONValue)
 
@@ -104,6 +106,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
             self = .table(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(TableContent.self, forKey: ._0))
         case "math":
             self = .math(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(MathContent.self, forKey: ._0))
+        case "graph":
+            self = .graph(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(GraphContent.self, forKey: ._0))
         case "textBox":
             let c = try outer.nestedContainer(keyedBy: Fields.self, forKey: key)
             self = .textBox(text: try c.decode(String.self, forKey: .text), width: try c.decode(Double.self, forKey: .width),
@@ -143,6 +147,9 @@ public enum BlockContent: Codable, Hashable, Sendable {
         case .math(let math):
             var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("math"))
             try c.encode(math, forKey: ._0)
+        case .graph(let graph):
+            var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("graph"))
+            try c.encode(graph, forKey: ._0)
         case .unknown(let kind, let payload):
             try outer.encode(payload, forKey: Key(kind))
         }

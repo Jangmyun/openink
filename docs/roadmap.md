@@ -77,7 +77,7 @@ Gate: writing latency validated in a beta
 Gate: App Store release
 
 - ⬜ Graph and chart blocks
-- ⬜ Function graph blocks
+- ✅ Function graph blocks — functions of x (own expression parser in Core), ranges, grid, colors; vector on the canvas and in exports ([0022](decisions/0022-structured-blocks.md))
 - ⬜ Mind map blocks
 - ⬜ Flowchart and diagram blocks
 - 🚧 Table and database blocks — tables: insert, tap to edit cells/rows/columns/header, touch and hold to move, in exports; database views planned

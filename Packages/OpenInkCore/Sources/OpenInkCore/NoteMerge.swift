@@ -135,7 +135,7 @@ public enum NoteMerge {
 
     private static func isCopyable(_ content: BlockContent) -> Bool {
         switch content {
-        case .textBox, .image, .text, .table, .math: true
+        case .textBox, .image, .text, .table, .math, .graph: true
         case .ink, .frame, .unknown: false
         }
     }

@@ -21,7 +21,7 @@ struct CanvasMath: Identifiable, Equatable, Sendable {
 /// A typeset formula as a one-page vector PDF, so the canvas, exports and
 /// thumbnails all draw the same thing (sharp at any zoom, vector in PDFs),
 /// and so it can cross to background export tasks.
-struct RenderedMath: Sendable {
+struct VectorPicture: Sendable {
     let pdf: Data
     let size: CGSize
     /// Why the LaTeX didn't typeset; the source is drawn in its place.
@@ -35,7 +35,7 @@ enum MathRenderer {
         let dark: Bool
     }
 
-    @MainActor private static var cache: [Key: RenderedMath] = [:]
+    @MainActor private static var cache: [Key: VectorPicture] = [:]
 
     static let padding: CGFloat = 4
 
@@ -53,7 +53,7 @@ enum MathRenderer {
         render(content, dark: false).size
     }
 
-    @MainActor static func render(_ content: MathContent, dark: Bool) -> RenderedMath {
+    @MainActor static func render(_ content: MathContent, dark: Bool) -> VectorPicture {
         let key = Key(content: content, dark: dark)
         if let cached = cache[key] { return cached }
         let rendered = typeset(content.latex, fontSize: CGFloat(content.fontSize), color: color(of: content, dark: dark))
@@ -61,7 +61,7 @@ enum MathRenderer {
         return rendered
     }
 
-    @MainActor private static func typeset(_ latex: String, fontSize: CGFloat, color: UIColor) -> RenderedMath {
+    @MainActor private static func typeset(_ latex: String, fontSize: CGFloat, color: UIColor) -> VectorPicture {
         let label = MTMathUILabel()
         label.labelMode = .display
         label.textAlignment = .left
@@ -88,11 +88,11 @@ enum MathRenderer {
             cg.scaleBy(x: 1, y: -1)
             display.draw(cg)
         }
-        return RenderedMath(pdf: pdf, size: size, error: nil)
+        return VectorPicture(pdf: pdf, size: size, error: nil)
     }
 
     /// LaTeX that doesn't typeset shows as its source, in red, so nothing is lost.
-    @MainActor private static func source(_ latex: String, fontSize: CGFloat, color: UIColor, error: String) -> RenderedMath {
+    @MainActor private static func source(_ latex: String, fontSize: CGFloat, color: UIColor, error: String) -> VectorPicture {
         let text = NSAttributedString(string: latex, attributes: [
             .font: UIFont.monospacedSystemFont(ofSize: fontSize * 0.6, weight: .regular),
             .foregroundColor: UIColor.systemRed,
@@ -104,11 +104,11 @@ enum MathRenderer {
             text.draw(with: CGRect(x: padding, y: padding, width: size.width - 2 * padding, height: size.height),
                       options: .usesLineFragmentOrigin, context: nil)
         }
-        return RenderedMath(pdf: pdf, size: size, error: error)
+        return VectorPicture(pdf: pdf, size: size, error: error)
     }
 
     /// Draws a rendered formula into `rect` of a UIKit-style (y down) context.
-    nonisolated static func draw(_ math: RenderedMath, in rect: CGRect, context: CGContext) {
+    nonisolated static func draw(_ math: VectorPicture, in rect: CGRect, context: CGContext) {
         guard let provider = CGDataProvider(data: math.pdf as CFData),
               let page = CGPDFDocument(provider)?.page(at: 1) else { return }
         context.saveGState()

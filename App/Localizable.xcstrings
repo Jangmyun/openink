@@ -304,6 +304,16 @@
         }
       }
     },
+    "x에 대한 식: x^2 - 3x + 1, 2sin(x), sqrt(x), 1/x, e^x, ln(x), abs(x) …": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An expression in x: x^2 - 3x + 1, 2sin(x), sqrt(x), 1/x, e^x, ln(x), abs(x) …"
+          }
+        }
+      }
+    },
     "가늘게": {
       "localizations": {
         "en": {
@@ -364,6 +374,16 @@
         }
       }
     },
+    "격자": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grid"
+          }
+        }
+      }
+    },
     "구조": {
       "localizations": {
         "en": {
@@ -380,6 +400,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thick"
+          }
+        }
+      }
+    },
+    "그래프 넣기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Graph"
+          }
+        }
+      }
+    },
+    "그래프 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Graph"
           }
         }
       }
@@ -1015,6 +1055,16 @@
         }
       }
     },
+    "범위": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Range"
+          }
+        }
+      }
+    },
     "변경": {
       "localizations": {
         "en": {
@@ -1315,6 +1365,16 @@
         }
       }
     },
+    "색": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Color"
+          }
+        }
+      }
+    },
     "색 %lld": {
       "localizations": {
         "en": {
@@ -1542,6 +1602,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Slate"
+          }
+        }
+      }
+    },
+    "식을 읽을 수 없습니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't read this expression"
           }
         }
       }
@@ -1959,6 +2029,16 @@
         }
       }
     },
+    "이동": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move"
+          }
+        }
+      }
+    },
     "이름": {
       "localizations": {
         "en": {
@@ -2360,6 +2440,26 @@
         }
       }
     },
+    "최대": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Max"
+          }
+        }
+      }
+    },
+    "최소": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Min"
+          }
+        }
+      }
+    },
     "취소": {
       "localizations": {
         "en": {
@@ -2713,6 +2813,16 @@
         }
       }
     },
+    "편집": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        }
+      }
+    },
     "폴더": {
       "localizations": {
         "en": {
@@ -2999,6 +3109,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "New Subfolder"
+          }
+        }
+      }
+    },
+    "함수": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Functions"
+          }
+        }
+      }
+    },
+    "함수 그래프": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Function Graph"
+          }
+        }
+      }
+    },
+    "함수 추가": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Function"
           }
         }
       }

@@ -15,10 +15,11 @@ struct LassoObjects: Equatable {
     var texts: Set<BlockID> = []
     var tables: Set<BlockID> = []
     var maths: Set<BlockID> = []
-    var isEmpty: Bool { images.isEmpty && texts.isEmpty && tables.isEmpty && maths.isEmpty }
+    var items: Set<BlockID> = []
+    var isEmpty: Bool { images.isEmpty && texts.isEmpty && tables.isEmpty && maths.isEmpty && items.isEmpty }
 }
 
-enum LassoObjectKind { case image, text, table, math }
+enum LassoObjectKind { case image, text, table, math, item }
 
 @MainActor
 final class LassoController {
@@ -86,6 +87,7 @@ final class LassoController {
         objects.texts.formIntersection(existing)
         objects.tables.formIntersection(existing)
         objects.maths.formIntersection(existing)
+        objects.items.formIntersection(existing)
         view?.settle(at: bounds())
     }
 
@@ -121,6 +123,7 @@ final class LassoController {
             case .text: found.texts.insert(object.id)
             case .table: found.tables.insert(object.id)
             case .math: found.maths.insert(object.id)
+            case .item: found.items.insert(object.id)
             }
         }
         objects = found
@@ -147,6 +150,7 @@ final class LassoController {
                 case .text: objects.texts.contains(object.id)
                 case .table: objects.tables.contains(object.id)
                 case .math: objects.maths.contains(object.id)
+                case .item: objects.items.contains(object.id)
                 }
                 if picked { rect = rect.union(object.frame) }
             }

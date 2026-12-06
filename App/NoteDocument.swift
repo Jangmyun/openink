@@ -254,6 +254,50 @@ final class NoteDocument {
         apply(state, undoName: String(localized: "수식 삭제"))
     }
 
+    // MARK: Graphs, charts, diagrams, sticky notes (decision 0022)
+
+    /// Drawn blocks on the canvas.
+    private(set) var items: [CanvasItem] = []
+
+    /// Adds an item centered at `center` and returns its id.
+    @discardableResult
+    func addItem(_ content: ItemContent, at center: CGPoint, undoName: String) -> BlockID {
+        let size = content.size
+        var state = canvasState
+        let id = BlockID()
+        state.items.append(CanvasItem(id: id, origin: CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2), content: content))
+        apply(state, undoName: undoName)
+        return id
+    }
+
+    func setItem(_ id: BlockID, _ content: ItemContent) {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].content != content else { return }
+        var state = canvasState
+        state.items[index].content = content
+        apply(state, undoName: String(localized: "편집"))
+    }
+
+    func deleteItem(_ id: BlockID) {
+        var state = canvasState
+        state.items.removeAll { $0.id == id }
+        apply(state, undoName: String(localized: "삭제"))
+    }
+
+    /// Live position while dragging; `itemMoved` records the finished move.
+    func moveItem(_ id: BlockID, to origin: CGPoint) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].origin = origin
+    }
+
+    func itemMoved(_ id: BlockID, from start: CGPoint) {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].origin != start else { return }
+        var before = canvasState
+        before.items[index].origin = start
+        thumbnailIsStale = true
+        scheduleSave()
+        registerUndo(String(localized: "이동")) { $0.apply(before, undoName: String(localized: "이동")) }
+    }
+
     // MARK: Tables
 
     /// Tables on the canvas.
@@ -303,6 +347,10 @@ final class NoteDocument {
             state.maths[i].content.fontSize = min(max(state.maths[i].content.fontSize * scale, 8), 200)
             state.maths[i].size = MathRenderer.size(of: state.maths[i].content)
         }
+        for i in state.items.indices where objects.items.contains(state.items[i].id) {
+            state.items[i].origin = state.items[i].origin.applying(transform)
+            state.items[i].content = state.items[i].content.scaled(by: scale)
+        }
         apply(state, undoName: String(localized: "선택 항목 이동"))
     }
 
@@ -315,6 +363,7 @@ final class NoteDocument {
         state.texts.removeAll { objects.texts.contains($0.id) }
         state.tables.removeAll { objects.tables.contains($0.id) }
         state.maths.removeAll { objects.maths.contains($0.id) }
+        state.items.removeAll { objects.items.contains($0.id) }
         apply(state, undoName: String(localized: "선택 항목 삭제"))
     }
 
@@ -411,6 +460,9 @@ final class NoteDocument {
         for i in state.maths.indices where inside(CGPoint(x: state.maths[i].frame.midX, y: state.maths[i].frame.midY)) {
             state.maths[i].origin = CGPoint(x: state.maths[i].origin.x + delta.x, y: state.maths[i].origin.y + delta.y)
         }
+        for i in state.items.indices where inside(CGPoint(x: state.items[i].frame.midX, y: state.items[i].frame.midY)) {
+            state.items[i].origin = CGPoint(x: state.items[i].origin.x + delta.x, y: state.items[i].origin.y + delta.y)
+        }
         apply(state, undoName: String(localized: "프레임 이동"))
     }
 
@@ -422,10 +474,11 @@ final class NoteDocument {
         var frames: [CanvasFrame]
         var tables: [CanvasTable]
         var maths: [CanvasMath]
+        var items: [CanvasItem]
     }
 
     private var canvasState: CanvasState {
-        CanvasState(drawing: drawing, images: images, texts: texts, frames: frames, tables: tables, maths: maths)
+        CanvasState(drawing: drawing, images: images, texts: texts, frames: frames, tables: tables, maths: maths, items: items)
     }
 
     private func apply(_ state: CanvasState, undoName: String) {
@@ -439,8 +492,9 @@ final class NoteDocument {
         texts = state.texts
         frames = state.frames
         tables = state.tables
-        if state.maths != maths {
+        if state.maths != maths || state.items != items {
             maths = state.maths
+            items = state.items
             scheduleRecognition()
         }
         if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
@@ -479,12 +533,13 @@ final class NoteDocument {
     var snapshot: NoteSnapshot {
         NoteSnapshot(title: title, drawing: drawing, paper: paper, pages: pages, pdf: pdfURL,
                      images: images.map { (frame: $0.frame, url: imageURL($0.file)) }, texts: texts, tables: tables,
-                     maths: renderedMaths)
+                     pictures: renderedPictures)
     }
 
     /// Formulas typeset for this paper, for exports and thumbnails.
-    private var renderedMaths: [(frame: CGRect, rendered: RenderedMath)] {
+    private var renderedPictures: [(frame: CGRect, rendered: VectorPicture)] {
         maths.map { (frame: $0.frame, rendered: MathRenderer.render($0.content, dark: paper.isDark)) }
+            + items.map { (frame: $0.frame, rendered: ItemRenderer.render($0.content, dark: paper.isDark)) }
     }
 
     /// Inserts a blank page after `page`, moving later ink down.
@@ -579,6 +634,13 @@ final class NoteDocument {
             guard let target = newIndex(page) else { return nil }
             math.origin.y += CGFloat(Double(target - page) * pageLayout.stride)
             return math
+        }
+        items = items.compactMap { item in
+            var item = item
+            let page = pageLayout.pageIndex(atY: item.frame.midY, pageCount: pageCount)
+            guard let target = newIndex(page) else { return nil }
+            item.origin.y += CGFloat(Double(target - page) * pageLayout.stride)
+            return item
         }
         if let selectedImage, !kept.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         // Bookmarks and recognized handwriting stay with their page.
@@ -681,6 +743,7 @@ final class NoteDocument {
         texts = Self.loadTexts(from: note)
         tables = Self.loadTables(from: note)
         maths = Self.loadMaths(from: note)
+        items = Self.loadItems(from: note)
         frames = note.kind == .infinite ? note.canvasFrames : []
     }
 
@@ -733,7 +796,7 @@ final class NoteDocument {
         recognitionIsStale = false
         let drawing = drawing
         let pages = pages
-        let typed = texts.map(\.text) + maths.map(\.content.latex)
+        let typed = texts.map(\.text) + maths.map(\.content.latex) + items.map(\.content.searchText)
         let result = await Task.detached(priority: .utility) { Self.recognize(drawing, pages: pages, typed: typed) }.value
         // Newer ink arrived while recognizing: that run will store its own text.
         guard !recognitionIsStale, note.recognizedText != result.text || note.recognizedPages != result.pages else { return }
@@ -757,7 +820,7 @@ final class NoteDocument {
         recognitionIsStale = false
         let drawing = drawing
         let pages = pages
-        let typed = texts.map(\.text) + maths.map(\.content.latex)
+        let typed = texts.map(\.text) + maths.map(\.content.latex) + items.map(\.content.searchText)
         let store = store
         let id = note.id
         let onSaved = onSaved
@@ -808,7 +871,8 @@ final class NoteDocument {
         let texts = texts
         let tables = tables
         let maths = maths
-        let renderedMaths = renderedMaths
+        let items = items
+        let renderedPictures = renderedPictures
         let frames = frames
         let imageFiles = images.map { (frame: $0.frame, url: imageURL($0.file)) }
         lastWrite = Task {
@@ -831,10 +895,11 @@ final class NoteDocument {
                 try Self.storeTexts(texts, in: &snapshot, pages: pages)
                 try Self.storeTables(tables, in: &snapshot, pages: pages)
                 try Self.storeMaths(maths, in: &snapshot, pages: pages)
+                try Self.storeItems(items, in: &snapshot, pages: pages)
                 let thumbnail: NoteStore.ThumbnailUpdate =
                     renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL,
                                                               images: imageFiles, texts: texts, tables: tables,
-                                                              maths: renderedMaths)) : .keep
+                                                              pictures: renderedPictures)) : .keep
                 // Another device changed the note since this editor read it: merge, don't overwrite.
                 var merged = false
                 if store.coordinated, store.modificationDate(of: snapshot.id) != diskDate,
@@ -912,6 +977,7 @@ final class NoteDocument {
         texts = Self.loadTexts(from: newNote)
         tables = Self.loadTables(from: newNote)
         maths = Self.loadMaths(from: newNote)
+        items = Self.loadItems(from: newNote)
         frames = newNote.kind == .infinite ? newNote.canvasFrames : []
         if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         undoManager()?.removeAllActions()
@@ -992,6 +1058,41 @@ final class NoteDocument {
             }
         }
         .sorted { $0.id.description < $1.id.description }
+    }
+
+    private static func loadItems(from note: Note) -> [CanvasItem] {
+        let layout = note.kind == .page ? note.pageLayout : nil
+        return note.blocks.values.compactMap { block -> CanvasItem? in
+            guard let content = ItemContent(block.content) else { return nil }
+            switch block.placement {
+            case .canvas(let point):
+                return CanvasItem(id: block.id, origin: CGPoint(x: point.x, y: point.y), content: content)
+            case .page(let index, let point):
+                let page = layout?.frame(ofPage: index).origin ?? .zero
+                return CanvasItem(id: block.id, origin: CGPoint(x: page.x + point.x, y: page.y + point.y), content: content)
+            case .flow:
+                return nil
+            }
+        }
+        .sorted { $0.id.description < $1.id.description }
+    }
+
+    /// Replaces the note's drawn-item blocks with `items`, keeping their ids.
+    nonisolated private static func storeItems(_ items: [CanvasItem], in note: inout Note, pages: PaperPages?) throws {
+        for block in note.blocks.values where ItemContent(block.content) != nil {
+            try note.remove(block.id)
+        }
+        for item in items {
+            let placement: Placement
+            if let pages {
+                let index = pages.layout.pageIndex(atY: item.frame.midY, pageCount: pages.count)
+                let page = pages.layout.frame(ofPage: index).origin
+                placement = .page(index: index, origin: Point(x: item.origin.x - page.x, y: item.origin.y - page.y))
+            } else {
+                placement = .canvas(origin: Point(x: item.origin.x, y: item.origin.y))
+            }
+            try note.insert(Block(id: item.id, placement: placement, content: item.content.block))
+        }
     }
 
     /// Replaces the note's formula blocks with `maths`, keeping their ids.
