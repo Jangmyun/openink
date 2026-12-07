@@ -36,7 +36,7 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Tabs and side by side**, the way a browser does it: open notes stay as tabs; two notes can share a
   tab side by side (a joined pair in the tab strip), with a handle to change their widths.
 - **Library extras**: tags, Recently Deleted (30 days), backup and restore, open notes in separate windows.
-- **Share as PDF or PNG** with paper, PDF pages, pictures, text and ink — ink stays vector in PDFs.
+- **Share as PDF or PNG** with paper, PDF pages, pictures, text and ink, matching the screen — ballpoint and monoline ink stay vector in PDFs.
 - **Korean and English** UI.
 
 ## Principles

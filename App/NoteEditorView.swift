@@ -346,6 +346,9 @@ private struct NoteEditorContent: View {
                 editingItem = first
             }
         }
+        if DebugLaunch.ui == "exportCompare" {
+            await DebugExportCompare.run(document: document, tools: tools)
+        }
         if DebugLaunch.ui == "sticky" {
             try? await Task.sleep(for: .milliseconds(1200))
             let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)

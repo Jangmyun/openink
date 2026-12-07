@@ -159,6 +159,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.setZoomWindow(zoomWindow)
         container.zoomWindow?.setTool(tool)
         container.canvas.drawingPolicy = AppSettings.shared.fingerDrawing ? .anyInput : .default
+        #if DEBUG
+        // UI tests draw with a finger: `-debugFingerDraw` allows it for this launch (settings untouched).
+        if ProcessInfo.processInfo.arguments.contains("-debugFingerDraw") { container.canvas.drawingPolicy = .anyInput }
+        #endif
         let lassoActive = tools.current == .lasso
         if !lassoActive, container.lassoView.isLassoActive { context.coordinator.lasso.clear() }
         container.lassoView.isLassoActive = lassoActive
@@ -438,6 +442,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
             // A new stroke (not undo/erase) makes its color a recent color.
             let count = canvasView.drawing.strokes.count
             if count > strokeCount {
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("-debugInkSequence") {
+                    DispatchQueue.main.async { [tools] in DebugExportCompare.nextInk(tools) }
+                }
+                #endif
                 tools.noteColorUsed()
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("-debugInkFidelity"), let last = canvasView.drawing.strokes.last {
