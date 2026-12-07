@@ -307,13 +307,28 @@ final class NoteDocument {
     /// Cover tapes, above everything else.
     private(set) var tapes: [CanvasTape] = []
 
-    /// Adds a tape drawn through `points` (canvas points).
-    func addTape(through points: [CGPoint], width: CGFloat, color: String) {
-        guard !points.isEmpty else { return }
+    /// Adds a tape drawn through `points` (canvas points) and returns its id.
+    @discardableResult
+    func addTape(through points: [CGPoint], width: CGFloat, color: String) -> BlockID? {
+        guard !points.isEmpty else { return nil }
         let made = TapeContent.from(canvasPoints: points.map { Point(x: $0.x, y: $0.y) }, width: width, color: color)
         var state = canvasState
-        state.tapes.append(CanvasTape(id: BlockID(), origin: CGPoint(x: made.origin.x, y: made.origin.y), content: made.tape))
+        let id = BlockID()
+        state.tapes.append(CanvasTape(id: id, origin: CGPoint(x: made.origin.x, y: made.origin.y), content: made.tape))
         apply(state, undoName: String(localized: "가림 테이프"))
+        return id
+    }
+
+    /// Gives a tape a new path (a snapped shape resized or moved), keeping
+    /// its width, color and whether it's revealed.
+    func reshapeTape(_ id: BlockID, through points: [CGPoint]) {
+        guard !points.isEmpty, let index = tapes.firstIndex(where: { $0.id == id }) else { return }
+        let old = tapes[index].content
+        let made = TapeContent.from(canvasPoints: points.map { Point(x: $0.x, y: $0.y) }, width: old.width, color: old.color)
+        var state = canvasState
+        state.tapes[index].origin = CGPoint(x: made.origin.x, y: made.origin.y)
+        state.tapes[index].content.points = made.tape.points
+        apply(state, undoName: String(localized: "테이프 모양 바꾸기"))
     }
 
     /// Reveals a covered tape, or covers a revealed one.

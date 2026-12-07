@@ -104,6 +104,15 @@ final class TapeLayerView: UIView {
         setNeedsDisplay()
     }
 
+    /// Tapes left out while the shape editor shows them being reshaped.
+    private var hiddenTapes: Set<BlockID> = []
+
+    func hide(_ ids: Set<BlockID>) {
+        guard ids != hiddenTapes else { return }
+        hiddenTapes = ids
+        setNeedsDisplay()
+    }
+
     func drawLive(_ points: [CGPoint]?, width: CGFloat, color: String) {
         live = points.map { ($0, width, color) }
         setNeedsDisplay()
@@ -113,7 +122,7 @@ final class TapeLayerView: UIView {
         guard let context = UIGraphicsGetCurrentContext() else { return }
         let region = CGRect(x: contentOffset.x / zoomScale, y: contentOffset.y / zoomScale,
                             width: bounds.width / zoomScale, height: bounds.height / zoomScale)
-        for var tape in tapes {
+        for var tape in tapes where !hiddenTapes.contains(tape.id) {
             if let moving, moving.ids.contains(tape.id) {
                 let t = moving.transform
                 let scale = sqrt(abs(t.a * t.d - t.b * t.c))
@@ -143,6 +152,8 @@ final class TapeLayerView: UIView {
 /// Holding still mid-stroke snaps it to a shape, like the pens; moving on
 /// then sizes the shape until the touch lifts.
 final class TapeRecognizer: UIGestureRecognizer {
+    /// A touch started drawing.
+    var onStart: (() -> Void)?
     /// Canvas points of the touch so far.
     var onMove: (([CGPoint]) -> Void)?
     var onEnd: (([CGPoint]) -> Void)?
@@ -175,6 +186,7 @@ final class TapeRecognizer: UIGestureRecognizer {
         moved = false
         snapped = false
         restartHold(at: start)
+        onStart?()
         state = .began
     }
 

@@ -68,7 +68,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var onItemMoved: ((BlockID, CGPoint) -> Void)? = nil
     /// Cover tapes (decision 0023): drawn with the tape tool, tapped to reveal or cover.
     var tapes: [CanvasTape] = []
-    var onAddTape: (([CGPoint], CGFloat, String) -> Void)? = nil
+    var onAddTape: (([CGPoint], CGFloat, String) -> BlockID?)? = nil
+    /// A snapped tape's shape was resized or moved with its handles.
+    var onReshapeTape: ((BlockID, [CGPoint]) -> Void)? = nil
     var onToggleTape: ((BlockID) -> Void)? = nil
     var onEraseTapes: ((Set<BlockID>) -> Void)? = nil
     /// Frames of an infinite note and what their tabs can do.
@@ -170,7 +172,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var lassoFinger = AppSettings.shared.fingerDrawing
         #if DEBUG
         // UI tests touch with a finger only: `-debugFingerLasso` lets it draw the lasso (settings untouched).
-        if ProcessInfo.processInfo.arguments.contains("-debugFingerLasso") { lassoFinger = true }
+        if ProcessInfo.processInfo.arguments.contains("-debugFingerLasso")
+            || ProcessInfo.processInfo.arguments.contains("-debugFingerDraw") { lassoFinger = true }
         #endif
         context.coordinator.configureLasso(active: lassoActive, tape: tools.current == .tape, finger: lassoFinger, canvas: container.canvas)
         context.coordinator.eraserWatcher.isEnabled = tools.current == .eraser
@@ -210,6 +213,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.tapeLayer.show(tapes)
         context.coordinator.tapes = tapes
         context.coordinator.onAddTape = onAddTape
+        context.coordinator.onReshapeTape = onReshapeTape
+        if let edited = context.coordinator.tapeEdit?.id, !tapes.contains(where: { $0.id == edited }) {
+            context.coordinator.endShapeEdit()   // the tape went (undo, eraser)
+        }
         context.coordinator.onToggleTape = onToggleTape
         context.coordinator.onEraseTapes = onEraseTapes
         context.coordinator.onOpenItem = onOpenItem
@@ -283,7 +290,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var onItemMoved: ((BlockID, CGPoint) -> Void)?
         private var itemDrag: (id: BlockID, origin: CGPoint, start: CGPoint)?
         var tapes: [CanvasTape] = []
-        var onAddTape: (([CGPoint], CGFloat, String) -> Void)?
+        var onAddTape: (([CGPoint], CGFloat, String) -> BlockID?)?
+        var onReshapeTape: ((BlockID, [CGPoint]) -> Void)?
         var onToggleTape: ((BlockID) -> Void)?
         var onEraseTapes: ((Set<BlockID>) -> Void)?
         var onTransformObjects: ((LassoObjects, CGAffineTransform) -> Void)?
@@ -497,8 +505,14 @@ struct InfiniteCanvasView: UIViewRepresentable {
             }
             canvas.addGestureRecognizer(hold)
             if let editor = container?.shapeEditor {
-                editor.onBegan = { [weak self] in self?.liftSelectedShape() }
-                editor.onEnded = { [weak self] shape in self?.dropSelectedShape(shape) }
+                editor.onBegan = { [weak self] in
+                    guard let self else { return }
+                    tapeEdit != nil ? liftTape() : liftSelectedShape()
+                }
+                editor.onEnded = { [weak self] shape in
+                    guard let self else { return }
+                    tapeEdit != nil ? dropTape(shape) : dropSelectedShape(shape)
+                }
             }
             feedback.prepare()
         }
@@ -617,7 +631,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
 
         func endShapeEdit() {
-            guard selectedShape != nil || liveShape != nil || drawingBeforeShapeEdit != nil else { return }
+            guard selectedShape != nil || liveShape != nil || drawingBeforeShapeEdit != nil || tapeEdit != nil else { return }
+            if tapeEdit != nil {
+                tapeEdit = nil
+                container?.tapeLayer.hide([])
+            }
             if let before = drawingBeforeShapeEdit, let canvas = container?.canvas {
                 // Ended mid-drag: put the stroke back.
                 drawingBeforeShapeEdit = nil
@@ -705,6 +723,28 @@ struct InfiniteCanvasView: UIViewRepresentable {
         let eraserWatcher = EraserWatcher(target: nil, action: nil)
         /// A tape snapped to a shape while the touch is still down.
         private var tapeShape: (original: RecognizedShape, current: RecognizedShape, hold: Point)?
+        /// A placed tape shape with handles, as a pen's shape gets.
+        private(set) var tapeEdit: (id: BlockID, shape: RecognizedShape, width: CGFloat, color: String)?
+
+        /// A handle or the body of a tape shape is being dragged: the editor previews it.
+        private func liftTape() {
+            guard let edit = tapeEdit, let container else { return }
+            container.tapeLayer.hide([edit.id])
+            let color = UIColor(hexRGBA: edit.color) ?? .systemOrange
+            container.shapeEditor.preview(edit.shape, color: color, width: edit.width)
+            container.shapeEditor.select(edit.shape)
+        }
+
+        private func dropTape(_ shape: RecognizedShape) {
+            guard var edit = tapeEdit else { return }
+            if shape != edit.shape {
+                onReshapeTape?(edit.id, ShapeRecognizer.outline(of: shape).map { CGPoint(x: $0.x, y: $0.y) })
+                edit.shape = shape
+                tapeEdit = edit
+            }
+            container?.tapeLayer.hide([])
+            container?.shapeEditor.select(shape)
+        }
 
         private func showTapeShape(_ shape: RecognizedShape, in container: CanvasContainerView) {
             let outline = ShapeRecognizer.outline(of: shape).map { CGPoint(x: $0.x, y: $0.y) }
@@ -723,8 +763,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
             }
             tapeRecognizer.onEnd = { [weak self] points in
                 guard let self else { return }
-                onAddTape?(points, tools.currentWidth, tools.currentInk?.color ?? TapeContent.colors[0])
+                _ = onAddTape?(points, tools.currentWidth, tools.currentInk?.color ?? TapeContent.colors[0])
             }
+            tapeRecognizer.onStart = { [weak self] in self?.endShapeEdit() }
             // Finger taps are handled by `tapOutside`, which works with any tool.
             tapeRecognizer.onTap = { [weak self] point, pencil in
                 guard let self, pencil, let tape = tapes.last(where: { $0.contains(point) }) else { return }
@@ -752,7 +793,12 @@ struct InfiniteCanvasView: UIViewRepresentable {
                 tapeShape = nil
                 container?.tapeLayer.drawLive(nil, width: 0, color: "")
                 let outline = ShapeRecognizer.outline(of: live.current).map { CGPoint(x: $0.x, y: $0.y) }
-                onAddTape?(outline, tools.currentWidth, tools.currentInk?.color ?? TapeContent.colors[0])
+                let color = tools.currentInk?.color ?? TapeContent.colors[0]
+                // Like a pen's shape: placed with handles to resize or move it.
+                if let id = onAddTape?(outline, tools.currentWidth, color) {
+                    tapeEdit = (id, live.current, tools.currentWidth, color)
+                    container?.shapeEditor.select(live.current)
+                }
             }
             tapeRecognizer.onAdjustCancelled = { [weak self, weak container] in
                 self?.tapeShape = nil

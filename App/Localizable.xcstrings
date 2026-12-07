@@ -3140,6 +3140,16 @@
         }
       }
     },
+    "테이프 모양 바꾸기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reshape Tape"
+          }
+        }
+      }
+    },
     "테이프 보이기": {
       "localizations": {
         "en": {

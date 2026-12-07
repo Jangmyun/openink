@@ -568,6 +568,7 @@ private struct NoteEditorContent: View {
                 onItemMoved: { document.itemMoved($0, from: $1) },
                 tapes: document.tapes,
                 onAddTape: { document.addTape(through: $0, width: $1, color: $2) },
+                onReshapeTape: { document.reshapeTape($0, through: $1) },
                 onToggleTape: { document.toggleTape($0) },
                 onEraseTapes: { document.deleteTapes($0) },
                 frames: document.frames,
