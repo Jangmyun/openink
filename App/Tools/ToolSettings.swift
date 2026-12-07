@@ -23,7 +23,7 @@ enum ToolKind: String, Codable, CaseIterable, Identifiable {
         case .highlighter: "highlighter"
         case .eraser: "eraser"
         case .lasso: "lasso"
-        case .tape: "eye.slash"
+        case .tape: "bandage"
         }
     }
 }
