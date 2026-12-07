@@ -16,9 +16,16 @@ struct CanvasText: Identifiable, Equatable, Sendable {
     static let defaultWidth: CGFloat = 420
     static let defaultFontSize: CGFloat = 22
 
+    /// The box's font, `scale` times as large. A scaled font keeps the
+    /// letter shapes and widths of the unscaled one (the system font changes
+    /// them at 20 pt otherwise), so text wraps the same at any zoom and in
+    /// exports drawn at 2×.
     nonisolated func font(scale: CGFloat = 1) -> UIFont {
-        isCode ? UIFont.monospacedSystemFont(ofSize: fontSize * 0.85 * scale, weight: .regular)
-               : UIFont.systemFont(ofSize: fontSize * scale)
+        let size = isCode ? fontSize * 0.85 : fontSize
+        let base = isCode ? UIFont.monospacedSystemFont(ofSize: size, weight: .regular) : UIFont.systemFont(ofSize: size)
+        guard scale != 1 else { return base }
+        let optical = UIFontDescriptor.AttributeName(rawValue: kCTFontOpticalSizeAttribute as String)
+        return UIFont(descriptor: base.fontDescriptor.addingAttributes([optical: size]), size: size * scale)
     }
 
     /// Background behind code, readable on light and dark paper.
@@ -75,6 +82,8 @@ final class TextLayerView: UIView {
             let label = labels[text.id] ?? {
                 let label = UILabel()
                 label.numberOfLines = 0
+                // Wrap like the editor and exports (a label otherwise avoids a lone last word).
+                label.lineBreakStrategy = []
                 content.addSubview(label)
                 labels[text.id] = label
                 return label
