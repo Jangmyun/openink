@@ -91,7 +91,7 @@ extension NoteSnapshot {
         let page = pages.pdfPage(index).flatMap { pdfIndex in pdf.flatMap { CGPDFDocument($0 as CFURL)?.page(at: pdfIndex + 1) } }
         return UIGraphicsImageRenderer(size: size).image { context in
             PaperRenderer.draw(paper, visible: CGRect(origin: .zero, size: frame.size), scale: scale, size: size, in: context.cgContext,
-                               pageSize: pages.layout.pageSize)
+                               pageSize: pages.layout.pageSize, lineScale: max(scale, 1))
             if let page { PDFPageRenderer.draw(page, in: CGRect(origin: .zero, size: size), context: context.cgContext) }
             drawImages(in: frame, scale: scale)
             ink.draw(in: CGRect(origin: .zero, size: size))
@@ -141,7 +141,7 @@ extension NoteSnapshot {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
-            PaperRenderer.draw(paper, visible: region, scale: scale, size: size, in: context.cgContext)
+            PaperRenderer.draw(paper, visible: region, scale: scale, size: size, in: context.cgContext, lineScale: max(scale, 1))
             drawImages(in: region, scale: scale)
             ink.draw(in: CGRect(origin: .zero, size: size))
             drawTapes(in: region, scale: scale, context: context.cgContext)
@@ -183,7 +183,7 @@ extension NoteSnapshot {
         format.scale = 1
         return UIGraphicsImageRenderer(size: size, format: format).image { context in
             let cg = context.cgContext
-            PaperRenderer.draw(paper, pages: pages, visible: region, scale: scale, size: size, in: cg)
+            PaperRenderer.draw(paper, pages: pages, visible: region, scale: scale, size: size, in: cg, lineScale: max(scale, 1))
             if let pages, let document {
                 for index in 0..<pages.count {
                     let frame = CGRect(pages.layout.frame(ofPage: index))

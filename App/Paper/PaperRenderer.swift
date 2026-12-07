@@ -28,9 +28,12 @@ enum PaperRenderer {
     ///   - size: size of the target context, in points.
     /// Draws a page note: the desk, then each visible page with its pattern
     /// starting at the page's corner.
-    static func draw(_ paper: PaperStyle, pages: PaperPages?, visible: CGRect, scale: CGFloat, size: CGSize, in context: CGContext) {
+    /// - Parameter lineScale: how thick lines and dots are, in `context` units per screen point
+    ///   (exports drawn in pixels at 2× pass 2, so lines look as they do on screen).
+    static func draw(_ paper: PaperStyle, pages: PaperPages?, visible: CGRect, scale: CGFloat, size: CGSize, in context: CGContext,
+                     lineScale: CGFloat = 1) {
         guard let pages else {
-            draw(paper, visible: visible, scale: scale, size: size, in: context)
+            draw(paper, visible: visible, scale: scale, size: size, in: context, lineScale: lineScale)
             return
         }
         context.setFillColor(deskColor(for: paper).cgColor)
@@ -48,7 +51,7 @@ enum PaperRenderer {
             context.translateBy(x: (pageVisible.minX) * scale, y: (pageVisible.minY) * scale)
             draw(paper, visible: pageVisible, scale: scale,
                  size: CGSize(width: pageVisible.width * scale, height: pageVisible.height * scale), in: context,
-                 pageSize: pages.layout.pageSize)
+                 pageSize: pages.layout.pageSize, lineScale: lineScale)
             context.restoreGState()
         }
     }
@@ -59,7 +62,7 @@ enum PaperRenderer {
 
     /// - Parameter pageSize: the page `visible` is on, for layouts like Cornell; `nil` on an endless sheet.
     static func draw(_ paper: PaperStyle, visible: CGRect, scale: CGFloat, size: CGSize, in context: CGContext,
-                     pageSize: Size? = nil) {
+                     pageSize: Size? = nil, lineScale: CGFloat = 1) {
         context.setFillColor(paper.uiColor.cgColor)
         context.fill(CGRect(origin: .zero, size: size))
         guard paper.pattern != .blank, scale > 0 else { return }
@@ -81,7 +84,7 @@ enum PaperRenderer {
             break
         case .dots:
             context.setFillColor(color.withAlphaComponent(color.cgColor.alpha * 1.6).cgColor)
-            let r: CGFloat = 1.3
+            let r: CGFloat = 1.3 * lineScale
             for x in xs {
                 for y in ys {
                     context.addEllipse(in: CGRect(x: screenX(x) - r, y: screenY(y) - r, width: 2 * r, height: 2 * r))
@@ -100,14 +103,14 @@ enum PaperRenderer {
                 context.addLine(to: CGPoint(x: size.width, y: screenY(y)))
             }
             context.setStrokeColor(color.cgColor)
-            context.setLineWidth(1)
+            context.setLineWidth(lineScale)
             context.strokePath()
         case .cornell:
             guard let pageSize else {
                 // No page: plain ruled lines.
                 var lined = paper
                 lined.pattern = .lines
-                draw(lined, visible: visible, scale: scale, size: size, in: context)
+                draw(lined, visible: visible, scale: scale, size: size, in: context, lineScale: lineScale)
                 return
             }
             let layout = CornellLayout(pageSize: pageSize, spacing: paper.spacing)
@@ -116,7 +119,7 @@ enum PaperRenderer {
                 context.addLine(to: CGPoint(x: size.width, y: screenY(y)))
             }
             context.setStrokeColor(color.cgColor)
-            context.setLineWidth(1)
+            context.setLineWidth(lineScale)
             context.strokePath()
 
             for y in [layout.titleBottom, layout.summaryTop] {
@@ -126,7 +129,7 @@ enum PaperRenderer {
             context.move(to: CGPoint(x: screenX(layout.cueRight), y: screenY(layout.titleBottom)))
             context.addLine(to: CGPoint(x: screenX(layout.cueRight), y: screenY(layout.summaryTop)))
             context.setStrokeColor(color.withAlphaComponent(min(color.cgColor.alpha * 1.8, 1)).cgColor)
-            context.setLineWidth(1.8)
+            context.setLineWidth(1.8 * lineScale)
             context.strokePath()
         }
     }
