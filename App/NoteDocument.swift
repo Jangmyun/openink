@@ -593,10 +593,11 @@ final class NoteDocument {
                      pictures: renderedPictures, tapes: tapes)
     }
 
-    /// Formulas typeset for this paper, for exports and thumbnails.
+    /// Drawn blocks and formulas typeset for this paper, for exports and
+    /// thumbnails, bottom to top as on screen (formulas above graphs, charts and notes).
     private var renderedPictures: [(frame: CGRect, rendered: VectorPicture)] {
-        maths.map { (frame: $0.frame, rendered: MathRenderer.render($0.content, dark: paper.isDark)) }
-            + items.map { (frame: $0.frame, rendered: ItemRenderer.render($0.content, dark: paper.isDark)) }
+        items.map { (frame: $0.frame, rendered: ItemRenderer.render($0.content, dark: paper.isDark)) }
+            + maths.map { (frame: $0.frame, rendered: MathRenderer.render($0.content, dark: paper.isDark)) }
     }
 
     /// Inserts a blank page after `page`, moving later ink down.

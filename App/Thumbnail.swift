@@ -62,11 +62,12 @@ enum Thumbnail {
                                     width: frame.width * scale, height: frame.height * scale)
                 PDFPageRenderer.draw(page, in: onCard, context: context.cgContext)
             }
+            // The screen's order: pictures, tables, drawn blocks and formulas, text boxes.
             drawImages(images, in: area, scale: scale)
-            drawTexts(texts, in: area, scale: scale, paper: paper)
             let color = paper.isDark ? UIColor.white : UIColor.black
             for table in tables where table.frame.intersects(area) { table.draw(in: area, scale: scale, color: color) }
             drawPictures(pictures, in: area, scale: scale)
+            drawTexts(texts, in: area, scale: scale, paper: paper)
             ink.draw(in: CGRect(origin: .zero, size: size))
             for tape in tapes where tape.frame.intersects(area) {
                 tape.draw(in: area, scale: scale, context: context.cgContext, outlineRevealed: false)

@@ -99,14 +99,15 @@ extension NoteSnapshot {
 }
 
 extension NoteSnapshot {
-    /// Draws the pictures that fall in `region` into the current context,
-    /// whose origin is `region`'s corner.
+    /// Draws what sits under the ink in `region` into the current context,
+    /// whose origin is `region`'s corner, in the screen's order: pictures,
+    /// tables, drawn blocks and formulas, then text boxes.
     nonisolated func drawImages(in region: CGRect, scale: CGFloat) {
         Thumbnail.drawImages(images, in: region, scale: scale)
-        Thumbnail.drawTexts(texts, in: region, scale: scale, paper: paper)
         let color = paper.isDark ? UIColor.white : UIColor.black
         for table in tables where table.frame.intersects(region) { table.draw(in: region, scale: scale, color: color) }
         Thumbnail.drawPictures(pictures, in: region, scale: scale)
+        Thumbnail.drawTexts(texts, in: region, scale: scale, paper: paper)
     }
 
     /// Draws covered tapes in `region` above the ink; revealed ones aren't printed.
