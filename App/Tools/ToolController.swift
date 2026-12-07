@@ -377,6 +377,10 @@ final class ToolController {
     }
 
     private func save() {
+        #if DEBUG
+        // Debug launches (sample library, debug scenes) change tools freely; the user's settings stay as they were.
+        if DebugLaunch.sampleLibrary || DebugLaunch.ui != nil { return }
+        #endif
         if let data = try? JSONEncoder().encode(settings) {
             UserDefaults.standard.set(data, forKey: Self.defaultsKey)
         }
