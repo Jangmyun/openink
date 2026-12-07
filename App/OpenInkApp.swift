@@ -2,21 +2,58 @@ import SwiftUI
 
 @main
 struct OpenInkApp: App {
-    @State private var library = Library.live()
+    /// Opened in the background at launch (see `Library.load`); nil until then.
+    @State private var library: Library?
 
     var body: some Scene {
         WindowGroup {
-            LibraryView(library: library)
-                #if DEBUG
-                .task { DebugSelfTest.runIfRequested(library: library) }
-                #endif
+            if let library {
+                LibraryView(library: library)
+                    #if DEBUG
+                    .task { DebugSelfTest.runIfRequested(library: library) }
+                    #endif
+            } else {
+                LaunchView()
+                    .task { await open() }
+            }
         }
 
         // A note in its own window, e.g. side by side with another.
         WindowGroup("노트", id: "note", for: UUID.self) { $id in
-            if let id {
+            if let library, let id {
                 NoteWindow(id: id, library: library)
+            } else {
+                LaunchView()
+                    .task { await open() }
             }
+        }
+    }
+
+    /// Opens the library once, however many windows are waiting for it.
+    @MainActor private func open() async {
+        guard library == nil else { return }
+        if let pending = Self.opening { library = await pending.value; return }
+        let task = Task { await Library.load() }
+        Self.opening = task
+        library = await task.value
+    }
+
+    @MainActor private static var opening: Task<Library, Never>?
+}
+
+/// Shown while the library opens: the plain background the library appears
+/// on, and a spinner only if opening takes a moment (iCloud on a new device).
+private struct LaunchView: View {
+    @State private var slow = false
+
+    var body: some View {
+        ZStack {
+            Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
+            if slow { ProgressView() }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(600))
+            slow = true
         }
     }
 }

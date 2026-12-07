@@ -12,11 +12,11 @@ enum CloudStorage {
         let isCloud: Bool
     }
 
-    static var localNotes: URL { URL.documentsDirectory.appending(path: "Notes", directoryHint: .isDirectory) }
+    nonisolated static var localNotes: URL { URL.documentsDirectory.appending(path: "Notes", directoryHint: .isDirectory) }
 
     /// Resolves the notes folder. Moves notes kept on this device into
     /// iCloud the first time, leaving the local folder as a backup.
-    static func resolve() -> Location {
+    nonisolated static func resolve() -> Location {
         guard FileManager.default.ubiquityIdentityToken != nil,
               let container = FileManager.default.url(forUbiquityContainerIdentifier: containerID) else {
             return Location(notes: localNotes, isCloud: false)
@@ -29,7 +29,7 @@ enum CloudStorage {
     /// Copies notes that exist only on this device into iCloud (existing
     /// notes there are never overwritten), then renames the local folder to
     /// "Notes before iCloud" so nothing is deleted.
-    private static func migrateLocalNotes(into cloud: URL) {
+    nonisolated private static func migrateLocalNotes(into cloud: URL) {
         let manager = FileManager.default
         let local = localNotes
         guard manager.fileExists(atPath: local.path(percentEncoded: false)) else { return }

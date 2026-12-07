@@ -11,7 +11,7 @@ final class Library {
     private(set) var folders: [Folder] = []
     /// Deleted notes, kept for `trashDays` days.
     private(set) var trash: [(note: NoteMetadata, deletedAt: Date)] = []
-    static let trashDays = 30
+    nonisolated static let trashDays = 30
     var errorMessage: String?
 
     /// How note grids are ordered. Persisted in user defaults.
@@ -35,13 +35,33 @@ final class Library {
     let isCloud: Bool
     @ObservationIgnored private var sync: CloudSync?
 
-    init(store: NoteStore, isCloud: Bool = false) {
+    /// What the library shows: notes, folders and deleted notes, read from the store.
+    struct Contents: Sendable {
+        var notes: [NoteMetadata] = []
+        var folders: [Folder] = []
+        var trash: [(note: NoteMetadata, deletedAt: Date)] = []
+
+        /// Reads the store, first emptying notes deleted more than `trashDays` ago.
+        nonisolated static func read(_ store: NoteStore) throws -> Contents {
+            try store.emptyTrash(before: Date.now.addingTimeInterval(-Double(Library.trashDays) * 86_400))
+            return Contents(notes: try store.list(), folders: try store.listFolders(), trash: try store.listTrash())
+        }
+    }
+
+    /// `contents`: already read (off the main thread at launch); read now when nil.
+    init(store: NoteStore, isCloud: Bool = false, contents: Contents? = nil) {
         self.store = store
         self.isCloud = isCloud
         self.defaultPaper = UserDefaults.standard.data(forKey: Self.defaultPaperKey)
             .flatMap { try? JSONDecoder().decode(PaperStyle.self, from: $0) } ?? .default
         self.sort = UserDefaults.standard.string(forKey: Self.sortKey).flatMap(NoteSort.init) ?? .updated
-        reload()
+        if let contents {
+            notes = contents.notes
+            folders = contents.folders
+            trash = contents.trash
+        } else {
+            reload()
+        }
         if isCloud {
             let sync = CloudSync(store: store) { [weak self] in self?.reload() }
             self.sync = sync
@@ -49,16 +69,36 @@ final class Library {
         }
     }
 
-    static func live() -> Library {
+    /// Opens the user's library. Finding the iCloud container, creating the
+    /// notes folder and reading it can each block for seconds on a device
+    /// that has never run the app (Apple: never ask for the ubiquity container
+    /// on the main thread), so all of it runs in the background while the app
+    /// shows its launch screen. If iCloud's folder can't be used, the notes stay
+    /// on this device; if even that fails, a temporary folder keeps the app usable.
+    static func load() async -> Library {
         #if DEBUG
         if DebugLaunch.sampleLibrary { return DebugSampleLibrary.make() }
         #endif
-        let location = CloudStorage.resolve()
-        do {
-            return Library(store: try NoteStore(directory: location.notes, coordinated: location.isCloud), isCloud: location.isCloud)
-        } catch {
-            fatalError("Cannot create notes folder at \(location.notes.path(percentEncoded: false)): \(error)")
-        }
+        let opened = await Task.detached(priority: .userInitiated) { () -> (NoteStore, Bool, Contents?, String?) in
+            let location = CloudStorage.resolve()
+            var problem: String?
+            let candidates = location.isCloud ? [(location.notes, true), (CloudStorage.localNotes, false)] : [(CloudStorage.localNotes, false)]
+            for (directory, cloud) in candidates {
+                do {
+                    let store = try NoteStore(directory: directory, coordinated: cloud)
+                    return (store, cloud, try? Contents.read(store), problem)
+                } catch {
+                    print("[OpenInk] library: can't open \(directory.path(percentEncoded: false)): \(error)")
+                    problem = error.localizedDescription
+                }
+            }
+            let fallback = URL.temporaryDirectory.appending(path: "Notes", directoryHint: .isDirectory)
+            let store = (try? NoteStore(directory: fallback)) ?? NoteStore(unchecked: fallback)
+            return (store, false, Contents(), problem)
+        }.value
+        let library = Library(store: opened.0, isCloud: opened.1, contents: opened.2)
+        if let problem = opened.3 { library.errorMessage = problem }
+        return library
     }
 
     /// Adds notes from a backup folder that aren't in the library yet.
@@ -73,10 +113,10 @@ final class Library {
 
     func reload() {
         perform {
-            try store.emptyTrash(before: Date.now.addingTimeInterval(-Double(Self.trashDays) * 86_400))
-            notes = try store.list()
-            folders = try store.listFolders()
-            trash = try store.listTrash()
+            let contents = try Contents.read(store)
+            notes = contents.notes
+            folders = contents.folders
+            trash = contents.trash
         }
     }
 

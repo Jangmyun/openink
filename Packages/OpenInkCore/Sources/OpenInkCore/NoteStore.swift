@@ -32,6 +32,13 @@ public struct NoteStore: Sendable {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
+    /// A store for a folder that may not exist (its reads and writes fail
+    /// instead), so the app can still start when no folder can be made.
+    public init(unchecked directory: URL) {
+        self.directory = directory
+        self.coordinated = false
+    }
+
     public func folder(for id: UUID) -> URL {
         directory.appending(path: "\(id.uuidString).\(Self.folderExtension)", directoryHint: .isDirectory)
     }
