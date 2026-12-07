@@ -69,8 +69,11 @@ enum PaperRenderer {
 
         let xs = stride(from: (visible.minX / step).rounded(.down) * step, through: visible.maxX, by: step)
         let ys = stride(from: (visible.minY / step).rounded(.down) * step, through: visible.maxY, by: step)
-        let screenX = { (x: CGFloat) in ((x - visible.minX) * scale).rounded() + 0.5 }
-        let screenY = { (y: CGFloat) in ((y - visible.minY) * scale).rounded() + 0.5 }
+        // Small sheets (thumbnails) snap hairlines to pixels; larger ones keep
+        // lines where they are on the canvas, as the screen's shader does.
+        let snap = scale < 1
+        let screenX = { (x: CGFloat) in snap ? ((x - visible.minX) * scale).rounded() + 0.5 : (x - visible.minX) * scale }
+        let screenY = { (y: CGFloat) in snap ? ((y - visible.minY) * scale).rounded() + 0.5 : (y - visible.minY) * scale }
 
         let color = patternColor(for: paper)
         switch paper.pattern {

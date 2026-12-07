@@ -60,7 +60,9 @@ struct NoteSnapshot: Sendable {
                 let pageBounds = CGRect(origin: .zero, size: region.size)
                 context.beginPage(withBounds: pageBounds, pageInfo: [:])
                 let cg = context.cgContext
-                PaperRenderer.draw(paper, visible: region, scale: 1, size: region.size, in: cg,
+                // A page's pattern starts at its corner, as on screen.
+                PaperRenderer.draw(paper, visible: pages == nil ? region : CGRect(origin: .zero, size: region.size),
+                                   scale: 1, size: region.size, in: cg,
                                    pageSize: pages?.layout.pageSize)
                 if let pdfIndex = pages?.pdfPage(index), let page = document?.page(at: pdfIndex + 1) {
                     PDFPageRenderer.draw(page, in: pageBounds, context: cg)
@@ -88,7 +90,7 @@ extension NoteSnapshot {
         }
         let page = pages.pdfPage(index).flatMap { pdfIndex in pdf.flatMap { CGPDFDocument($0 as CFURL)?.page(at: pdfIndex + 1) } }
         return UIGraphicsImageRenderer(size: size).image { context in
-            PaperRenderer.draw(paper, visible: frame, scale: scale, size: size, in: context.cgContext,
+            PaperRenderer.draw(paper, visible: CGRect(origin: .zero, size: frame.size), scale: scale, size: size, in: context.cgContext,
                                pageSize: pages.layout.pageSize)
             if let page { PDFPageRenderer.draw(page, in: CGRect(origin: .zero, size: size), context: context.cgContext) }
             drawImages(in: frame, scale: scale)
