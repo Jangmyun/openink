@@ -39,6 +39,7 @@ last_verified: 2026-12-05
 - [ ] Save and reload after quitting; returning to the open note after iOS ends the app in the background
 - [ ] Dark paper inverts ink; pattern spacing when zoomed out
 - [ ] How Pencil writing latency feels
+- [ ] PDF ink width with pressure (needs an Apple Pencil with pressure; the maintainer's stylus has none): write lightly and firmly with ballpoint and monoline, export a PDF and compare widths with the screen (`-debugUI exportCompare` reports each stroke's width on screen and in the PDF). So far checked only with constant-force strokes
 
 ## Done
 - [x] Project setup (XcodeGen, MIT license, OpenInkCore package)
