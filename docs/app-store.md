@@ -110,8 +110,18 @@ Regenerate with a Debug build on an iPad: `tools/appstore/capture.sh <UDID> <fol
 from the `-showcaseLibrary` debug library (`App/Debug/DebugShowcase.swift`, temporary folder only).
 Headlines must stay true for the screen they're on.
 
+## Repository images
+
+- `docs/images/icon.png`: the app icon at 256 px, shown at the top of the README.
+- `docs/images/social-preview.png`: 1280 × 640, the image shown when the repository link is shared
+  (GitHub › Settings › General › Social preview). The icon's blue, the icon, the name, the tagline in
+  English and Korean, and the shape-snapping App Store screenshot in an iPad frame.
+
 ## History
 
 | Date | Version (build) | What happened |
 | --- | --- | --- |
 | 2026-12-05 | 0.1.0 (1) | App record created, build uploaded; TestFlight internal group "Maintainers"; submitted for review (release automatically after approval) |
+| 2026-12-06 | 0.1.0 (2) | Resubmitted with a screen recording and answers in the review notes; rejected (2.1.0, "crashed on launch", no crash log) |
+| 2026-12-07 | 0.2.0 (3) | Library now opens off the main thread at launch (a first launch with iCloud could block); review notes mention SwiftMath; approved and released |
+| 2026-12-08 | 0.2.1 (4) | Exports match the screen, cover tape handles; submitted for review |

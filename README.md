@@ -1,12 +1,18 @@
+<p align="center">
+  <img src="docs/images/icon.png" width="128" height="128" alt="OpenInk app icon">
+</p>
+
 # OpenInk
 
 An open-source handwriting note app for iPad, where handwriting becomes blocks.
+
+**[Download on the App Store](https://apps.apple.com/app/id6843277494)** (free, iPadOS 26 or later)
 
 OpenInk aims to cover what GoodNotes and Notability do — pen feel, PDF annotation,
 audio sync, handwriting search — and adds an infinite canvas plus block formats
 (charts, mind maps, boards) that live either inline in a note or as their own note.
 
-> Status: early. Usable day to day on one iPad; no sync yet.
+> Status: early. On the App Store; notes sync between devices through iCloud Drive.
 
 ## Features
 
