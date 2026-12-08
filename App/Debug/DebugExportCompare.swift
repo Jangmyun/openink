@@ -188,7 +188,7 @@ enum DebugExportCompare {
         if pageFrame == nil { snapshot.region = area }
         let pdfImage: UIImage? = await {
             let exported = snapshot
-            guard let url = try? await Task.detached { try exported.writePDF() }.value,
+            guard let url = try? await Task.detached(operation: { try exported.writePDF() }).value,
                   let page = CGPDFDocument(url as CFURL)?.page(at: 1) else { return nil }
             let pageRect = pageFrame ?? area
             let s = pixelSize.width / area.width

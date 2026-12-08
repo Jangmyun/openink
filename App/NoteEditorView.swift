@@ -346,9 +346,11 @@ private struct NoteEditorContent: View {
                 editingItem = first
             }
         }
+        #if DEBUG
         if DebugLaunch.ui == "exportCompare" {
             await DebugExportCompare.run(document: document, tools: tools)
         }
+        #endif
         if DebugLaunch.ui == "sticky" {
             try? await Task.sleep(for: .milliseconds(1200))
             let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
@@ -839,7 +841,8 @@ private struct NoteEditorContent: View {
             let tools = tools
             document.undoManager = { [weak tools] in tools?.canvas?.undoManager }
             document.onUndoChange = { [weak tools] in tools?.refreshUndoState() }
-            tools.setAllTapes = { [weak document] in document?.setAllTapes(revealed: $0) }
+            let note = document
+            tools.setAllTapes = { [weak note] in note?.setAllTapes(revealed: $0) }
         }
         .task {
             if DebugLaunch.ui == "outline" {
