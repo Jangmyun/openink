@@ -99,8 +99,8 @@ the pencil still for half a second.
 Korean:
 
 ```
-• 스탬프: 👍 ❤️ ⭐️ ✅ ❓ ❗️ 🔥 💡 를 탭해서 붙이고, 다시 탭하면 떼어집니다.
-• 올가미 › 스타일: 선택한 필기의 필기도구(볼펜·만년필·연필·모노라인), 색, 두께를 바꿀 수 있습니다.
+• 스탬프: 좋아요·하트·별·체크·물음표·느낌표·불꽃·전구 스탬프를 탭해서 붙이고, 다시 탭하면 떼어집니다.
+• 올가미의 '스타일': 선택한 필기의 필기도구(볼펜·만년필·연필·모노라인), 색, 두께를 바꿀 수 있습니다.
 • 새 속지 '여백 줄': 왼쪽에 빨간 여백선이 있는 줄 노트.
 • 지우개를 가림 테이프나 스탬프 위에 올리면 지워질 대상이 흐리게 표시됩니다(Apple Pencil 호버 포함).
 • 툴바를 아래에 두면 반쯤 가려지던 문제를 고쳤습니다.
@@ -110,8 +110,8 @@ Korean:
 English:
 
 ```
-• Stamps: tap 👍 ❤️ ⭐️ ✅ ❓ ❗️ 🔥 💡 onto a note, tap again to take one off.
-• Lasso › Style: change the pen (ballpoint, fountain pen, pencil, monoline), color and width of selected writing.
+• Stamps: tap a thumbs-up, heart, star, check, question mark, exclamation mark, flame or light bulb onto a note; tap again to take it off.
+• Lasso Style: change the pen (ballpoint, fountain pen, pencil, monoline), color and width of selected writing.
 • New paper: ruled pages with a red margin line.
 • The eraser now shows which cover tapes and stamps it will remove, including while the Apple Pencil hovers.
 • Fixed the tool bar being half hidden when docked at the bottom.
@@ -119,6 +119,9 @@ English:
 ```
 
 Notes with stamps need 0.3.0 to open (format 6).
+
+App Store Connect refuses emoji in What's New ("invalid characters"): name them in words. A new
+version starts with the previous version's notes in every language; replace them in each.
 
 ## Screenshots
 
@@ -152,4 +155,4 @@ Headlines must stay true for the screen they're on.
 | 2026-12-07 | 0.2.0 (3) | Library now opens off the main thread at launch (a first launch with iCloud could block); review notes mention SwiftMath; approved and released |
 | 2026-12-08 | 0.2.1 (4) | Exports match the screen, cover tape handles; submitted for review |
 | 2026-12-12 | 0.3.0 (5) | Stamps, lasso Style, margin-ruled pages, eraser preview over tapes, bottom tool bar fix; build uploaded |
-| 2026-12-12 | 0.3.0 (6) | Plus: tool bar buttons take taps anywhere on their square (thin width slots needed a tap on the dot); build uploaded |
+| 2026-12-12 | 0.3.0 (6) | Plus: tool bar buttons take taps anywhere on their square (thin width slots needed a tap on the dot); submitted for review with build 6 (Korean and English notes) |
