@@ -21,7 +21,10 @@ struct NoteWorkspaceView: View {
         VStack(spacing: 0) {
             TabStrip(tabs: $tabs, library: library, onLibrary: onLibrary, onNewWindow: openInNewWindow,
                      onSplit: startSplit, choosing: choosing != nil)
+            // Down to the screen's edge: a tool bar docked at the bottom reaches over
+            // the home indicator, and the panes' clip would cut it off at the safe area.
             panes
+                .ignoresSafeArea(.container, edges: .bottom)
         }
         .background(Color(white: 0.08))
         .onChange(of: library.notes.map(\.id)) { _, ids in tabs.keep(only: Set(ids)) }
