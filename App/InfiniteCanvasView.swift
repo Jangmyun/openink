@@ -121,6 +121,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
         if DebugLaunch.ui == "tapeShape" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.debugTapeShapes() }
         }
+        if DebugLaunch.ui == "tapeErase" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.debugEraserHover() }
+        }
         if DebugLaunch.ui == "tapeLasso" {
             // Everything on screen selected, for a touch test that drags the box.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugSelectVisible() }
@@ -179,6 +182,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
         #endif
         context.coordinator.configureLasso(active: lassoActive, tape: tools.current == .tape || tools.current == .stamp, finger: lassoFinger, canvas: container.canvas)
         context.coordinator.eraserWatcher.isEnabled = tools.current == .eraser
+        context.coordinator.eraserHover.isEnabled = tools.current == .eraser
+        if tools.current != .eraser { container.tapeLayer.markErasing([]) }
         context.coordinator.eraserWatcher.allowedTouchTypes = lassoFinger
             ? [NSNumber(value: UITouch.TouchType.pencil.rawValue), NSNumber(value: UITouch.TouchType.direct.rawValue)]
             : [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
@@ -746,6 +751,32 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
         private let tapeRecognizer = TapeRecognizer(target: nil, action: nil)
         let eraserWatcher = EraserWatcher(target: nil, action: nil)
+        let eraserHover = UIHoverGestureRecognizer()
+
+        /// Tapes and stamps the eraser touches along `points` (canvas points).
+        private func erasedMarks(along points: [CGPoint]) -> Set<BlockID> {
+            let width = max(tools.currentWidth, 8)
+            let hit = tapes.filter { tape in
+                points.contains { point in
+                    tape.frame.insetBy(dx: -width, dy: -width).contains(point) && tape.contains(point)
+                }
+            }
+            let stamps = items.filter { item in
+                item.content.isStamp && points.contains { item.frame.insetBy(dx: -width / 2, dy: -width / 2).contains($0) }
+            }
+            return Set(hit.map(\.id) + stamps.map(\.id))
+        }
+
+        @objc private func eraserHovered(_ recognizer: UIHoverGestureRecognizer) {
+            guard let container else { return }
+            switch recognizer.state {
+            case .began, .changed:
+                let point = canvasLocation(recognizer.location(in: container), in: container)
+                container.tapeLayer.markErasing(erasedMarks(along: [point]))
+            default:
+                container.tapeLayer.markErasing([])
+            }
+        }
         /// A tape snapped to a shape while the touch is still down.
         private var tapeShape: (original: RecognizedShape, current: RecognizedShape, hold: Point)?
         /// A placed tape shape with handles, as a pen's shape gets.
@@ -849,24 +880,39 @@ struct InfiniteCanvasView: UIViewRepresentable {
             eraserWatcher.delaysTouchesEnded = false
             eraserWatcher.delegate = self
             eraserWatcher.isEnabled = false
-            eraserWatcher.onEnd = { [weak self] points in
+            // While erasing, tapes and stamps it passed over fade, as PencilKit's
+            // strokes do; they go when the touch lifts.
+            eraserWatcher.onMove = { [weak self, weak container] points in
                 guard let self else { return }
-                let width = max(tools.currentWidth, 8)
-                let hit = tapes.filter { tape in
-                    points.contains { point in
-                        tape.frame.insetBy(dx: -width, dy: -width).contains(point) && tape.contains(point)
-                    }
-                }
-                let stamps = items.filter { item in
-                    item.content.isStamp && points.contains { item.frame.insetBy(dx: -width / 2, dy: -width / 2).contains($0) }
-                }
-                let ids = Set(hit.map(\.id) + stamps.map(\.id))
+                container?.tapeLayer.markErasing(erasedMarks(along: points))
+            }
+            eraserWatcher.onEnd = { [weak self, weak container] points in
+                guard let self else { return }
+                container?.tapeLayer.markErasing([])
+                let ids = erasedMarks(along: points)
                 if !ids.isEmpty { onEraseTapes?(ids) }
             }
             container.canvas.addGestureRecognizer(eraserWatcher)
+            // A hovering pencil (Apple Pencil Pro, 2nd generation) shows what the eraser would take.
+            eraserHover.addTarget(self, action: #selector(eraserHovered(_:)))
+            eraserHover.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+            eraserHover.isEnabled = false
+            container.canvas.addGestureRecognizer(eraserHover)
         }
 
         #if DEBUG
+        /// `-debugUI tapeErase`: the eraser hovering over the first tape and a
+        /// stamp, through the same hit test a hovering pencil uses.
+        func debugEraserHover() {
+            tools.select(.eraser)
+            guard let container, let tape = tapes.first else { print("[OpenInk] eraser hover FAIL: no tape"); return }
+            let point = CGPoint(x: tape.origin.x + tape.content.points[0].x + 20, y: tape.origin.y + tape.content.points[0].y)
+            var ids = erasedMarks(along: [point])
+            if let stamp = items.first(where: \.content.isStamp) { ids.formUnion(erasedMarks(along: [CGPoint(x: stamp.frame.midX, y: stamp.frame.midY)])) }
+            container.tapeLayer.markErasing(ids)
+            print("[OpenInk] eraser hover \(ids.contains(tape.id) && ids.count == 2 ? "PASS" : "FAIL"): marked \(ids.count) of \(tapes.count) tapes + stamp")
+        }
+
         /// `-debugUI tapeShape`: a wobbly circle and a wobbly line drawn with
         /// tape and held, through the same callbacks a touch uses.
         func debugTapeShapes() {

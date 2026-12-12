@@ -112,6 +112,15 @@ final class TapeLayerView: UIView {
         setNeedsDisplay()
     }
 
+    /// Tapes and stamps the eraser is over (hovering or passing): drawn faded.
+    private var erasing: Set<BlockID> = []
+
+    func markErasing(_ ids: Set<BlockID>) {
+        guard ids != erasing else { return }
+        erasing = ids
+        setNeedsDisplay()
+    }
+
     /// Tapes left out while the shape editor shows them being reshaped.
     private var hiddenTapes: Set<BlockID> = []
 
@@ -136,7 +145,10 @@ final class TapeLayerView: UIView {
                 stamp.origin = stamp.origin.applying(t)
                 stamp.content = stamp.content.scaled(by: sqrt(abs(t.a * t.d - t.b * t.c)))
             }
+            context.saveGState()
+            if erasing.contains(stamp.id) { context.setAlpha(0.3) }
             stamp.drawStamp(in: region, scale: zoomScale, context: context)
+            context.restoreGState()
         }
         for var tape in tapes where !hiddenTapes.contains(tape.id) {
             if let moving, moving.ids.contains(tape.id) {
@@ -153,7 +165,10 @@ final class TapeLayerView: UIView {
                 tape.content.width = made.tape.width
             }
             guard tape.frame.intersects(region) else { continue }
+            context.saveGState()
+            if erasing.contains(tape.id) { context.setAlpha(0.3) }
             tape.draw(in: region, scale: zoomScale, context: context)
+            context.restoreGState()
         }
         if let live, !live.points.isEmpty {
             let made = TapeContent.from(canvasPoints: live.points.map { Point(x: $0.x, y: $0.y) }, width: live.width, color: live.color)
@@ -266,11 +281,14 @@ final class TapeRecognizer: UIGestureRecognizer {
 final class EraserWatcher: UIGestureRecognizer {
     var toCanvas: (CGPoint) -> CGPoint = { $0 }
     var onEnd: (([CGPoint]) -> Void)?
+    /// The points so far, as the touch moves.
+    var onMove: (([CGPoint]) -> Void)?
     private var points: [CGPoint] = []
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let touch = touches.first, let view = view?.superview else { return }
         points = [toCanvas(touch.location(in: view))]
+        onMove?(points)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -278,6 +296,7 @@ final class EraserWatcher: UIGestureRecognizer {
         for coalesced in event.coalescedTouches(for: touch) ?? [touch] {
             points.append(toCanvas(coalesced.location(in: view)))
         }
+        onMove?(points)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -288,6 +307,7 @@ final class EraserWatcher: UIGestureRecognizer {
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         points = []
+        onMove?([])
         state = .failed
     }
 }

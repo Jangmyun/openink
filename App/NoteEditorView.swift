@@ -381,7 +381,7 @@ private struct NoteEditorContent: View {
             }
             tools.select(.stamp)
         }
-        if DebugLaunch.ui == "tape" || DebugLaunch.ui == "tapeLasso" || DebugLaunch.ui == "tapeShape" {
+        if DebugLaunch.ui == "tape" || DebugLaunch.ui == "tapeLasso" || DebugLaunch.ui == "tapeShape" || DebugLaunch.ui == "tapeErase" {
             // A sticky note of answers, two tapes over it (one revealed), and the tape tool.
             try? await Task.sleep(for: .milliseconds(1200))
             let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
@@ -392,6 +392,9 @@ private struct NoteEditorContent: View {
             document.addTape(through: [CGPoint(x: center.x - 90, y: center.y + 10), CGPoint(x: center.x + 90, y: center.y + 12)],
                              width: 30, color: TapeContent.colors[1])
             if let id = document.tapes.last?.id { document.toggleTape(id) }
+            if DebugLaunch.ui == "tapeErase" {
+                document.stamp(StampContent(symbol: "⭐️", size: 60), at: CGPoint(x: center.x + 150, y: center.y + 120))
+            }
             tools.select(DebugLaunch.ui == "tapeLasso" ? .lasso : .tape)
         }
         if DebugLaunch.ui == "database" || DebugLaunch.ui == "databaseEdit" {
