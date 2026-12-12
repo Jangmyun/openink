@@ -89,6 +89,8 @@ Gate: App Store release
 
 ## Stage 3 · Collaboration
 
+Proposed approach, not yet decided: CloudKit sharing and SharePlay, no server of our own ([0025](decisions/0025-collaboration.md)).
+
 - ⬜ Real-time co-editing
 - ⬜ Board collaboration (sticky notes, voting, shared cursors)
 - ⬜ External backup and link sharing
