@@ -2,6 +2,16 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "여백 줄": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Margin Ruled"
+          }
+        }
+      }
+    },
     "다른 색": {
       "localizations": {
         "en": {

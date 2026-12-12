@@ -53,3 +53,25 @@ import Testing
         #expect(note.pages.first?.id == ids[0])
     }
 }
+
+@Suite struct MarginPaperTests {
+    @Test func marginLinePaperReadsAsPlainLinesWithoutTheField() throws {
+        let paper = PaperStyle(color: .white, pattern: .lines, spacing: .medium, marginLine: true)
+        #expect(paper.hasMarginLine)
+        let data = try JSONEncoder().encode(paper)
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(json["pattern"] as? String == "lines")
+        #expect(json["marginLine"] as? Bool == true)
+        #expect(try JSONDecoder().decode(PaperStyle.self, from: data) == paper)
+        // Papers saved before have no field and no margin line.
+        let old = try JSONDecoder().decode(PaperStyle.self, from: Data(#"{"color":"white","pattern":"lines","spacing":"medium"}"#.utf8))
+        #expect(!old.hasMarginLine)
+        let oldJSON = String(decoding: try JSONEncoder().encode(old), as: UTF8.self)
+        #expect(!oldJSON.contains("marginLine"))
+        // Only ruled paper has it.
+        var dots = paper
+        dots.pattern = .dots
+        #expect(!dots.hasMarginLine)
+        #expect(PaperStyle.marginX(pageWidth: 595) == 119)
+    }
+}

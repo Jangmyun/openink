@@ -105,6 +105,15 @@ enum PaperRenderer {
             context.setStrokeColor(color.cgColor)
             context.setLineWidth(lineScale)
             context.strokePath()
+            // Ruled pages with a margin line (0026): a red line down the left.
+            if paper.hasMarginLine, let pageSize {
+                let x = screenX(PaperStyle.marginX(pageWidth: pageSize.width))
+                context.move(to: CGPoint(x: x, y: 0))
+                context.addLine(to: CGPoint(x: x, y: size.height))
+                context.setStrokeColor(marginColor(for: paper).cgColor)
+                context.setLineWidth(1.2 * lineScale)
+                context.strokePath()
+            }
         case .cornell:
             guard let pageSize else {
                 // No page: plain ruled lines.
@@ -132,6 +141,13 @@ enum PaperRenderer {
             context.setLineWidth(1.8 * lineScale)
             context.strokePath()
         }
+    }
+
+    /// The margin line of ruled pages with one.
+    static func marginColor(for paper: PaperStyle) -> UIColor {
+        paper.isDark
+            ? UIColor(red: 1, green: 0.45, blue: 0.5, alpha: 0.45)
+            : UIColor(red: 0.9, green: 0.3, blue: 0.38, alpha: 0.6)
     }
 
     static func patternColor(for paper: PaperStyle) -> UIColor {

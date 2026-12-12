@@ -11,9 +11,10 @@ struct PaperSettingsView: View {
     /// Offer page-only patterns (Cornell).
     var isPaged = false
 
-    private var patterns: [PaperPattern] {
-        PaperPattern.allCases.filter { isPaged || !$0.needsPages }
-    }
+    private var patterns: [PaperPatternOption] { PaperPatternOption.options(paged: isPaged) }
+
+    /// Six page patterns fit the popover's width at 42 points each.
+    private var swatchWidth: CGFloat { patterns.count > 5 ? 42 : patterns.count > 4 ? 50 : 60 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -54,28 +55,32 @@ struct PaperSettingsView: View {
             }
 
             section(String(localized: "패턴")) {
-                HStack(spacing: patterns.count > 4 ? 6 : 12) {
-                    ForEach(patterns) { pattern in
+                HStack(spacing: patterns.count > 4 ? 5 : 12) {
+                    ForEach(patterns) { option in
+                        let selected = option.matches(paper)
                         Button {
-                            paper.pattern = pattern
+                            paper = option.applied(to: paper)
                         } label: {
                             VStack(spacing: 6) {
                                 Image(uiImage: PaperRenderer.swatch(
-                                    PaperStyle(color: paper.color, pattern: pattern, spacing: .narrow, customColor: paper.customColor),
-                                    size: CGSize(width: patterns.count > 4 ? 50 : 60, height: 60), scale: 0.7))
+                                    option.applied(to: PaperStyle(color: paper.color, pattern: .blank, spacing: .narrow,
+                                                                  customColor: paper.customColor)),
+                                    size: CGSize(width: swatchWidth, height: 60), scale: 0.7))
                                     .clipShape(.rect(cornerRadius: 8))
                                     .overlay {
                                         RoundedRectangle(cornerRadius: 8)
-                                            .strokeBorder(paper.pattern == pattern ? Color.accentColor : Color(uiColor: .separator),
-                                                          lineWidth: paper.pattern == pattern ? 2.5 : 1)
+                                            .strokeBorder(selected ? Color.accentColor : Color(uiColor: .separator),
+                                                          lineWidth: selected ? 2.5 : 1)
                                     }
-                                Text(pattern.label)
+                                Text(option.label)
                                     .font(.caption)
-                                    .foregroundStyle(paper.pattern == pattern ? .primary : .secondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .foregroundStyle(selected ? .primary : .secondary)
                             }
                         }
                         .buttonStyle(.plain)
-                        .accessibilityAddTraits(paper.pattern == pattern ? .isSelected : [])
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
             }
@@ -130,6 +135,49 @@ extension PaperColor {
         case .slate: String(localized: "슬레이트")
         case .black: String(localized: "검정")
         }
+    }
+}
+
+/// A choice in the pattern row: a pattern, or ruled pages with a margin line
+/// (stored as `.lines` with `marginLine`, decision 0026).
+enum PaperPatternOption: Hashable, Identifiable {
+    case pattern(PaperPattern)
+    case marginLines
+
+    var id: Self { self }
+
+    /// Page-only choices (margin line, Cornell) only for page notes.
+    static func options(paged: Bool) -> [PaperPatternOption] {
+        var options: [PaperPatternOption] = [.pattern(.blank), .pattern(.dots), .pattern(.grid), .pattern(.lines)]
+        if paged { options += [.marginLines, .pattern(.cornell)] }
+        return options
+    }
+
+    var label: String {
+        switch self {
+        case .pattern(let pattern): pattern.label
+        case .marginLines: String(localized: "여백 줄")
+        }
+    }
+
+    func matches(_ paper: PaperStyle) -> Bool {
+        switch self {
+        case .pattern(let pattern): paper.pattern == pattern && !paper.hasMarginLine
+        case .marginLines: paper.hasMarginLine
+        }
+    }
+
+    func applied(to paper: PaperStyle) -> PaperStyle {
+        var paper = paper
+        switch self {
+        case .pattern(let pattern):
+            paper.pattern = pattern
+            paper.marginLine = nil
+        case .marginLines:
+            paper.pattern = .lines
+            paper.marginLine = true
+        }
+        return paper
     }
 }
 

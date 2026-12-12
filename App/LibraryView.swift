@@ -163,10 +163,13 @@ struct LibraryView: View {
            let note = library.notes.first(where: { $0.title == title }) {
             try? await Task.sleep(for: .milliseconds(800))
             openWindow(id: "note", value: note.id)
-        } else if DebugLaunch.openTitle == "@page" || DebugLaunch.openTitle == "@darkPage" {
-            // A new blank A4 page note (debug, sample library), light or dark paper.
-            let dark = DebugLaunch.openTitle == "@darkPage"
-            let paper = dark ? PaperStyle(color: .slate, pattern: .grid, spacing: .medium) : PaperStyle(color: .white, pattern: .lines, spacing: .medium)
+        } else if ["@page", "@darkPage", "@marginPage", "@darkMarginPage"].contains(DebugLaunch.openTitle) {
+            // A new blank A4 page note (debug, sample library), light or dark paper; ruled with a margin line.
+            let dark = DebugLaunch.openTitle?.hasPrefix("@dark") == true
+            let margin: Bool? = DebugLaunch.openTitle?.lowercased().contains("margin") == true ? true : nil
+            let paper = margin == true
+                ? PaperStyle(color: dark ? .slate : .white, pattern: .lines, spacing: .medium, marginLine: true)
+                : dark ? PaperStyle(color: .slate, pattern: .grid, spacing: .medium) : PaperStyle(color: .white, pattern: .lines, spacing: .medium)
             if let id = library.createPageNote(size: PageLayout.a4, paper: paper, in: nil) {
                 try? await Task.sleep(for: .milliseconds(800))
                 open(id)

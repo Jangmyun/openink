@@ -7,7 +7,7 @@ enum PaperShader {
     #include <metal_stdlib>
     using namespace metal;
     
-    // Must match `PaperUniforms` in PaperMetalView.swift (112 bytes).
+    // Must match `PaperUniforms` in PaperMetalView.swift (144 bytes).
     struct PaperUniforms {
         float2 origin;          // canvas point at the view's top-left
         float scale;            // screen points per canvas point (zoom)
@@ -22,6 +22,8 @@ enum PaperShader {
         int pageCount;          // 0 = one endless sheet
         float4 desk;            // color around and between pages
         float3 cornell;         // title bottom, cue right, summary top (page points)
+        float4 margin;          // x: margin line of ruled pages (page points), 0 = none
+        float4 marginColor;
     };
     
     struct VertexOut {
@@ -85,7 +87,13 @@ enum PaperShader {
             }
         }
     
-        return float4(mix(u.background.rgb, u.ink.rgb, u.ink.a * coverage), 1.0);
+        float3 color = mix(u.background.rgb, u.ink.rgb, u.ink.a * coverage);
+        if (u.pageCount > 0 && u.margin.x > 0.0) {
+            float halfMargin = 0.6 * u.pixelsPerPoint;
+            float m = clamp(halfMargin + 0.5 - abs(canvas.x - u.margin.x) * u.scale * u.pixelsPerPoint, 0.0, 1.0);
+            color = mix(color, u.marginColor.rgb, u.marginColor.a * m);
+        }
+        return float4(color, 1.0);
     }
     """
 }

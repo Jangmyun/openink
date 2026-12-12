@@ -8,13 +8,24 @@ public struct PaperStyle: Codable, Hashable, Sendable {
     public var spacing: PaperSpacing
     /// A user-picked sheet color ("#RRGGBBAA") that overrides `color`.
     public var customColor: String?
+    /// Ruled pages with a margin line down the left (decision 0026). Stored
+    /// beside `.lines`, so older versions show plain ruled pages.
+    public var marginLine: Bool?
 
-    public init(color: PaperColor, pattern: PaperPattern, spacing: PaperSpacing, customColor: String? = nil) {
+    public init(color: PaperColor, pattern: PaperPattern, spacing: PaperSpacing, customColor: String? = nil,
+                marginLine: Bool? = nil) {
         self.color = color
         self.pattern = pattern
         self.spacing = spacing
         self.customColor = customColor
+        self.marginLine = marginLine
     }
+
+    /// Whether pages show the margin line.
+    public var hasMarginLine: Bool { pattern == .lines && marginLine == true }
+
+    /// Where the margin line sits on a page, in page points.
+    public static func marginX(pageWidth: Double) -> Double { (pageWidth * 0.2).rounded() }
 
     public static let `default` = PaperStyle(color: .white, pattern: .dots, spacing: .medium)
 

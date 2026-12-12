@@ -162,7 +162,10 @@ final class PaperMetalView: MTKView, MTKViewDelegate, PaperBackground {
             pageStride: Float(pages?.layout.stride ?? 1),
             pageCount: Int32(pages?.count ?? 0),
             desk: PaperRenderer.deskColor(for: paper).rgba,
-            cornell: cornellUniform
+            cornell: cornellUniform,
+            margin: SIMD4(paper.hasMarginLine && pages != nil
+                              ? Float(PaperStyle.marginX(pageWidth: pages!.layout.pageSize.width)) : 0, 0, 0, 0),
+            marginColor: PaperRenderer.marginColor(for: paper).rgba
         )
 
         encoder.setRenderPipelineState(pipeline)
@@ -197,6 +200,8 @@ private struct PaperUniforms {
     var pageCount: Int32
     var desk: SIMD4<Float>
     var cornell: SIMD3<Float>
+    var margin: SIMD4<Float>
+    var marginColor: SIMD4<Float>
 }
 
 private extension PaperPattern {
