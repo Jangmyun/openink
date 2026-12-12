@@ -94,6 +94,30 @@ iCloud Drive when available. Apple Pencil is recommended; to try it with a finge
 Settings (gear in the library sidebar) › "Draw with finger". Shape snapping: draw a shape and hold
 the pencil still for half a second.
 
+## What's New, 0.3.0
+
+Korean:
+
+```
+• 스탬프: 👍 ❤️ ⭐️ ✅ ❓ ❗️ 🔥 💡 를 탭해서 붙이고, 다시 탭하면 떼어집니다.
+• 올가미 › 스타일: 선택한 필기의 필기도구(볼펜·만년필·연필·모노라인), 색, 두께를 바꿀 수 있습니다.
+• 새 속지 '여백 줄': 왼쪽에 빨간 여백선이 있는 줄 노트.
+• 지우개를 가림 테이프나 스탬프 위에 올리면 지워질 대상이 흐리게 표시됩니다(Apple Pencil 호버 포함).
+• 툴바를 아래에 두면 반쯤 가려지던 문제를 고쳤습니다.
+```
+
+English:
+
+```
+• Stamps: tap 👍 ❤️ ⭐️ ✅ ❓ ❗️ 🔥 💡 onto a note, tap again to take one off.
+• Lasso › Style: change the pen (ballpoint, fountain pen, pencil, monoline), color and width of selected writing.
+• New paper: ruled pages with a red margin line.
+• The eraser now shows which cover tapes and stamps it will remove, including while the Apple Pencil hovers.
+• Fixed the tool bar being half hidden when docked at the bottom.
+```
+
+Notes with stamps need 0.3.0 to open (format 6).
+
 ## Screenshots
 
 13-inch iPad, 2732 × 2048, Korean and English. Six slides, each a pastel background, a headline
@@ -125,3 +149,4 @@ Headlines must stay true for the screen they're on.
 | 2026-12-06 | 0.1.0 (2) | Resubmitted with a screen recording and answers in the review notes; rejected (2.1.0, "crashed on launch", no crash log) |
 | 2026-12-07 | 0.2.0 (3) | Library now opens off the main thread at launch (a first launch with iCloud could block); review notes mention SwiftMath; approved and released |
 | 2026-12-08 | 0.2.1 (4) | Exports match the screen, cover tape handles; submitted for review |
+| 2026-12-12 | 0.3.0 (5) | Stamps, lasso Style, margin-ruled pages, eraser preview over tapes, bottom tool bar fix; build uploaded |
