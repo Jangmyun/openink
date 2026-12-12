@@ -33,6 +33,8 @@ struct NoteSnapshot: Sendable {
     var pictures: [(frame: CGRect, rendered: VectorPicture)] = []
     /// Cover tapes, drawn above the ink as they are on screen (revealed ones left out).
     var tapes: [CanvasTape] = []
+    /// Stamps (0024), drawn above the ink and under the tapes.
+    var stamps: [CanvasItem] = []
     /// Export only this area of an infinite note (a frame), in canvas points.
     var region: CGRect? = nil
 
@@ -70,7 +72,7 @@ struct NoteSnapshot: Sendable {
                 drawImages(in: region, scale: 1)
                 // Ink as vector paths (textured inks as images), so it stays sharp when zoomed.
                 VectorInk.draw(drawing, in: region, scale: 1, context: cg, dark: paper.isDark)
-                drawTapes(in: region, scale: 1, context: cg)
+                drawMarks(in: region, scale: 1, context: cg)
             }
         }
         return url
@@ -95,7 +97,7 @@ extension NoteSnapshot {
             if let page { PDFPageRenderer.draw(page, in: CGRect(origin: .zero, size: size), context: context.cgContext) }
             drawImages(in: frame, scale: scale)
             ink.draw(in: CGRect(origin: .zero, size: size))
-            drawTapes(in: frame, scale: scale, context: context.cgContext)
+            drawMarks(in: frame, scale: scale, context: context.cgContext)
         }
     }
 }
@@ -112,8 +114,9 @@ extension NoteSnapshot {
         Thumbnail.drawTexts(texts, in: region, scale: scale, paper: paper)
     }
 
-    /// Draws covered tapes in `region` above the ink; revealed ones aren't printed.
-    nonisolated func drawTapes(in region: CGRect, scale: CGFloat, context: CGContext) {
+    /// Draws stamps, then covered tapes, in `region` above the ink; revealed tapes aren't printed.
+    nonisolated func drawMarks(in region: CGRect, scale: CGFloat, context: CGContext) {
+        for stamp in stamps { stamp.drawStamp(in: region, scale: scale, context: context) }
         for tape in tapes where tape.frame.intersects(region) {
             tape.draw(in: region, scale: scale, context: context, outlineRevealed: false)
         }
@@ -144,7 +147,7 @@ extension NoteSnapshot {
             PaperRenderer.draw(paper, visible: region, scale: scale, size: size, in: context.cgContext, lineScale: max(scale, 1))
             drawImages(in: region, scale: scale)
             ink.draw(in: CGRect(origin: .zero, size: size))
-            drawTapes(in: region, scale: scale, context: context.cgContext)
+            drawMarks(in: region, scale: scale, context: context.cgContext)
         }
     }
 }
@@ -199,7 +202,7 @@ extension NoteSnapshot {
             }
             drawImages(in: region, scale: scale)
             ink.draw(in: CGRect(origin: .zero, size: size))
-            drawTapes(in: region, scale: scale, context: context.cgContext)
+            drawMarks(in: region, scale: scale, context: context.cgContext)
         }
     }
 }

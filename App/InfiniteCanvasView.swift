@@ -73,6 +73,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var onReshapeTape: ((BlockID, [CGPoint]) -> Void)? = nil
     var onToggleTape: ((BlockID) -> Void)? = nil
     var onEraseTapes: ((Set<BlockID>) -> Void)? = nil
+    /// A tap with the stamp tool (decision 0024), in canvas points.
+    var onStamp: ((CGPoint) -> Void)? = nil
     /// Frames of an infinite note and what their tabs can do.
     var frames: [CanvasFrame] = []
     var frameActions = FrameActions()
@@ -175,7 +177,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         if ProcessInfo.processInfo.arguments.contains("-debugFingerLasso")
             || ProcessInfo.processInfo.arguments.contains("-debugFingerDraw") { lassoFinger = true }
         #endif
-        context.coordinator.configureLasso(active: lassoActive, tape: tools.current == .tape, finger: lassoFinger, canvas: container.canvas)
+        context.coordinator.configureLasso(active: lassoActive, tape: tools.current == .tape || tools.current == .stamp, finger: lassoFinger, canvas: container.canvas)
         context.coordinator.eraserWatcher.isEnabled = tools.current == .eraser
         context.coordinator.eraserWatcher.allowedTouchTypes = lassoFinger
             ? [NSNumber(value: UITouch.TouchType.pencil.rawValue), NSNumber(value: UITouch.TouchType.direct.rawValue)]
@@ -208,7 +210,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
         context.coordinator.onOpenMath = onOpenMath
         context.coordinator.onMoveMath = onMoveMath
         context.coordinator.onMathMoved = onMathMoved
-        container.itemLayer.show(items, dark: paper.isDark)
+        container.itemLayer.show(items.filter { !$0.content.isStamp }, dark: paper.isDark)
+        container.tapeLayer.showStamps(items.filter(\.content.isStamp))
         context.coordinator.items = items
         container.tapeLayer.show(tapes)
         context.coordinator.tapes = tapes
@@ -219,6 +222,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
         context.coordinator.onToggleTape = onToggleTape
         context.coordinator.onEraseTapes = onEraseTapes
+        context.coordinator.onStamp = onStamp
         context.coordinator.onOpenItem = onOpenItem
         context.coordinator.onMoveItem = onMoveItem
         context.coordinator.onItemMoved = onItemMoved
@@ -294,6 +298,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var onReshapeTape: ((BlockID, [CGPoint]) -> Void)?
         var onToggleTape: ((BlockID) -> Void)?
         var onEraseTapes: ((Set<BlockID>) -> Void)?
+        var onStamp: ((CGPoint) -> Void)?
         var onTransformObjects: ((LassoObjects, CGAffineTransform) -> Void)?
         var onDeleteObjects: ((LassoObjects) -> Void)?
         /// The table being dragged: its id, where it started, and where the finger started (canvas points).
@@ -402,6 +407,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
             let canvas = container.canvas
             let location = CGPoint(x: (point.x + canvas.contentOffset.x) / canvas.zoomScale,
                                    y: (point.y + canvas.contentOffset.y) / canvas.zoomScale)
+            // The stamp tool places (or takes off) a stamp wherever it taps.
+            if tools.current == .stamp {
+                onStamp?(location)
+                return
+            }
             // Tapes cover everything, so a tap on one reveals or covers it first.
             if let tape = tapes.last(where: { $0.contains(location) }) {
                 onToggleTape?(tape.id)
@@ -714,7 +724,22 @@ struct InfiniteCanvasView: UIViewRepresentable {
             }
             lassoRecognizer.isEnabled = lassoActive
             tapeRecognizer.isEnabled = tape
+            // PencilKit's repeated-tap menu (Select All, Insert Space) would open
+            // over stamps and tapes being tapped.
+            if pencilKitTapMenu != !tape {
+                pencilKitTapMenu = !tape
+                setPencilKitTapMenu(enabled: !tape, in: canvas)
+            }
             if canvas.drawingGestureRecognizer.isEnabled == active { canvas.drawingGestureRecognizer.isEnabled = !active }
+        }
+
+        private var pencilKitTapMenu = true
+
+        private func setPencilKitTapMenu(enabled: Bool, in view: UIView) {
+            for recognizer in view.gestureRecognizers ?? [] where recognizer.name == "com.apple.PencilKit.progressiveTaps" {
+                if recognizer.isEnabled != enabled { recognizer.isEnabled = enabled }
+            }
+            for sub in view.subviews { setPencilKitTapMenu(enabled: enabled, in: sub) }
         }
 
         // MARK: Cover tape
@@ -758,22 +783,32 @@ struct InfiniteCanvasView: UIViewRepresentable {
             }
             tapeRecognizer.toCanvas = toCanvas
             tapeRecognizer.onMove = { [weak self, weak container] points in
-                guard let self else { return }
+                guard let self, tools.current == .tape else { return }
                 container?.tapeLayer.drawLive(points.isEmpty ? nil : points, width: tools.currentWidth, color: tools.currentInk?.color ?? TapeContent.colors[0])
             }
             tapeRecognizer.onEnd = { [weak self] points in
                 guard let self else { return }
+                // A stamp tap that slid a little still places a stamp, where it lifted.
+                if tools.current == .stamp {
+                    if let last = points.last { onStamp?(last) }
+                    return
+                }
                 _ = onAddTape?(points, tools.currentWidth, tools.currentInk?.color ?? TapeContent.colors[0])
             }
             tapeRecognizer.onStart = { [weak self] in self?.endShapeEdit() }
             // Finger taps are handled by `tapOutside`, which works with any tool.
             tapeRecognizer.onTap = { [weak self] point, pencil in
-                guard let self, pencil, let tape = tapes.last(where: { $0.contains(point) }) else { return }
+                guard let self else { return }
+                if tools.current == .stamp {
+                    onStamp?(point)
+                    return
+                }
+                guard pencil, let tape = tapes.last(where: { $0.contains(point) }) else { return }
                 onToggleTape?(tape.id)
             }
             // Hold still mid-stroke for a shape, as with the pens.
             tapeRecognizer.onHold = { [weak self, weak container] points, hold in
-                guard let self, let container, AppSettings.shared.shapeSnapping,
+                guard let self, let container, tools.current == .tape, AppSettings.shared.shapeSnapping,
                       let shape = ShapeRecognizer.recognize(points.map { Point(x: $0.x, y: $0.y) }) else { return false }
                 let at = Point(x: hold.x, y: hold.y)
                 tapeShape = (shape, shape, at)
@@ -822,7 +857,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
                         tape.frame.insetBy(dx: -width, dy: -width).contains(point) && tape.contains(point)
                     }
                 }
-                if !hit.isEmpty { onEraseTapes?(Set(hit.map(\.id))) }
+                let stamps = items.filter { item in
+                    item.content.isStamp && points.contains { item.frame.insetBy(dx: -width / 2, dy: -width / 2).contains($0) }
+                }
+                let ids = Set(hit.map(\.id) + stamps.map(\.id))
+                if !ids.isEmpty { onEraseTapes?(ids) }
             }
             container.canvas.addGestureRecognizer(eraserWatcher)
         }
@@ -866,7 +905,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
                 container?.tableLayer.preview(objects.tables, transform: transform)
                 container?.mathLayer.preview(objects.maths, transform: transform)
                 container?.itemLayer.preview(objects.items, transform: transform)
-                container?.tapeLayer.preview(objects.tapes, transform: transform)
+                container?.tapeLayer.preview(objects.tapes.union(objects.items), transform: transform)
             }
             lasso.transformObjects = { [weak self] objects, transform in self?.onTransformObjects?(objects, transform) }
             lasso.deleteObjects = { [weak self] objects in self?.onDeleteObjects?(objects) }

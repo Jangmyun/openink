@@ -347,11 +347,27 @@ final class NoteDocument {
         apply(state, undoName: revealed ? String(localized: "모두 보이기") : String(localized: "모두 가리기"))
     }
 
-    func deleteTapes(_ ids: Set<BlockID>) {
-        guard tapes.contains(where: { ids.contains($0.id) }) else { return }
+    /// The eraser passed over these tapes and stamps.
+    func eraseMarks(_ ids: Set<BlockID>) {
+        guard tapes.contains(where: { ids.contains($0.id) }) || items.contains(where: { $0.content.isStamp && ids.contains($0.id) }) else { return }
         var state = canvasState
         state.tapes.removeAll { ids.contains($0.id) }
-        apply(state, undoName: String(localized: "테이프 지우기"))
+        state.items.removeAll { $0.content.isStamp && ids.contains($0.id) }
+        apply(state, undoName: String(localized: "지우기"))
+    }
+
+    // MARK: Stamps (decision 0024)
+
+    /// A tap with the stamp tool: removes the stamp under `point`, or places
+    /// `stamp` centered there.
+    func stamp(_ stamp: StampContent, at point: CGPoint) {
+        if let hit = items.last(where: { $0.content.isStamp && $0.frame.contains(point) }) {
+            var state = canvasState
+            state.items.removeAll { $0.id == hit.id }
+            apply(state, undoName: String(localized: "스탬프 지우기"))
+        } else {
+            addItem(.stamp(stamp), at: point, undoName: String(localized: "스탬프"))
+        }
     }
 
     // MARK: Tables
@@ -605,13 +621,16 @@ final class NoteDocument {
     var snapshot: NoteSnapshot {
         NoteSnapshot(title: title, drawing: drawing, paper: paper, pages: pages, pdf: pdfURL,
                      images: images.map { (frame: $0.frame, url: imageURL($0.file)) }, texts: texts, tables: tables,
-                     pictures: renderedPictures, tapes: tapes)
+                     pictures: renderedPictures, tapes: tapes, stamps: stamps)
     }
+
+    /// Stamp items, drawn above the ink rather than with the other items.
+    var stamps: [CanvasItem] { items.filter(\.content.isStamp) }
 
     /// Drawn blocks and formulas typeset for this paper, for exports and
     /// thumbnails, bottom to top as on screen (formulas above graphs, charts and notes).
     private var renderedPictures: [(frame: CGRect, rendered: VectorPicture)] {
-        items.map { (frame: $0.frame, rendered: ItemRenderer.render($0.content, dark: paper.isDark)) }
+        items.filter { !$0.content.isStamp }.map { (frame: $0.frame, rendered: ItemRenderer.render($0.content, dark: paper.isDark)) }
             + maths.map { (frame: $0.frame, rendered: MathRenderer.render($0.content, dark: paper.isDark)) }
     }
 
@@ -954,6 +973,7 @@ final class NoteDocument {
         let maths = maths
         let items = items
         let tapes = tapes
+        let stamps = stamps
         let renderedPictures = renderedPictures
         let frames = frames
         let imageFiles = images.map { (frame: $0.frame, url: imageURL($0.file)) }
@@ -982,7 +1002,7 @@ final class NoteDocument {
                 let thumbnail: NoteStore.ThumbnailUpdate =
                     renderThumbnail ? .replace(Thumbnail.png(for: drawing, paper: paper, pages: pages, pdf: pdfURL,
                                                               images: imageFiles, texts: texts, tables: tables,
-                                                              pictures: renderedPictures, tapes: tapes)) : .keep
+                                                              pictures: renderedPictures, tapes: tapes, stamps: stamps)) : .keep
                 // Another device changed the note since this editor read it: merge, don't overwrite.
                 var merged = false
                 if store.coordinated, store.modificationDate(of: snapshot.id) != diskDate,

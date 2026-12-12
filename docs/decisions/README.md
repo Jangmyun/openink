@@ -46,6 +46,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0021](0021-math-blocks.md) | Math blocks: LaTeX typeset natively with SwiftMath (first third-party dependency) | accepted |
 | [0022](0022-structured-blocks.md) | Function graphs, charts, diagrams, sticky notes as blocks (format 5); database views as table options | accepted |
 | [0023](0023-cover-tape.md) | Cover tape: opaque strokes that hide what's under them until tapped (format 5) | accepted |
+| [0024](0024-stamps.md) | Stamps as a new block kind (format 6); board sections are frames; voting moves to collaboration | accepted |
 
 ## Open questions (need a decision)
 

@@ -171,7 +171,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     /// 3: table blocks, which 0.1.0 can't read. Versions after that keep
     /// block kinds they don't know (`BlockContent.unknown`), so new kinds
     /// no longer need a bump.
-    public static let currentFormatVersion = 5
+    public static let currentFormatVersion = 6
 
     public var formatVersion: Int
     public let id: UUID
@@ -236,13 +236,15 @@ extension Note {
 }
 
 extension Note {
-    /// The oldest format that can read this note: 5 with a graph, chart,
-    /// diagram or sticky note (0022), 4 with a formula, 3 with a table, else 2.
+    /// The oldest format that can read this note: 6 with a stamp (0024), 5 with
+    /// a graph, chart, diagram, sticky note or tape (0022, 0023), 4 with a
+    /// formula, 3 with a table, else 2.
     public var formatVersion: Int {
         var version = 2
         for block in blocks.values {
             switch block.content {
-            case .graph, .chart, .diagram, .sticky, .tape: return 5
+            case .stamp: return 6
+            case .graph, .chart, .diagram, .sticky, .tape: version = max(version, 5)
             case .math: version = max(version, 4)
             case .table: version = max(version, 3)
             default: break

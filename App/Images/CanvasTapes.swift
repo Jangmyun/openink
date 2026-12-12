@@ -66,9 +66,10 @@ struct CanvasTape: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Cover tapes above the ink, and the one being drawn.
+/// Stamps and cover tapes above the ink, and the tape being drawn.
 final class TapeLayerView: UIView {
     private var tapes: [CanvasTape] = []
+    private var stamps: [CanvasItem] = []
     private var contentOffset: CGPoint = .zero
     private var zoomScale: CGFloat = 1
     private var moving: (ids: Set<BlockID>, transform: CGAffineTransform)?
@@ -92,10 +93,17 @@ final class TapeLayerView: UIView {
         setNeedsDisplay()
     }
 
+    func showStamps(_ stamps: [CanvasItem]) {
+        guard stamps != self.stamps else { return }
+        self.stamps = stamps
+        moving = nil
+        setNeedsDisplay()
+    }
+
     func follow(contentOffset: CGPoint, zoomScale: CGFloat) {
         self.contentOffset = contentOffset
         self.zoomScale = zoomScale
-        if !tapes.isEmpty || live != nil { setNeedsDisplay() }
+        if !tapes.isEmpty || !stamps.isEmpty || live != nil { setNeedsDisplay() }
     }
 
     func preview(_ ids: Set<BlockID>, transform: CGAffineTransform?) {
@@ -122,6 +130,14 @@ final class TapeLayerView: UIView {
         guard let context = UIGraphicsGetCurrentContext() else { return }
         let region = CGRect(x: contentOffset.x / zoomScale, y: contentOffset.y / zoomScale,
                             width: bounds.width / zoomScale, height: bounds.height / zoomScale)
+        for var stamp in stamps {
+            if let moving, moving.ids.contains(stamp.id) {
+                let t = moving.transform
+                stamp.origin = stamp.origin.applying(t)
+                stamp.content = stamp.content.scaled(by: sqrt(abs(t.a * t.d - t.b * t.c)))
+            }
+            stamp.drawStamp(in: region, scale: zoomScale, context: context)
+        }
         for var tape in tapes where !hiddenTapes.contains(tape.id) {
             if let moving, moving.ids.contains(tape.id) {
                 let t = moving.transform

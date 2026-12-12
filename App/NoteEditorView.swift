@@ -228,6 +228,14 @@ private struct NoteEditorContent: View {
                 } onDelete: {
                     document.deleteItem(selection.id)
                 }
+            case .stamp(let stamp):
+                StampEditorView(stamp: stamp) { changed in
+                    // Resized around its center.
+                    let shift = CGPoint(x: (changed.size - stamp.size) / 2, y: (changed.size - stamp.size) / 2)
+                    document.setItem(selection.id, .stamp(changed), shift: shift)
+                } onDelete: {
+                    document.deleteItem(selection.id)
+                }
             }
         }
     }
@@ -358,6 +366,20 @@ private struct NoteEditorContent: View {
                 document.addItem(.sticky(StickyContent(text: text, color: StickyContent.colors[i])),
                                  at: CGPoint(x: center.x - 240 + Double(i) * 240, y: center.y), undoName: "sticky")
             }
+        }
+        if DebugLaunch.ui == "stamp" {
+            // Three sticky notes marked with stamps of every size, and the stamp tool.
+            try? await Task.sleep(for: .milliseconds(1200))
+            let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
+            for (i, text) in ["안 A: 주 4일", "안 B: 유연 근무", "안 C: 현행 유지"].enumerated() {
+                let note = CGPoint(x: center.x - 240 + Double(i) * 240, y: center.y)
+                document.addItem(.sticky(StickyContent(text: text, color: StickyContent.colors[i])), at: note, undoName: "sticky")
+                for (j, symbol) in StampContent.symbols.prefix(3 - i).enumerated() {
+                    document.stamp(StampContent(symbol: symbol, size: StampContent.sizes[j]),
+                                   at: CGPoint(x: note.x - 60 + Double(j) * 50, y: note.y + 120))
+                }
+            }
+            tools.select(.stamp)
         }
         if DebugLaunch.ui == "tape" || DebugLaunch.ui == "tapeLasso" || DebugLaunch.ui == "tapeShape" {
             // A sticky note of answers, two tapes over it (one revealed), and the tape tool.
@@ -572,7 +594,8 @@ private struct NoteEditorContent: View {
                 onAddTape: { document.addTape(through: $0, width: $1, color: $2) },
                 onReshapeTape: { document.reshapeTape($0, through: $1) },
                 onToggleTape: { document.toggleTape($0) },
-                onEraseTapes: { document.deleteTapes($0) },
+                onEraseTapes: { document.eraseMarks($0) },
+                onStamp: { document.stamp(StampContent(symbol: tools.settings.stamp.symbol, size: tools.settings.stamp.size), at: $0) },
                 frames: document.frames,
                 frameActions: FrameActions(
                     move: { document.moveFrame($0, by: $1) },

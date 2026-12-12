@@ -20,12 +20,12 @@ enum Thumbnail {
     nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle, pages: PaperPages? = nil, pdf: URL? = nil,
                                 images: [(frame: CGRect, url: URL)] = [], texts: [CanvasText] = [],
                                 tables: [CanvasTable] = [], pictures: [(frame: CGRect, rendered: VectorPicture)] = [],
-                                tapes: [CanvasTape] = []) -> Data {
+                                tapes: [CanvasTape] = [], stamps: [CanvasItem] = []) -> Data {
         var area: CGRect
         if let pages {
             // The first page, centered on the desk.
             area = CGRect(pages.layout.frame(ofPage: 0)).insetBy(dx: -24, dy: -24)
-        } else if drawing.strokes.isEmpty && images.isEmpty && texts.isEmpty && tables.isEmpty && pictures.isEmpty {
+        } else if drawing.strokes.isEmpty && images.isEmpty && texts.isEmpty && tables.isEmpty && pictures.isEmpty && stamps.isEmpty {
             let center = CGPoint(x: InfiniteCanvasView.canvasSize.width / 2, y: InfiniteCanvasView.canvasSize.height / 2)
             area = CGRect(x: center.x - 400, y: center.y - 300, width: 800, height: 600)
         } else {
@@ -69,6 +69,7 @@ enum Thumbnail {
             drawPictures(pictures, in: area, scale: scale)
             drawTexts(texts, in: area, scale: scale, paper: paper)
             ink.draw(in: CGRect(origin: .zero, size: size))
+            for stamp in stamps { stamp.drawStamp(in: area, scale: scale, context: context.cgContext) }
             for tape in tapes where tape.frame.intersects(area) {
                 tape.draw(in: area, scale: scale, context: context.cgContext, outlineRevealed: false)
             }

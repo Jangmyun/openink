@@ -83,7 +83,7 @@ Gate: App Store release
 - ✅ Flowchart and diagram blocks — boxes (rectangle, rounded, ellipse, diamond) and arrows; steps insert into the flow
 - ✅ Table and database blocks — tables: insert, tap to edit cells/rows/columns/header, touch and hold to move, in exports; database view: column types (text, number, date, checkbox, choice), sort and filter ([0022](decisions/0022-structured-blocks.md))
 - ✅ Math (LaTeX) and code blocks — code: text boxes in a code style (monospaced, tinted, no autocorrect); math: typed LaTeX typeset with SwiftMath ([0021](decisions/0021-math-blocks.md)), vector on the canvas and in PDFs
-- 🚧 FigJam-style board elements — sticky notes ([0022](decisions/0022-structured-blocks.md)); stamps, sections and voting not yet
+- ✅ FigJam-style board elements — sticky notes ([0022](decisions/0022-structured-blocks.md)), stamps; sections are frames ([0024](decisions/0024-stamps.md)); voting moves to board collaboration
 - ⬜ Audio recording synced with ink, dictation
 - ⬜ Text document format
 

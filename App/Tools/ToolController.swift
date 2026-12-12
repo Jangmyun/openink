@@ -78,7 +78,7 @@ final class ToolController {
         case .pen: settings.pen.color = hex
         case .highlighter: settings.highlighter.color = hex
         case .tape: settings.tape.color = hex
-        case .eraser, .lasso: break
+        case .eraser, .lasso, .stamp: break
         }
     }
 
@@ -89,7 +89,7 @@ final class ToolController {
         case .pen: change(&settings.pen)
         case .highlighter: change(&settings.highlighter)
         case .tape: change(&settings.tape)
-        case .eraser, .lasso: break
+        case .eraser, .lasso, .stamp: break
         }
     }
 
@@ -133,11 +133,14 @@ final class ToolController {
         case .highlighter: settings.highlighter.widthIndex = index
         case .eraser: settings.eraser.widthIndex = index
         case .tape: settings.tape.widthIndex = index
-        case .lasso: break
+        case .lasso, .stamp: break
         }
     }
 
     func setEraserMode(_ mode: EraserMode) { settings.eraser.mode = mode }
+
+    func setStamp(_ symbol: String) { settings.stamp.symbol = symbol }
+    func setStampSize(_ size: Double) { settings.stamp.size = size }
 
     /// Settings of the selected tool if it inks, for the color/width controls.
     var currentInk: InkToolSettings? {
@@ -145,7 +148,7 @@ final class ToolController {
         case .pen: settings.pen
         case .highlighter: settings.highlighter
         case .tape: settings.tape
-        case .eraser, .lasso: nil
+        case .eraser, .lasso, .stamp: nil
         }
     }
 
@@ -155,7 +158,7 @@ final class ToolController {
         case .highlighter: settings.highlighter.widthIndex
         case .eraser: settings.eraser.widthIndex
         case .tape: settings.tape.widthIndex
-        case .lasso: 0
+        case .lasso, .stamp: 0
         }
     }
 
@@ -231,9 +234,13 @@ final class ToolController {
             return PKInkingTool(type, color: UIColor(hexRGBA: ink.color) ?? .black, width: min(max(width, range.lowerBound), range.upperBound))
         case .eraser:
             return settings.eraser.mode == .stroke ? PKEraserTool(.vector) : PKEraserTool(.bitmap, width: width)
-        case .lasso, .tape:
-            // Neither draws through PencilKit: OpenInk handles their touches.
+        case .lasso:
+            // OpenInk draws the lasso and handles its touches.
             return PKLassoTool()
+        case .tape, .stamp:
+            // OpenInk handles their touches (PencilKit's drawing is switched off).
+            // Not PencilKit's lasso, whose taps would open its Select All menu.
+            return PKInkingTool(.monoline, color: .clear, width: 1)
         }
     }
 
@@ -286,7 +293,7 @@ final class ToolController {
         case .pen: apply(&settings.pen)
         case .highlighter: apply(&settings.highlighter)
         case .tape: apply(&settings.tape)
-        case .eraser, .lasso: break
+        case .eraser, .lasso, .stamp: break
         }
     }
 

@@ -204,6 +204,7 @@ enum DebugSelfTest {
         await runMath()
         await runItems()
         await runTapes()
+        await runStamps()
         await runSyncMerge()
         await runHandwritingPages()
         runPencilTexture()
@@ -422,7 +423,7 @@ enum DebugSelfTest {
             for _ in 0..<100 where saves < 1 { try await Task.sleep(for: .milliseconds(50)) }
             let loaded = try store.load(note.id)
             let stored = loaded.blocks.values.compactMap { if case .tape(let t) = $0.content { t } else { nil } }
-            step { document.deleteTapes([first]) }
+            step { document.eraseMarks([first]) }
             let afterErase = document.tapes.count
             undo.undo()
             let afterUndo = document.tapes.count
@@ -432,6 +433,68 @@ enum DebugSelfTest {
             print("[OpenInk] selftest tapes \(ok ? "PASS" : "FAIL"): toggle \(revealed)/\(coveredAgain), all \(allRevealed), red px \(oneCovered) → \(noneCovered), saved \(stored.count) format \(loaded.formatVersion), erase \(afterErase) undo \(afterUndo)")
         } catch {
             print("[OpenInk] selftest tapes FAIL: \(error)")
+        }
+    }
+
+    /// Stamps (0024): placed and taken off with taps, erased, resized with the
+    /// lasso, saved as format 6, and printed in a PNG export.
+    private static func runStamps() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-stamps-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let note = Note(title: "stamps", kind: .infinite, paper: PaperStyle(color: .white, pattern: .blank, spacing: .medium))
+            try store.save(note)
+            var saves = 0
+            let undo = UndoManager()
+            undo.groupsByEvent = false
+            let document = NoteDocument(note: try store.load(note.id), store: store) { _ in saves += 1 }
+            document.undoManager = { undo }
+            func step(_ action: () -> Void) {
+                undo.beginUndoGrouping(); action(); undo.endUndoGrouping()
+            }
+            let center = CGPoint(x: 10_000, y: 10_000)
+            step { document.stamp(StampContent(symbol: "❤️", size: 60), at: center) }
+            step { document.stamp(StampContent(symbol: "⭐️", size: 40), at: CGPoint(x: 10_200, y: 10_000)) }
+            let placed = document.items.count
+            let centered = document.items.first.map { $0.frame.midX == center.x && $0.frame.midY == center.y } ?? false
+            // A second tap on the heart takes it off; undo puts it back.
+            step { document.stamp(StampContent(symbol: "👍", size: 40), at: CGPoint(x: center.x + 10, y: center.y - 10)) }
+            let tappedOff = document.items.count
+            undo.undo()
+            let restored = document.items.count
+            let star = document.items[1].id
+            step { document.eraseMarks([star]) }
+            let erased = document.items.count
+            undo.undo()
+            var objects = LassoObjects()
+            objects.items = [document.items[0].id]
+            step { document.transformObjects(objects, by: CGAffineTransform(scaleX: 2, y: 2)) }
+            let grown = if case .stamp(let s) = document.items[0].content { s.size } else { 0.0 }
+
+            var snapshot = document.snapshot
+            snapshot.region = document.items[0].frame
+            let png = await Task.detached { snapshot.png(page: nil) }.value
+            var red = 0
+            if let png, let image = UIImage(data: png)?.cgImage {
+                let w = image.width, h = image.height
+                var pixels = [UInt8](repeating: 255, count: w * h * 4)
+                pixels.withUnsafeMutableBytes { buffer in
+                    let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                    context?.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+                }
+                for i in stride(from: 0, to: pixels.count, by: 4) where Int(pixels[i]) > Int(pixels[i + 2]) + 80 { red += 1 }
+            }
+            document.saveNow()
+            for _ in 0..<100 where saves < 1 { try await Task.sleep(for: .milliseconds(50)) }
+            let loaded = try store.load(note.id)
+            let stored = loaded.blocks.values.compactMap { if case .stamp(let s) = $0.content { s } else { nil } }
+            let ok = placed == 2 && centered && tappedOff == 1 && restored == 2 && erased == 1 && grown == 120
+                && red > 1000 && stored.count == 2 && loaded.formatVersion == 6
+            print("[OpenInk] selftest stamps \(ok ? "PASS" : "FAIL"): placed \(placed) centered \(centered), tap off \(tappedOff) undo \(restored), erase \(erased), lasso size \(grown), red px \(red), saved \(stored.count) format \(loaded.formatVersion)")
+        } catch {
+            print("[OpenInk] selftest stamps FAIL: \(error)")
         }
     }
 

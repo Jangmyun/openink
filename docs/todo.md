@@ -17,6 +17,9 @@ last_verified: 2026-12-05
 - [ ] Two-device sync test (second iPad, or a Mac build) — editing the same note on both
 - Not planned: pages ⇄ frames conversion (until users ask, 0018); custom renderer (0017, revisit on a real problem)
 
+### Known issues
+- [ ] With the pen, a finger tap on a sticky note, stamp or other block opens its editor and also PencilKit's repeated-tap menu (Select All, Insert Space) when the spot was tapped just before
+
 ### Repository
 - [ ] GitHub settings: turn on private vulnerability reporting; confirm the first CI run (macos-26 runner)
 
@@ -39,6 +42,7 @@ last_verified: 2026-12-05
 - [ ] Save and reload after quitting; returning to the open note after iOS ends the app in the background
 - [ ] Dark paper inverts ink; pattern spacing when zoomed out
 - [ ] How Pencil writing latency feels
+- [ ] Stamps with a real Pencil: pencil taps place and take off stamps, a tap that slides a little still places one, the eraser removes them, the lasso moves and resizes them
 - [ ] PDF ink width with pressure (needs an Apple Pencil with pressure; the maintainer's stylus has none): write lightly and firmly with ballpoint and monoline, export a PDF and compare widths with the screen (`-debugUI exportCompare` reports each stroke's width on screen and in the PDF). So far checked only with constant-force strokes
 
 ## Done
@@ -56,6 +60,7 @@ last_verified: 2026-12-05
 - [x] Tool bar (4 pens, highlighter, 2 eraser modes, lasso; color and width per tool; Pencil double-tap and squeeze; undo)
 - [x] Notes open as tabs, browser style (kept while back in the library, restored after relaunch; drag to reorder; open in a new window); two notes can share a tab side by side (a joined pair in the strip, rounded panes, the pane in use outlined, a handle to resize, swap sides); while the split's handle is dragged a guide shows the new split and the panes resize on release (resizing two editors every frame ran at about 30 fps; the guide keeps 60, and debug builds log `[OpenInk] frames split handle …`); the split button asks what goes beside, like a browser: with one open note any note from the library (folders, search), with two the other one, with more one of the open notes or any other; "open beside" from a note card; no sidebar while notes are open
 - [x] Exports checked against the screen (`-debugUI exportCompare`, real strokes from a UI test): PDF ballpoint and monoline widths now match PencilKit (each stroke calibrated against PencilKit's own drawing; they were up to 2.4× off), fountain pen drawn as an image (its width follows the stroke's direction), highlighters multiply with ink but not with paper, pictures or PDF pages (dark paper was screened), a page's paper pattern starts at its corner in PDF/PNG (8 pt off before), text boxes wrap the same on screen, in the editor and in exports, and exports stack pictures, tables, blocks, formulas and text as the screen does. Debug launches no longer save tool settings
+- [x] Stamps ([0024](decisions/0024-stamps.md)): a stamp tool after the tape (👍 ❤️ ⭐️ ✅ ❓ ❗️ 🔥 💡, three sizes); tap to place, tap a stamp again to take it off; drawn above the ink and under tapes, on screen, in PDF/PNG exports and thumbnails; tap with another tool to change or delete it, touch and hold to move, lasso to move and resize, the eraser removes them, frames carry them; notes with one are format 6 (0.2.x says the note needs a newer version). With the tape and stamp tools PencilKit's repeated-tap menu (Select All, Insert Space) is off, as it opened over the taps
 - [x] Cover tape ([0023](decisions/0023-cover-tape.md)): a tool next to the highlighter draws opaque bands (4 colors, width slots) above everything; tap one to reveal it (a dashed outline) or cover it again — a finger tap with any tool, a pencil tap with the tape tool; cover all / reveal all buttons; draw and hold snaps to a line or shape like the pens (keep moving to size it; once placed, handles resize or move it); the eraser removes tapes, the lasso moves and scales them, undo covers each step; covered tapes print in PDF/PNG exports and thumbnails, revealed ones don't; saved with the note (format 5)
 - [x] Database view of tables (0022): each column's menu sets its type (text, number, date, checkbox, choice with editable options), sorts ascending/descending and filters (text contains; checked rows only); the canvas and exports show rows sorted and filtered, checkboxes as ☑/☐, numbers right-aligned; plain tables are saved exactly as before (format 3)
 - [x] Sticky note blocks (0022): Insert › Sticky Note (colors rotate); editor for text, six colors and three sizes; ink writes on top
