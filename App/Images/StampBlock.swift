@@ -46,6 +46,7 @@ struct StampPicker: View {
                     Text(symbol)
                         .font(.system(size: 20))
                         .frame(width: 34, height: 34)
+                        .contentShape(.rect)
                         .background(symbol == selected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
@@ -59,6 +60,7 @@ struct StampPicker: View {
                         .fill(Color.primary)
                         .frame(width: 6 + CGFloat(index) * 4, height: 6 + CGFloat(index) * 4)
                         .frame(width: 30, height: 34)
+                        .contentShape(.rect)
                         .background(side == size ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)

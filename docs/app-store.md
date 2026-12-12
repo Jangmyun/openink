@@ -104,6 +104,7 @@ Korean:
 • 새 속지 '여백 줄': 왼쪽에 빨간 여백선이 있는 줄 노트.
 • 지우개를 가림 테이프나 스탬프 위에 올리면 지워질 대상이 흐리게 표시됩니다(Apple Pencil 호버 포함).
 • 툴바를 아래에 두면 반쯤 가려지던 문제를 고쳤습니다.
+• 얇은 두께 버튼을 작은 점을 정확히 눌러야만 선택되던 문제를 고쳤습니다.
 ```
 
 English:
@@ -114,6 +115,7 @@ English:
 • New paper: ruled pages with a red margin line.
 • The eraser now shows which cover tapes and stamps it will remove, including while the Apple Pencil hovers.
 • Fixed the tool bar being half hidden when docked at the bottom.
+• Thin width buttons no longer need a tap right on their small dot.
 ```
 
 Notes with stamps need 0.3.0 to open (format 6).
@@ -150,3 +152,4 @@ Headlines must stay true for the screen they're on.
 | 2026-12-07 | 0.2.0 (3) | Library now opens off the main thread at launch (a first launch with iCloud could block); review notes mention SwiftMath; approved and released |
 | 2026-12-08 | 0.2.1 (4) | Exports match the screen, cover tape handles; submitted for review |
 | 2026-12-12 | 0.3.0 (5) | Stamps, lasso Style, margin-ruled pages, eraser preview over tapes, bottom tool bar fix; build uploaded |
+| 2026-12-12 | 0.3.0 (6) | Plus: tool bar buttons take taps anywhere on their square (thin width slots needed a tap on the dot); build uploaded |

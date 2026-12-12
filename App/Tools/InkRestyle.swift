@@ -147,6 +147,7 @@ struct LassoStyleView: View {
                             .fill(Color.primary)
                             .frame(width: min(max(width * 1.6, 5), 24), height: min(max(width * 1.6, 5), 24))
                             .frame(width: 36, height: 36)
+                            .contentShape(.rect)
                             .background(selected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)

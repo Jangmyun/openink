@@ -25,6 +25,7 @@ struct FavoriteChip: View {
                 .frame(width: [3, 4.5, 6][min(favorite.widthIndex, 2)])
         }
         .frame(width: 34, height: 36)
+        .contentShape(.rect)
         .background(selected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
     }
 }
@@ -46,6 +47,7 @@ struct QuickPalette: View {
                         Image(systemName: tool.symbol)
                             .font(.system(size: 18, weight: .medium))
                             .frame(width: 40, height: 36)
+                            .contentShape(.rect)
                             .background(tools.current == tool ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                             .foregroundStyle(tools.current == tool ? Color.accentColor : .primary)
                     }

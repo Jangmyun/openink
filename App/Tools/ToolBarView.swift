@@ -125,6 +125,7 @@ struct ToolBarView: View {
                 Image(systemName: "ruler")
                     .font(.system(size: 17, weight: .medium))
                     .frame(width: 40, height: 36)
+                    .contentShape(.rect)
                     .background(tools.isRulerActive ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                     .foregroundStyle(tools.isRulerActive ? Color.accentColor : .primary)
             }
@@ -143,6 +144,7 @@ struct ToolBarView: View {
             Image(systemName: tool.symbol)
                 .font(.system(size: 18, weight: .medium))
                 .frame(width: 40, height: 36)
+                .contentShape(.rect)
                 .background(tools.current == tool ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                 .foregroundStyle(tools.current == tool ? Color.accentColor : .primary)
         }
@@ -170,6 +172,7 @@ struct ToolBarView: View {
                             .padding(3)
                     }
                 }
+                .contentShape(.rect)
                 .background(selected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                 .foregroundStyle(selected ? Color.accentColor : .primary)
         }
@@ -356,6 +359,7 @@ struct ToolBarView: View {
                         Text(option == .stroke ? String(localized: "획") : String(localized: "부분"))
                             .font(.caption.weight(.semibold))
                             .frame(width: 40, height: 30)
+                            .contentShape(.rect)
                             .background(mode.wrappedValue == option ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                             .foregroundStyle(mode.wrappedValue == option ? Color.accentColor : .primary)
                     }
@@ -521,6 +525,8 @@ struct ToolBarView: View {
                         .fill(.primary)
                         .frame(width: dotSize(widths[index]), height: dotSize(widths[index]))
                         .frame(width: 34, height: 34)
+                        // The whole square takes the tap, not just the (thin pens': tiny) dot.
+                        .contentShape(.rect)
                         .background(selected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
@@ -544,6 +550,7 @@ struct ToolBarView: View {
                         .frame(width: 22, height: 22)
                         .overlay(Circle().strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5])))
                         .frame(width: 34, height: 34)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("두께 추가")
