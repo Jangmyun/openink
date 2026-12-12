@@ -1,6 +1,7 @@
 import OpenInkCore
 import PencilKit
 import UIKit
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// OpenInk's lasso. PencilKit's own lasso can't be resized and doesn't tell
@@ -35,6 +36,11 @@ final class LassoController {
     /// Moves or resizes objects in the note (registered in the same undo step as the ink).
     var transformObjects: (LassoObjects, CGAffineTransform) -> Void = { _, _ in }
     var deleteObjects: (LassoObjects) -> Void = { _ in }
+    /// The pen's color slots (then recent colors) and its width slots per pen type, for Style.
+    var penSwatches: () -> [String] = { ToolPalette.penDefaults }
+    var penWidths: (InkTool) -> [CGFloat] = { ToolPalette.widths(for: .pen, inkType: $0) }
+    /// How an ink color looks on this paper.
+    var displayColor: (String) -> UIColor = { UIColor(hexRGBA: $0) ?? .black }
 
     /// Selected pictures, text boxes and tables.
     private(set) var objects = LassoObjects()
@@ -70,6 +76,7 @@ final class LassoController {
         }
         view.onDuplicate = { [weak self] in self?.duplicate() }
         view.onDelete = { [weak self] in self?.delete() }
+        view.onStyle = { [weak self] anchor in self?.showStyle(from: anchor) }
         view.onPaste = { [weak self] point in self?.paste(at: point) }
     }
 
@@ -97,6 +104,7 @@ final class LassoController {
     private func showBox() {
         view?.allowsRotation = objects.isEmpty && !selection.isEmpty
         view?.allowsCopy = objects.isEmpty && !selection.isEmpty
+        view?.allowsStyle = InkRestyle.style(of: selectedStrokes) != nil
         view?.showSelection(bounds())
     }
 
@@ -300,6 +308,28 @@ final class LassoController {
         select(inside: [CGPoint(x: v.minX, y: v.minY), CGPoint(x: v.maxX, y: v.minY), CGPoint(x: v.maxX, y: v.maxY), CGPoint(x: v.minX, y: v.maxY)])
     }
 
+    /// `-debugUI lassoStyle`: lassoes what's on screen, makes it a red
+    /// fountain pen 6 pt wide, checks it, undoes, then opens Style.
+    func debugRunStyle() {
+        guard let canvas else { return }
+        debugSelectVisible()
+        let before = canvas.drawing
+        let count = selection.count
+        restyle(type: .fountainPen)
+        restyle(color: "#D7263DFF")
+        restyle(width: 6)
+        let changed = selection.map { canvas.drawing.strokes[$0] }.filter(InkRestyle.canRestyle)
+        let typed = changed.allSatisfy { $0.ink.inkType == .fountainPen }
+        let colored = changed.allSatisfy { $0.ink.color.hexRGBA == "#D7263DFF" }
+        let widths = changed.map(InkRestyle.width(of:))
+        let wide = widths.allSatisfy { abs($0 - 6) < 0.6 }
+        for _ in 0..<3 { canvas.undoManager?.undo() }
+        let undone = canvas.drawing == before
+        print("[OpenInk] lasso style \(count > 0 && typed && colored && wide && undone ? "PASS" : "FAIL"): \(count) strokes, type \(typed), color \(colored), widths \(widths.prefix(4).map { String(format: "%.2f", $0) }), undo \(undone)")
+        debugSelectVisible()
+        if let view { showStyle(from: CGRect(x: view.bounds.midX, y: 120, width: 1, height: 1)) }
+    }
+
     func debugRunObjects() {
         guard let canvas else { return }
         let visible = CGRect(x: canvas.contentOffset.x / canvas.zoomScale, y: canvas.contentOffset.y / canvas.zoomScale,
@@ -373,6 +403,39 @@ final class LassoController {
         showBox()
     }
 
+    // MARK: Style
+
+    /// Gives the selected strokes (not highlighter strokes) another pen type,
+    /// color or width, as one undo step; the box follows their new bounds.
+    func restyle(type: InkTool? = nil, color: String? = nil, width: CGFloat? = nil) {
+        guard let canvas, !selection.isEmpty, lifted == nil else { return }
+        let before = canvas.drawing
+        var after = before
+        for index in selection where after.strokes.indices.contains(index) {
+            after.strokes[index] = InkRestyle.restyled(after.strokes[index], type: type, color: color, width: width)
+        }
+        commit(after, before)
+        view?.settle(at: bounds())
+    }
+
+    private func showStyle(from anchor: CGRect) {
+        guard let view, let style = InkRestyle.style(of: selectedStrokes),
+              let presenter = view.hostingController else { return }
+        var swatches = penSwatches()
+        if !swatches.contains(style.color) { swatches.insert(style.color, at: 0) }
+        let popover = UIHostingController(rootView: LassoStyleView(
+            style: style, swatches: swatches, widths: penWidths, displayColor: displayColor,
+            onType: { [weak self] in self?.restyle(type: $0) },
+            onColor: { [weak self] in self?.restyle(color: $0) },
+            onWidth: { [weak self] in self?.restyle(width: $0) }))
+        popover.modalPresentationStyle = .popover
+        popover.preferredContentSize = popover.sizeThatFits(in: CGSize(width: 300, height: 600))
+        popover.popoverPresentationController?.sourceView = view
+        popover.popoverPresentationController?.sourceRect = anchor
+        popover.popoverPresentationController?.permittedArrowDirections = [.up, .down]
+        presenter.present(popover, animated: true)
+    }
+
     private func duplicate() {
         guard let canvas, !selection.isEmpty else { return }
         let before = canvas.drawing
@@ -426,6 +489,13 @@ final class LassoView: UIView {
         didSet { for button in copyButtons { button.isHidden = !allowsCopy } }
     }
     private var copyButtons: [UIButton] = []
+    /// Style (pen type, color, width) shows when lassoed ink can take it.
+    var allowsStyle = false {
+        didSet { styleButton?.isHidden = !allowsStyle }
+    }
+    private var styleButton: UIButton?
+    /// Opens the Style popover, pointing at `anchor` (view coordinates).
+    var onStyle: ((CGRect) -> Void)?
     var onCancelDrag: (() -> Void)?
     var onCopy: (() -> Void)?
     var onCut: (() -> Void)?
@@ -443,6 +513,20 @@ final class LassoView: UIView {
     private var lassoPoints: [CGPoint] = []
     /// The selection's bounds (canvas points).
     private var selection: CGRect?
+
+    /// The view controller that presents popovers for this view.
+    var hostingController: UIViewController? {
+        var responder: UIResponder? = self
+        while let next = responder?.next {
+            if let controller = next as? UIViewController {
+                var top = controller
+                while let presented = top.presentedViewController { top = presented }
+                return top
+            }
+            responder = next
+        }
+        return nil
+    }
 
     private enum Mode { case lasso, move, resize, rotate }
     private var mode: Mode?
@@ -827,6 +911,29 @@ final class LassoView: UIView {
             if !destructive { copyButtons.append(button) }
             stack.addArrangedSubview(button)
         }
+        // Style first: it opens a popover pointing at the button, so it keeps its frame.
+        var config = UIButton.Configuration.plain()
+        config.title = String(localized: "스타일")
+        config.image = UIImage(systemName: "paintpalette", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium))
+        config.imagePadding = 5
+        config.baseForegroundColor = .label
+        config.contentInsets = NSDirectionalEdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12)
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = .systemFont(ofSize: 14, weight: .medium)
+            return attributes
+        }
+        let style = UIButton(configuration: config)
+        style.addAction(UIAction { [weak self, weak style] _ in
+            guard let self, let style else { return }
+            let anchor = style.convert(style.bounds, to: self)
+            self.showsActions = false
+            self.update()
+            self.onStyle?(anchor)
+        }, for: .primaryActionTriggered)
+        style.isHidden = !allowsStyle
+        styleButton = style
+        stack.insertArrangedSubview(style, at: 0)
         actionBar.contentView.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: actionBar.contentView.leadingAnchor, constant: 4),

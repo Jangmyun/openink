@@ -128,6 +128,15 @@ struct InfiniteCanvasView: UIViewRepresentable {
             // Everything on screen selected, for a touch test that drags the box.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugSelectVisible() }
         }
+        if DebugLaunch.ui == "lassoSelect" {
+            // What's on screen selected with the lasso, for touch tests of its box and menu.
+            tools.select(.lasso)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugSelectVisible() }
+        }
+        if DebugLaunch.ui == "lassoStyle" {
+            tools.select(.lasso)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugRunStyle() }
+        }
         if DebugLaunch.ui == "lassoObjects" {
             tools.select(.lasso)
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { context.coordinator.lasso.debugRunObjects() }
@@ -955,6 +964,23 @@ struct InfiniteCanvasView: UIViewRepresentable {
             }
             lasso.transformObjects = { [weak self] objects, transform in self?.onTransformObjects?(objects, transform) }
             lasso.deleteObjects = { [weak self] objects in self?.onDeleteObjects?(objects) }
+            lasso.penSwatches = { [weak self] in
+                guard let pen = self?.tools.settings.pen else { return ToolPalette.penDefaults }
+                var colors = pen.swatches
+                for hex in pen.recent where !colors.contains(hex) && colors.count < 10 { colors.append(hex) }
+                return colors
+            }
+            lasso.penWidths = { [weak self] type in
+                let pen = self?.tools.settings.pen
+                let range = PKInk.InkType(type).validWidthRange
+                return (pen?.widths ?? ToolPalette.widths(for: .pen, inkType: type))
+                    .map { min(max($0, range.lowerBound), range.upperBound) }
+            }
+            lasso.displayColor = { [weak container] hex in
+                let color = UIColor(hexRGBA: hex) ?? .black
+                let dark = container?.canvas.overrideUserInterfaceStyle == .dark
+                return dark ? PKInkingTool.convertColor(color, from: .light, to: .dark) : color
+            }
             tools.pasteInk = { [weak self] in self?.lasso.paste() }
             lassoRecognizer.isEnabled = false
             lassoRecognizer.cancelsTouchesInView = true

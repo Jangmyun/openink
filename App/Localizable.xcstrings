@@ -2,6 +2,36 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "다른 색": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other Color"
+          }
+        }
+      }
+    },
+    "필기도구": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing Tool"
+          }
+        }
+      }
+    },
+    "스타일": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Style"
+          }
+        }
+      }
+    },
     "직접 지정": {
       "localizations": {
         "en": {
