@@ -2105,6 +2105,146 @@
         }
       }
     },
+    "텍스트로 변환": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert to Text"
+          }
+        }
+      }
+    },
+    "손글씨를 읽는 중…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading handwriting…"
+          }
+        }
+      }
+    },
+    "인식된 글자가 없습니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Text Found"
+          }
+        }
+      }
+    },
+    "글씨가 또렷한지, 설정의 인식 언어가 맞는지 확인하세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check that the writing is clear and that the recognition language in Settings is right."
+          }
+        }
+      }
+    },
+    "인식 결과가 정확하지 않을 수 있습니다. 복사하기 전에 확인하세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result may not be accurate. Check it before copying."
+          }
+        }
+      }
+    },
+    "닫기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "공유": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        }
+      }
+    },
+    "복사했습니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied"
+          }
+        }
+      }
+    },
+    "%@ 글씨는 인식할 수 없습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handwriting in %@ can't be recognized."
+          }
+        }
+      }
+    },
+    "인식 언어: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognition languages: %@"
+          }
+        }
+      }
+    },
+    "자동(기기 언어)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic (Device Languages)"
+          }
+        }
+      }
+    },
+    "텍스트로 변환할 언어": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text Conversion Language"
+          }
+        }
+      }
+    },
+    "손글씨 인식": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handwriting Recognition"
+          }
+        }
+      }
+    },
+    "올가미로 고른 글씨를 텍스트로 바꿀 때 읽는 언어: %@. 인식은 기기 안에서만 합니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Convert to Text reads lassoed handwriting in: %@. Recognition happens only on this device."
+          }
+        }
+      }
+    },
     "복사": {
       "localizations": {
         "en": {

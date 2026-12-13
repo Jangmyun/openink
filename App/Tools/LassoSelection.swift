@@ -77,6 +77,7 @@ final class LassoController {
         view.onDuplicate = { [weak self] in self?.duplicate() }
         view.onDelete = { [weak self] in self?.delete() }
         view.onStyle = { [weak self] anchor in self?.showStyle(from: anchor) }
+        view.onText = { [weak self] anchor in self?.showText(from: anchor) }
         view.onPaste = { [weak self] point in self?.paste(at: point) }
     }
 
@@ -105,6 +106,7 @@ final class LassoController {
         view?.allowsRotation = objects.isEmpty && !selection.isEmpty
         view?.allowsCopy = objects.isEmpty && !selection.isEmpty
         view?.allowsStyle = InkRestyle.style(of: selectedStrokes) != nil
+        view?.allowsText = !selection.isEmpty
         view?.showSelection(bounds())
     }
 
@@ -404,6 +406,13 @@ final class LassoController {
         select(inside: [CGPoint(x: v.minX, y: v.minY), CGPoint(x: v.maxX, y: v.minY), CGPoint(x: v.maxX, y: v.maxY), CGPoint(x: v.minX, y: v.maxY)])
     }
 
+    /// Lassoes a rectangle (canvas points) and returns the selected strokes.
+    func debugSelect(_ rect: CGRect) -> [PKStroke] {
+        select(inside: [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+                        CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)])
+        return selectedStrokes
+    }
+
     /// `-debugUI lassoStyle`: lassoes what's on screen, makes it a red
     /// fountain pen 6 pt wide, checks it, undoes, then opens Style.
     func debugRunStyle() {
@@ -536,6 +545,30 @@ final class LassoController {
         presenter.present(popover, animated: true)
     }
 
+    // MARK: Convert to text
+
+    /// Reads the selected ink as text (off the main thread) in a popover
+    /// where it can be fixed, then copied or shared.
+    @discardableResult
+    func showText(from anchor: CGRect) -> InkTextModel? {
+        guard let view, !selection.isEmpty, let presenter = view.hostingController else { return nil }
+        let model = InkTextModel(drawing: PKDrawing(strokes: selectedStrokes),
+                                 choice: AppSettings.shared.textRecognitionLanguage)
+        weak var shown: UIViewController?
+        let popover = UIHostingController(rootView: InkTextSheet(model: model, onDone: {
+            model.cancel()
+            shown?.dismiss(animated: true)
+        }))
+        shown = popover
+        popover.modalPresentationStyle = .popover
+        popover.preferredContentSize = CGSize(width: 440, height: 380)
+        popover.popoverPresentationController?.sourceView = view
+        popover.popoverPresentationController?.sourceRect = anchor
+        popover.popoverPresentationController?.permittedArrowDirections = [.up, .down]
+        presenter.present(popover, animated: true)
+        return model
+    }
+
     private func duplicate() {
         guard let canvas, !selection.isEmpty else { return }
         let before = canvas.drawing
@@ -593,6 +626,13 @@ final class LassoView: UIView {
     private var styleButton: UIButton?
     /// Opens the Style popover, pointing at `anchor` (view coordinates).
     var onStyle: ((CGRect) -> Void)?
+    /// Convert to Text shows when ink is selected.
+    var allowsText = false {
+        didSet { textButton?.isHidden = !allowsText }
+    }
+    private var textButton: UIButton?
+    /// Opens the Convert to Text popover, pointing at `anchor` (view coordinates).
+    var onText: ((CGRect) -> Void)?
     var onCancelDrag: (() -> Void)?
     var onCopy: (() -> Void)?
     var onCut: (() -> Void)?
@@ -1031,6 +1071,20 @@ final class LassoView: UIView {
         style.isHidden = !allowsStyle
         styleButton = style
         stack.insertArrangedSubview(style, at: 0)
+        // Convert to Text next to it, a popover too.
+        config.title = String(localized: "텍스트로 변환")
+        config.image = UIImage(systemName: "text.viewfinder", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .medium))
+        let text = UIButton(configuration: config)
+        text.addAction(UIAction { [weak self, weak text] _ in
+            guard let self, let text else { return }
+            let anchor = text.convert(text.bounds, to: self)
+            self.showsActions = false
+            self.update()
+            self.onText?(anchor)
+        }, for: .primaryActionTriggered)
+        text.isHidden = !allowsText
+        textButton = text
+        stack.insertArrangedSubview(text, at: 1)
         actionBar.contentView.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: actionBar.contentView.leadingAnchor, constant: 4),
