@@ -1167,7 +1167,12 @@ final class NoteDocument {
                     var merged = false
                     var local = snapshot
                     if store.coordinated, store.modificationDate(of: snapshot.id) != diskDate,
-                       let disk = try? store.load(snapshot.id), disk != diskBase {
+                       let disk = try? store.load(snapshot.id), disk != diskBase,
+                       // Only the library's fields (title, tags, folder…) changed:
+                       // kept below without a merge, which would replace the
+                       // note on screen and clear its undo history.
+                       disk.blocks != diskBase.blocks || disk.paper != diskBase.paper
+                        || disk.bookmarks != diskBase.bookmarks || disk.pdfPages != diskBase.pdfPages {
                         local = snapshot
                         snapshot = NoteMerge.merge(base: diskBase, local: snapshot, remote: disk).note
                         merged = true

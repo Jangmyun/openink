@@ -209,6 +209,7 @@ enum DebugSelfTest {
         await runStamps()
         await runSyncMerge()
         await runMergeWhileEditing()
+        await runSyncedLibraryEdit()
         await runHandwritingPages()
         runPencilTexture()
         runTurnedInk()
@@ -617,6 +618,41 @@ enum DebugSelfTest {
     /// Another device writes the open note (simulated by a second store on
     /// the same folder); the editor's next save merges instead of overwriting,
     /// and an idle editor picks up the new version.
+    /// In a synced folder, the library tagging the open note isn't a change
+    /// from another device: the editor's next save keeps the tag without
+    /// replacing the note on screen, so its undo history stays.
+    private static func runSyncedLibraryEdit() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-synclib-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let points = (0..<10).map { j in
+            PKStrokePoint(location: CGPoint(x: 100 + CGFloat(j) * 3, y: 100), timeOffset: Double(j) * 0.01,
+                          size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        let stroke = PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        do {
+            let store = try NoteStore(directory: dir, coordinated: true)
+            let note = Note(title: "synced", kind: .page)
+            try store.save(note)
+            let document = NoteDocument(note: try store.load(note.id), store: store) { _ in }
+            let undo = UndoManager()
+            document.undoManager = { undo }
+            document.drawingChanged(PKDrawing(strokes: [stroke]))
+            undo.registerUndo(withTarget: document) { $0.drawingChanged(PKDrawing()) }
+            document.saveNow()
+            await document.waitForWrites()
+            try await Task.sleep(for: .milliseconds(20))
+            _ = try store.update(note.id) { $0.tags = ["library"] }
+            document.toggleBookmark(0)
+            document.saveNow()
+            await document.waitForWrites()
+            let saved = try store.load(note.id)
+            let ok = undo.canUndo && saved.tags == ["library"] && saved.pageInk.joined().count == 1 && document.debugDrawing.strokes.count == 1
+            print("[OpenInk] selftest synced library edit \(ok ? "PASS" : "FAIL"): undo kept \(undo.canUndo), tags \(saved.tags), saved ink \(saved.pageInk.joined().count), on screen \(document.debugDrawing.strokes.count)")
+        } catch {
+            print("[OpenInk] selftest synced library edit FAIL: \(error)")
+        }
+    }
+
     /// A save that finds the note changed elsewhere merges and shows the
     /// merged note; a stroke drawn while that save was being written (after
     /// its snapshot) must survive, on screen and on disk.
