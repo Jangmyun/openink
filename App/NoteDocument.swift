@@ -723,6 +723,7 @@ final class NoteDocument {
         var newIndex = [Int](repeating: 0, count: pageCount)
         for (new, old) in order.enumerated() { newIndex[old] = new }
         rearrangePages { newIndex[$0] }
+        fitPagesToInk()
         registerPageUndo(from: before, name: String(localized: "페이지 이동"))
     }
 
@@ -751,6 +752,7 @@ final class NoteDocument {
         editPDFPages { $0.insert(nil, at: min(page + 1, $0.endIndex)) }
         rearrangePages { index in index > page ? index + 1 : index }
         pageCount += 1
+        fitPagesToInk()
         registerPageUndo(from: before, name: String(localized: "페이지 추가"))
     }
 
@@ -763,6 +765,7 @@ final class NoteDocument {
         editPDFPages { $0.remove(at: page) }
         rearrangePages { index in index == page ? nil : (index > page ? index - 1 : index) }
         pageCount -= 1
+        fitPagesToInk()
         visiblePage = min(visiblePage, pageCount - 1)
         registerPageUndo(from: before, name: String(localized: "페이지 삭제"))
     }
@@ -795,6 +798,16 @@ final class NoteDocument {
         change(&map)
         pdfPages = map
         note.pdfPages = map
+    }
+
+    /// Adds pages until no ink hangs past the last page: a tall stroke (a
+    /// scaled-up lasso drop) whose page moved to the end, or ink moved down
+    /// by an inserted page (`-debugFuzz`: ink below the last page).
+    private func fitPagesToInk() {
+        guard let pageLayout, pdf == nil, !drawing.strokes.isEmpty else { return }
+        let bottom = drawing.bounds.maxY
+        guard bottom.isFinite else { return }
+        while bottom > pageLayout.frame(ofPage: pageCount - 1).maxY { pageCount += 1 }
     }
 
     /// Moves each stroke from its page to `newIndex(page)`, dropping it for `nil`.
@@ -968,10 +981,15 @@ final class NoteDocument {
     }
 
     func drawingChanged(_ newDrawing: PKDrawing) {
+        let added = newDrawing.strokes.count == drawing.strokes.count + 1
         drawing = newDrawing
-        if let pageLayout, pdf == nil, let last = newDrawing.strokes.last?.renderBounds,
-           last.maxY >= pageLayout.frame(ofPage: pageCount - 1).minY {
-            pageCount += 1
+        if let pageLayout, pdf == nil {
+            // A new stroke is the last one; a lasso drop can put any stroke
+            // anywhere, even several pages down.
+            let bottom = added ? newDrawing.strokes.last?.renderBounds.maxY : (newDrawing.strokes.isEmpty ? nil : newDrawing.bounds.maxY)
+            if let bottom, bottom.isFinite {
+                while bottom >= pageLayout.frame(ofPage: pageCount - 1).minY { pageCount += 1 }
+            }
         }
         thumbnailIsStale = true
         scheduleRecognition()
