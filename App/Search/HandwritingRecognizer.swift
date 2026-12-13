@@ -9,6 +9,12 @@ enum HandwritingRecognizer {
     /// Longest side of one rendered region, in pixels.
     private static let maxPixels: CGFloat = 3000
 
+    /// One note's handwriting at a time. Closing notes quickly started a
+    /// recognition each, all at once on as many threads, every one holding
+    /// its rendered pages while Vision read them: in `-debugFuzz` the app's
+    /// footprint climbed to over 2 GB (about 300 MB with this queue).
+    private static let queue = DispatchQueue(label: "OpenInk.handwriting", qos: .utility)
+
     /// Runs blocking recognition on a GCD queue instead of Swift's
     /// cooperative thread pool. Several Vision reads started together on the
     /// pool soon after launch (an open note's recognition, notes just closed,
@@ -16,7 +22,12 @@ enum HandwritingRecognizer {
     /// threads stuck, a note's save then never ran (`-debugFuzz`, `-debugRenderRace`).
     nonisolated static func offPool<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
         await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async { continuation.resume(returning: work()) }
+            queue.async {
+                // A GCD worker drains its autorelease pool only now and then:
+                // without this, the rendered images (IOSurfaces of 15-30 MB
+                // each) piled up across recognitions.
+                continuation.resume(returning: autoreleasepool { work() })
+            }
         }
     }
 
@@ -83,6 +94,11 @@ enum HandwritingRecognizer {
     /// with each other language first (up to `maxReadings` passes) and every
     /// reading's lines are kept for search.
     private static func recognize(_ drawing: PKDrawing, in region: CGRect, languages: [String], retries: Bool) -> String {
+        // Each region's images go as soon as it's read, not with the whole note.
+        autoreleasepool { recognizeRegion(drawing, in: region, languages: languages, retries: retries) }
+    }
+
+    private static func recognizeRegion(_ drawing: PKDrawing, in region: CGRect, languages: [String], retries: Bool) -> String {
         let scale = min(maxPixels / max(region.width, region.height), 2)
         var ink = UIImage()
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
