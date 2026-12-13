@@ -305,9 +305,19 @@ enum DebugAudio {
             let filesGone = !FileManager.default.fileExists(atPath: store.attachmentURL(recording.file, of: note.id).path(percentEncoded: false))
             let deleted = afterDelete.recordings.isEmpty && afterDelete.formatVersion < 8 && afterDelete.transcriptText == nil && filesGone
 
-            let ok = unchanged && roundTrip && playable > 1 && deleted
+            // 4. Text a merge left behind (its recording deleted on another device) is rebuilt and saved on open.
+            var stale = afterDelete
+            stale.recordings = [Recording(id: UUID(), file: recording.file, start: .now, duration: 1)]
+            stale.transcriptText = "삭제된 녹음"
+            try store.save(stale)
+            let reopened = NoteDocument(note: stale, store: store) { _ in }
+            reopened.close()
+            await reopened.waitForWrites()
+            let rebuilt = try store.load(note.id).transcriptText == nil
+
+            let ok = unchanged && roundTrip && playable > 1 && deleted && rebuilt
             print("[OpenInk] selftest audio \(ok ? "PASS" : "FAIL"): old note unchanged \(unchanged), round trip \(roundTrip) (format \(loaded.formatVersion), files \(files)), "
-                  + "playable \(String(format: "%.1f", playable)) s, delete \(deleted)")
+                  + "playable \(String(format: "%.1f", playable)) s, delete \(deleted), stale transcript text rebuilt \(rebuilt)")
         } catch {
             print("[OpenInk] selftest audio FAIL: \(error)")
         }

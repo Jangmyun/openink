@@ -903,9 +903,9 @@ final class NoteDocument {
         frames = note.kind == .infinite ? note.canvasFrames : []
         // A merge may have left the searchable transcript text behind the recordings.
         if !note.recordings.isEmpty || note.transcriptText != nil {
-            let stored = note.transcriptText
             updateTranscriptText()
-            if note.transcriptText != stored { isDirty = true }
+            // `note` here is the parameter, as loaded; `self.note` has the rebuilt text.
+            if self.note.transcriptText != note.transcriptText { isDirty = true }
         }
     }
 
@@ -1255,7 +1255,10 @@ final class NoteDocument {
         tapes = Self.loadTapes(from: newNote)
         frames = newNote.kind == .infinite ? newNote.canvasFrames : []
         transcripts = [:]
+        // A merge on either side may have left text of a deleted recording behind: save the rebuilt text.
+        let storedText = newNote.transcriptText
         updateTranscriptText()
+        if note.transcriptText != storedText { scheduleSave() }
         if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         undoManager()?.removeAllActions()
         onUndoChange()
