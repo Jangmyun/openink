@@ -40,7 +40,16 @@ enum DebugFuzzAudio {
             print("[OpenInk] fuzz audio FAIL: needs -sampleLibrary")
             return
         }
-        try? await Task.sleep(for: .milliseconds(1500))
+        // Parts a previous run left when it was terminated: the launch sweep makes them new notes.
+        try? await Task.sleep(for: .milliseconds(3000))
+        let orphaned = PendingRecordings.all().filter { part in !library.notes.contains { $0.id == part.noteID } }
+        let recovered = library.notes.filter { $0.title.hasPrefix("복구된 녹음") || $0.title.hasPrefix("Recovered Recording") }
+        let playable = recovered.allSatisfy { meta in
+            guard let note = try? library.store.load(meta.id), let r = note.recordings.first else { return false }
+            return abs(((try? AVAudioPlayer(contentsOf: library.store.attachmentURL(r.file, of: meta.id)))?.duration ?? 0) - r.duration) < 0.15
+        }
+        print("[OpenInk] fuzz audio \(orphaned.isEmpty && playable ? "launch" : "FAIL seed 0 step 0 op launchRecovery:") "
+              + "\(recovered.count) recovered note(s), playable \(playable), \(orphaned.count) part(s) of missing notes still pending")
         let arguments = ProcessInfo.processInfo.arguments
         let seeds = arguments.firstIndex(of: "-debugFuzzSeeds").flatMap { arguments.indices.contains($0 + 1) ? Int(arguments[$0 + 1]) : nil } ?? 1
         var passed = 0, failed: [UInt64] = []
@@ -49,6 +58,23 @@ enum DebugFuzzAudio {
             if await fuzz.run() { passed += 1 } else { failed.append(s) }
         }
         print("[OpenInk] fuzz audio done: \(passed)/\(passed + failed.count) seeds passed\(failed.isEmpty ? "" : ", failed \(failed)")")
+        if arguments.contains("-debugFuzzKill") { await kill(library) }
+    }
+
+    /// Terminates the app mid-recording in a new note; the next launch checks the part is recovered.
+    private static func kill(_ library: Library) async {
+        let note = Note(title: "Fuzz kill", kind: .infinite)
+        guard (try? library.store.save(note)) != nil else { return }
+        library.didSave(note.metadata)
+        openNote?(note.id)
+        for _ in 0..<100 where editor?.document.note.id != note.id { try? await Task.sleep(for: .milliseconds(50)) }
+        guard let e = editor else { return }
+        e.audio.recorder.makeSink = { try ToneSink(url: $0) }
+        e.audio.recorder.debugParts = true
+        e.audio.recorder.startSession()
+        try? await Task.sleep(for: .milliseconds(1200))
+        print("[OpenInk] fuzz audio kill: terminating mid-recording (\(String(format: "%.1f", e.audio.recorder.elapsed)) s)")
+        exit(0)
     }
 
     @MainActor
@@ -217,7 +243,7 @@ enum DebugFuzzAudio {
 
         func randomStep() async {
             let ops: [(String, Int)] = [
-                ("recStart", 10), ("recPause", 5), ("recResume", 5), ("recStop", 6), ("wait", 6),
+                ("recStart", 10), ("longPart", 2), ("recPause", 5), ("recResume", 5), ("recStop", 6), ("wait", 6),
                 ("interrupt", 3), ("interruptEnd", 2), ("route", 3), ("background", 3), ("lowSpace", 2), ("saveFail", 2),
                 ("terminate", 2), ("play", 6), ("pausePlay", 3), ("seek", 4), ("scrub", 2), ("rate", 2), ("jump", 5),
                 ("jumpOutside", 1), ("delete", 3), ("share", 1), ("draw", 6), ("drawOld", 2), ("erase", 3), ("undo", 2), ("redo", 1),
@@ -242,6 +268,11 @@ enum DebugFuzzAudio {
                 lastElapsed = 0
                 if let id = recorder.currentPartID { sessionParts.append(id) }
                 await sleep(0.2...1.2)
+            case "longPart":
+                // Minutes of audio at once, so its encode takes a while (closing or reopening meanwhile).
+                if recorder.state == .recording, let id = recorder.currentPartID, let sink = sinks[id] {
+                    sink.write(seconds: rng.double(30...240))
+                }
             case "recPause":
                 recorder.pause()
             case "recResume":
