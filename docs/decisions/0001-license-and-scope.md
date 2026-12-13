@@ -21,6 +21,11 @@ change and use.
   are out of scope. On-device Apple Vision handwriting recognition used for search (OCR) does not
   count as an AI feature and is allowed.
 
+## Superseded in part
+
+The license line is superseded by [0027](0027-copyleft-license.md) (2026-12-13): AGPL-3.0-or-later
+with an App Store additional permission. The scope (free, no monetization, no generative AI) stands.
+
 ## Consequences
 
 - Feature requests and PRs that assume monetization or generative AI are declined.

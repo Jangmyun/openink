@@ -18,7 +18,7 @@ every rule for agents lives here or in the documents linked below. When a more s
 
 ## The project in one paragraph
 
-OpenInk is an open-source (MIT) handwriting note app for iPadOS. Everything in a note is stored in a
+OpenInk is an open-source (AGPL-3.0, [0027](docs/decisions/0027-copyleft-license.md)) handwriting note app for iPadOS. Everything in a note is stored in a
 block tree (`Packages/OpenInkCore`); the app (`App/`) draws it with SwiftUI, UIKit and PencilKit.
 Monetization and generative-AI features are out of scope ([0001](docs/decisions/0001-license-and-scope.md)).
 

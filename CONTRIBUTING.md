@@ -81,4 +81,9 @@ Anything marked as passing must actually have been run.
 
 ## License
 
-Contributions are released under the repository's [MIT license](LICENSE).
+Contributions are released under the repository's license: the [GNU AGPL-3.0](LICENSE) or later,
+with the additional permission in [NOTICE.md](NOTICE.md) that lets the app ship on the App Store.
+
+Sign off every commit (`git commit -s`), which adds a `Signed-off-by: Your Name <email>` line. It
+certifies the [Developer Certificate of Origin](https://developercertificate.org): that you wrote
+the change, or have the right to submit it, under the repository's license.

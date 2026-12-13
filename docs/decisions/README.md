@@ -23,7 +23,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 
 | No. | Decision | Status |
 | --- | --- | --- |
-| [0001](0001-license-and-scope.md) | MIT license; monetization and generative-AI features out of scope | accepted |
+| [0001](0001-license-and-scope.md) | MIT license (superseded by 0027); monetization and generative-AI features out of scope | accepted, license superseded |
 | [0002](0002-block-tree.md) | Everything in a note is one block tree (content separate from placement) | accepted |
 | [0003](0003-local-first-storage.md) | One folder per note, stored locally; older formats always readable | accepted |
 | [0004](0004-pencilkit.md) | PencilKit for ink input and rendering for now; ink saved in Core's format | accepted |
@@ -47,6 +47,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0022](0022-structured-blocks.md) | Function graphs, charts, diagrams, sticky notes as blocks (format 5); database views as table options | accepted |
 | [0023](0023-cover-tape.md) | Cover tape: opaque strokes that hide what's under them until tapped (format 5) | accepted |
 | [0024](0024-stamps.md) | Stamps as a new block kind (format 6); board sections are frames; voting moves to collaboration | accepted |
+| [0027](0027-copyleft-license.md) | AGPL-3.0-or-later with an App Store additional permission; DCO sign-off | accepted |
 | [0026](0026-margin-ruled-paper.md) | Ruled pages with a margin line: ruled paper plus an optional flag, readable by older versions | accepted |
 | [0025](0025-collaboration.md) | Collaboration through CloudKit sharing and SharePlay, no server of our own | proposed |
 

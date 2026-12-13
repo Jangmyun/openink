@@ -56,7 +56,7 @@ OpenInk는 iPad와 Apple Pencil을 위한 무료 오픈소스 필기 노트 앱�
 • iCloud Drive 동기화, 백업과 복원
 • 툴바 위치와 항목을 원하는 대로
 
-소스 코드는 MIT 라이선스로 공개되어 있습니다. 버그 제보와 기여를 환영합니다: github.com/Jangmyun/openink
+소스 코드는 AGPL-3.0 라이선스로 공개되어 있습니다. 버그 제보와 기여를 환영합니다: github.com/Jangmyun/openink
 
 ## English (U.S.)
 
@@ -85,7 +85,7 @@ OpenInk is a free, open-source note app for iPad and Apple Pencil. No ads, no su
 • iCloud Drive sync, backup and restore
 • Put the tool bar where you like and choose what's on it
 
-The source code is MIT-licensed. Bug reports and contributions welcome: github.com/Jangmyun/openink
+The source code is licensed under the AGPL-3.0. Bug reports and contributions welcome: github.com/Jangmyun/openink
 
 ## Review notes
 

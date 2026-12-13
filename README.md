@@ -51,7 +51,7 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Everything is a block.** Ink clusters, text, frames and future formats share one block tree,
   so page notes, infinite notes and text documents convert into each other.
 - **Local-first.** Notes live on the device and sync through iCloud. No server.
-- **Free and open.** MIT licensed, no paid tier.
+- **Free and open.** AGPL-3.0 licensed, no paid tier: whoever builds on OpenInk publishes their source too.
 
 ## Project layout
 
@@ -93,6 +93,6 @@ Bug reports, ideas and pull requests are welcome — in Korean or English.
 
 ## License
 
-[MIT](LICENSE)
+[GNU AGPL-3.0](LICENSE) (or later), with an additional permission to distribute through app stores such as Apple's App Store as long as the full source is published; see [NOTICE.md](NOTICE.md) ([0027](docs/decisions/0027-copyleft-license.md)). Code published before 2026-12-13 was MIT.
 
 Third-party: [SwiftMath](https://github.com/mgriebling/SwiftMath) (MIT) with its math fonts (GUST Font License, SIL OFL 1.1), for math blocks ([0021](docs/decisions/0021-math-blocks.md)). The app lists them under Settings › Open Source Licenses.
