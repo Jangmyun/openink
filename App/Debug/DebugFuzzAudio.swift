@@ -17,7 +17,7 @@ enum DebugFuzzAudio {
     static var closeNotes: (() -> Void)?
     static var editor: (document: NoteDocument, audio: NoteAudio, tools: ToolController)?
 
-    private struct Rng {
+    struct FuzzRng {
         var state: UInt64
         mutating func next() -> UInt64 {
             state &+= 0x9E37_79B9_7F4A_7C15
@@ -82,7 +82,7 @@ enum DebugFuzzAudio {
         let library: Library
         let seed: UInt64
         let steps: Int
-        var rng: Rng
+        var rng: FuzzRng
         var store: NoteStore { library.store }
         var noteID = UUID()
         var step = 0
@@ -111,7 +111,7 @@ enum DebugFuzzAudio {
             self.library = library
             self.seed = seed
             self.steps = steps
-            rng = Rng(state: seed &* 0x2545_F491_4F6C_DD1D &+ 1)
+            rng = FuzzRng(state: seed &* 0x2545_F491_4F6C_DD1D &+ 1)
         }
 
         var editor: (document: NoteDocument, audio: NoteAudio, tools: ToolController)? {
@@ -241,6 +241,9 @@ enum DebugFuzzAudio {
 
         // MARK: Steps
 
+        /// Fixed steps run before the random ones: regressions found earlier.
+        var script = ["recStart", "longPart", "closeMidEncode"]   // seed 101: reopened while a long part was still encoding
+
         func randomStep() async {
             let ops: [(String, Int)] = [
                 ("recStart", 10), ("longPart", 2), ("recPause", 5), ("recResume", 5), ("recStop", 6), ("wait", 6),
@@ -251,6 +254,7 @@ enum DebugFuzzAudio {
             ]
             var roll = rng.int(ops.reduce(0) { $0 + $1.1 })
             op = ops.first { roll -= $0.1; return roll < 0 }?.0 ?? "wait"
+            if !script.isEmpty { op = script.removeFirst() }
             trace.append(op)
             opCounts[op, default: 0] += 1
             guard let e = editor else {
@@ -525,6 +529,16 @@ enum DebugFuzzAudio {
                 remote.recordings.sort { $0.start < $1.start }
                 remoteAdded[id] = duration
             }
+            if rng.bool(0.3), let index = remote.recordings.indices.randomElementSeeded(&rng) {
+                // The other device dictated one.
+                let id = remote.recordings[index].id
+                let file = Recording.fileNames(for: id).transcript
+                let transcript = Transcript(locale: "en-US", segments: [TranscriptSegment(start: 0, end: 0.5, text: "remote \(step)")])
+                if let data = try? JSONEncoder().encode(transcript), (try? store.attach(data, as: file, to: noteID)) != nil {
+                    remote.recordings[index].transcriptFile = file
+                    remote.transcriptText = [remote.transcriptText, transcript.text].compactMap { $0 }.joined(separator: "\n")
+                }
+            }
             if rng.bool(0.3), let r = rng.pick(remote.recordings) {
                 remote.recordings.removeAll { $0.id == r.id }
                 deleted.insert(r.id)
@@ -576,6 +590,9 @@ enum DebugFuzzAudio {
                 if let sink = sinks[r.id], abs(sink.currentTime - r.duration) > 0.1 { fail("\(r.id.uuidString.prefix(8)) recorded \(sink.currentTime) listed \(r.duration)") }
                 if let d = remoteAdded[r.id], abs(d - r.duration) > 0.05 { fail("remote \(d) listed \(r.duration)") }
             }
+            // The searchable text is the listed recordings' transcripts.
+            let text = recordings.compactMap { document.transcript(of: $0)?.text }.filter { !$0.isEmpty }.joined(separator: "\n")
+            if document.note.transcriptText != (text.isEmpty ? nil : text) { fail("transcript text '\(document.note.transcriptText ?? "-")' want '\(text)'") }
             // Deleted recordings stay deleted.
             for id in ids where deleted.contains(id) { fail("deleted \(id.uuidString.prefix(8)) is back") }
             // Every part is listed once or still pending.
@@ -635,6 +652,11 @@ enum DebugFuzzAudio {
             }
             return counts
         }
+    }
+}
+extension Range<Int> {
+    fileprivate func randomElementSeeded(_ rng: inout DebugFuzzAudio.FuzzRng) -> Int? {
+        isEmpty ? nil : lowerBound + rng.int(count)
     }
 }
 #endif
