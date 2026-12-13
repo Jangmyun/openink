@@ -153,9 +153,11 @@ Screenshots are in `/Users/chu-ingyu/projects/.openink-agents/mac-shots/` on the
 
 - File › New Window restores the current note, and the second window shows "Can't Open Note — This
   note is open in another window" (`17-second-window.png`). A new Mac window should open the library.
+  *(Fixed in the second pass, below.)*
 - Menus are only the Catalyst defaults: no New Note, tools, Export or Settings… (⌘,) commands; the
-  app's own shortcuts aren't in the menu bar.
+  app's own shortcuts aren't in the menu bar. *(Fixed in the second pass.)*
 - iPad wording on the Mac (e.g. "only Apple Pencil writes and fingers move the page" in Settings).
+  *(Fixed in the second pass.)*
 - Scaled idiom: text and controls are small (77 %), as expected for that mode.
 
 **Not verified**
@@ -167,6 +169,53 @@ Screenshots are in `/Users/chu-ingyu/projects/.openink-agents/mac-shots/` on the
   didn't reach the app (the library didn't scroll either), so this needs a hand test.
 - Lasso, eraser, shapes, text boxes, import/export and share sheet with the mouse.
 - Mac App Store packaging (archive, upload, review).
+
+### Second pass (2026-12-13): windows, menus, Mac wording
+
+Changes (the iPad build stays warning-free; Mac-only behavior is behind
+`#if targetEnvironment(macCatalyst)`):
+
+- **New windows start at the library.** The "Can't Open Note" window came from the debug launch
+  arguments: every new window ran `-debugOpen`/`-openFirstNote` again and tried to open the note the
+  first window had. Debug launch arguments (and `-debugSelfTest`) now act once per launch, on the
+  first window. A window the system opens later (File › New Window on the Mac, a second Stage
+  Manager window on iPad) starts at the library; scene restoration (`@SceneStorage`) is unchanged
+  and still skips notes open in another window. Checked on the Mac with a note open:
+  `30-new-window-library.png`.
+- **Menu bar and ⌘ shortcut list** (`App/AppCommands.swift`, SwiftUI `.commands` with
+  `focusedSceneValue`, so each item acts on the window in front and is disabled when it can't):
+  - OpenInk › Settings… ⌘, (`31-settings-mac.png`).
+  - File › New Infinite Note ⌥⌘N (`27-opt-cmd-n-new-note.png`), New Page Note… ⇧⌘N, Import… ⌘O,
+    Export as PDF… ⇧⌘E (the save panel on the Mac, `32-export-pdf-panel.png`; cancelled, nothing
+    saved), Close Tab ⇧⌘W (`28-shift-cmd-w-close-tab.png`).
+  - View › Zoom In ⌘+, Zoom Out ⌘−, Actual Size ⌘0, Show All Ink ⌥⌘0, Minimap (infinite notes),
+    Show Pages ⌥⌘P (page notes) (`26-lasso-zoomed-in.png`).
+  - Tools › Pen, Highlighter, Eraser, Lasso ⌘1–⌘4 (`25-cmd-1-pen.png`). These shortcuts moved from
+    the tool bar buttons to the menu; ⌘N/⇧⌘N moved from the + menu's buttons the same way.
+  - **⌘N and ⌘W stay with the system's File › New Window and Close.** A SwiftUI command with ⌘N
+    stops the app at launch ("Replacement elements contain duplicates"), one with ⌘W is silently
+    dropped, and moving the system items to other keys in `buildMenu` showed the new keys in the menu
+    but left them unhandled. The maintainer should decide whether ⌥⌘N / ⇧⌘W are acceptable.
+- **Mac clicks on cards.** A click on a note or folder card in the library didn't open it: the
+  card's drag interaction (`.draggable`) swallows the click on the Mac. Cards and tab chips aren't
+  draggable on the Mac (`App/MacCatalyst.swift`); moving notes and folders goes through the context
+  menu and selection mode there. Clicking a card opens it now (`29-card-click-opens.png`).
+- **Tool changes crashed on the Mac.** Choosing another tool (click or ⌘1–4) stopped the app: SwiftUI
+  ran the tool bar's change animation on its render thread, where Swift 6's main-actor check traps.
+  The tool bar changes without that animation on the Mac only.
+- **Mac wording.** Settings hides "Draw with Finger" and the two/three-finger tap toggles (the mouse
+  always draws; there are no finger taps) and says "Drag with the mouse or trackpad to write; scroll to
+  move around." (`31-settings-mac.png`); the storage row shows a laptop; the backup footer doesn't
+  mention the Files app; the empty Favorites view says "Control-click a note to add it to Favorites."
+  (`23-favorites-mac-hint.png`). New strings are in the catalog with English.
+
+Checks: `-debugSelfTest` on the Mac, 23 PASS and no FAIL (`selftest-mac2.log`); the iPad device build
+(`build-test.sh`) has no warnings, and the iPad test app on the device passes `-debugSelfTest` too
+(23 PASS, no FAIL, `selftest-ipad.log`).
+
+Still open on the Mac: pinch zoom and wheel/trackpad scrolling need a hand test; dragging notes onto
+folders isn't possible (by design above); a menu item's checkmark for the current tool; the
+optimized-for-Mac idiom.
 
 ## Alternatives considered
 
