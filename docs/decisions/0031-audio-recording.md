@@ -1,7 +1,7 @@
 ---
 id: "0031"
 title: Audio recording synced with ink, and on-device dictation (format 8)
-status: proposed
+status: accepted
 date: 2026-12-13
 deciders: [Jangmyun]
 supersedes: []
@@ -11,7 +11,19 @@ supersedes: []
 
 ## Status
 
-proposed
+accepted (maintainer, 2026-12-14). Decided:
+
+1. **Quality:** low — AAC 32 kbit/s mono (about 14 MB per hour). Recording keeps the PCM pending
+   path.
+2. **Background recording:** a setting, "화면이 잠겨도 녹음 계속" / "Keep Recording When Locked",
+   on by default. When it is off, leaving the foreground pauses recording the way an interruption
+   does (the part ends cleanly and is kept).
+3. **Playback display:** ink after the playhead is left exactly as drawn — no fading or hiding.
+   Only the ink being played, written in the last 3 s up to the playhead, is highlighted (accent
+   color with a soft glow).
+4. The other questions take the recommended answers: a note-level `recordings` list (not a block),
+   a new entry on resume, `SFSpeechRecognizer` on the device only, and format 8 for notes with
+   recordings (the text documents record takes format 9).
 
 ## Context
 
@@ -39,7 +51,7 @@ What already exists:
 **Storage**
 
 - Each recording is a file in the note's folder: `rec-<uuid>.m4a`, AAC in an MPEG-4 container,
-  mono, 32 kHz, about 64 kbit/s (≈ 29 MB per hour; speech stays clear).
+  mono, 32 kHz, 32 kbit/s (≈ 14 MB per hour; enough for speech).
 - The note lists its recordings in a new **note-level** field, not as a block:
 
   ```json
@@ -102,8 +114,8 @@ What already exists:
   `NoteMetadata.currentFormatVersion` becomes 8. Apps that read up to format 7 say the note needs a
   newer version instead of opening it and saving it back without the recordings list (which would
   leave orphaned audio files and lose the link). Other notes keep the version they had (2–7).
-  The proposed collaboration record [0025](0025-collaboration.md) planned format 8 for votes; that
-  becomes **format 9**.
+  The proposed collaboration record [0025](0025-collaboration.md) planned format 8 for votes; it
+  takes the next free number when it is decided (format 9 goes to the text documents record).
 
 **Ink ↔ time**
 
@@ -112,12 +124,13 @@ What already exists:
   (drawn before `start + t − 3 s`), *recent* (in the last 3 s) or *upcoming* (after `start + t`).
   Strokes outside every recording, and strokes without a date (from very old notes or made by
   OpenInk itself), are always shown normally.
-- **Display:** while a recording is playing or paused in the player, upcoming strokes are faded by
-  an overlay that paints the paper color over them, and recent strokes are tinted with the accent
-  color. The overlay is a separate view above the ink; the canvas's drawing, the document and the
-  saved note are never changed. It follows the playhead four times a second and renders off the
-  main thread into a layer that scrolling only moves (on a 3000-stroke note, a render takes
-  ~170–280 ms in the background and scrolling during playback stays at 60 fps).
+- **Display:** while a recording is playing or paused in the player, the recent strokes — the ink
+  being played — are highlighted in the accent color with a soft glow. All other ink, including ink
+  written after the playhead, shows exactly as drawn. The highlight is a separate view above the
+  ink; the canvas's drawing, the document and the saved note are never changed. It follows the
+  playhead four times a second, finds the strokes with a timeline sorted once per drawing change,
+  and renders only the highlighted strokes off the main thread into a layer that scrolling only
+  moves.
 - **Seek from ink:** a "jump from ink" toggle in the player makes a tap on the canvas pick the
   stroke under the finger and seek its recording to one second before that stroke began. A tap on a
   transcript segment seeks to the segment's start.
@@ -128,10 +141,11 @@ What already exists:
 **Recording and dictation**
 
 - The record button sits in the editor's navigation bar; while recording it shows elapsed time and
-  pause / stop. Recording keeps running when the screen locks or the app goes to the background:
-  the audio session is `.playAndRecord` (`.default` mode, `.defaultToSpeaker`,
-  `.allowBluetoothHFP`) and the app declares `UIBackgroundModes: audio`. iPadOS shows the orange
-  microphone indicator the whole time.
+  pause / stop. With the setting "Keep Recording When Locked" on (the default), recording keeps
+  running when the screen locks or the app goes to the background: the audio session is
+  `.playAndRecord` (`.default` mode, `.defaultToSpeaker`, `.allowBluetoothHFP`) and the app
+  declares `UIBackgroundModes: audio`. With it off, leaving the foreground pauses recording like an
+  interruption. iPadOS shows the orange microphone indicator the whole time.
 - Dictation runs on the device after a recording stops, with the Speech framework
   (`SFSpeechRecognizer` with `requiresOnDeviceRecognition = true`), in the app's language
   (Korean or English) unless the system language differs. If on-device recognition isn't available
@@ -143,7 +157,7 @@ What already exists:
 **Sync, deleting, sharing, duplicating**
 
 - Recordings sync with the note's folder through iCloud Drive like pictures. An hour of audio is
-  about 29 MB, so a lecture-heavy library grows quickly; iCloud may evict the file on other devices
+  about 14 MB, so a lecture-heavy library still grows; iCloud may evict the file on other devices
   and download it on first play (the player shows a progress spinner while the file is coordinated).
 - Merge ([0016](0016-sync.md)): recordings are merged by `id`. A recording present on either side
   is kept, unless it was in the base version and one side deleted it.
@@ -174,7 +188,7 @@ What already exists:
   "saved by a newer version" message.
 - Library notes listing and search get `transcriptText` from `meta.json`; notes are searchable by
   what was said.
-- Storage size grows by ~29 MB per recorded hour; the note's size in Settings/Storage (when added)
+- Storage size grows by ~14 MB per recorded hour; the note's size in Settings/Storage (when added)
   should count audio.
 - PDF/PNG export, thumbnails and handwriting recognition are unaffected.
 - Not done here: recording while a note is not open (e.g. from the library), editing/trimming
@@ -199,19 +213,4 @@ What already exists:
 
 ## Questions for the maintainer
 
-1. **Note-level list vs a block** — is a note-level `recordings` list acceptable (recommended), or
-   should a recording appear on the page as a small speaker block (like Notability's inline audio
-   markers)?
-2. **Pause semantics** — a resume starts a new recording entry (recommended: keeps time mapping
-   exact), or one entry with a stored gap list?
-3. **Dictation engine** — `SFSpeechRecognizer` on-device only (implemented; works offline if the
-   language model is on the device), or move to iOS 26's `SpeechTranscriber`, which downloads its
-   model from Apple on first use (no audio leaves the device, but it's a network download)?
-4. **Display during playback** — fade the ink written after the playhead (implemented) and tint the
-   last 3 s, or hide upcoming ink completely (Notability's style)?
-5. **Quality** — 64 kbit/s mono AAC (≈ 29 MB/h), or 32 kbit/s (≈ 14 MB/h, still fine for speech)
-   to keep iCloud usage down?
-6. **Background recording** — keep recording with the screen locked via `UIBackgroundModes: audio`
-   (implemented), or stop when the app leaves the foreground to keep App Review simpler?
-7. **Format number** — take format 8 here and move collaboration votes ([0025](0025-collaboration.md))
-   to 9?
+All answered; see Status.

@@ -33,6 +33,16 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle(isOn: $settings.keepRecordingWhenLocked) {
+                        Label("화면이 잠겨도 녹음 계속", systemImage: "lock")
+                    }
+                } header: {
+                    Text("오디오 녹음")
+                } footer: {
+                    Text("끄면 화면이 잠기거나 다른 앱으로 넘어갈 때 녹음이 일시 정지되고, 그때까지 녹음된 부분은 노트에 저장됩니다.")
+                }
+
+                Section {
                     Label {
                         Text(library.isCloud ? String(localized: "iCloud Drive에 저장하고 다른 기기와 동기화합니다") : String(localized: "이 기기에만 저장합니다"))
                     } icon: {

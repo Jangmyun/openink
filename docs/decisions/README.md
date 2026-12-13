@@ -51,13 +51,12 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0026](0026-margin-ruled-paper.md) | Ruled pages with a margin line: ruled paper plus an optional flag, readable by older versions | accepted |
 | [0028](0028-image-editing.md) | Picture editing: non-destructive crop, opacity, turn, border, corners stored on the image block (format 7) | accepted |
 | [0029](0029-folder-colors-and-icons.md) | Folder colors (12 presets + custom) and icons (SF Symbols or emoji) in `folders.json`; no note icons | accepted |
+| [0031](0031-audio-recording.md) | Audio recordings (AAC 32 kbit/s) listed on the note, synced to ink by stroke dates, playing ink highlighted; on-device dictation (format 8) | accepted |
 | [0025](0025-collaboration.md) | Collaboration through CloudKit sharing and SharePlay, no server of our own | proposed |
-| [0031](0031-audio-recording.md) | Audio recordings as note attachments listed on the note, synced to ink by stroke dates; on-device dictation (format 8) | proposed |
 
 ## Open questions (need a decision)
 
 - [0025](0025-collaboration.md): collaboration without a server (four questions).
-- [0031](0031-audio-recording.md): audio recording and dictation (seven questions).
 
 New questions get a `proposed` record with options and a recommendation; the
 maintainer accepts, changes or rejects it.

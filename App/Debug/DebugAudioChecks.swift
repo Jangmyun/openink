@@ -258,6 +258,36 @@ extension DebugAudio {
         exit(0)
     }
 
+    /// `-debugUI audioBackground`: with "keep recording when locked" off
+    /// (injected; the saved setting isn't touched), leaving the foreground
+    /// pauses like an interruption and keeps the part; with it on,
+    /// recording goes on.
+    static func runBackground(document: NoteDocument, audio: NoteAudio) async {
+        try? await Task.sleep(for: .milliseconds(1500))
+        useTone(audio)
+        var problems: [String] = []
+        let before = document.recordings.count
+        audio.recorder.keepsRecordingInBackground = { false }
+        audio.recorder.startSession()
+        try? await Task.sleep(for: .milliseconds(1200))
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: UIApplication.shared)
+        let paused = audio.recorder.state == .paused && audio.recorder.wasInterrupted
+        await waitFor { document.recordings.count == before + 1 }
+        if !paused || document.recordings.count != before + 1 { problems.append("off: paused \(paused), parts \(document.recordings.count - before)") }
+        audio.recorder.keepsRecordingInBackground = { true }
+        audio.recorder.resume()
+        try? await Task.sleep(for: .milliseconds(800))
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: UIApplication.shared)
+        let kept = audio.recorder.state == .recording
+        audio.recorder.stop()
+        await waitFor { document.recordings.count == before + 2 }
+        if !kept { problems.append("on: stopped recording") }
+        let strings = [String(localized: "오디오 녹음"), String(localized: "화면이 잠겨도 녹음 계속")]
+        print("[OpenInk] audio background \(problems.isEmpty ? "PASS" : "FAIL"): setting off → paused \(paused), setting on → still recording \(kept), "
+              + "parts \(document.recordings.count - before); strings: \(strings.joined(separator: " | "))"
+              + (problems.isEmpty ? "" : " — " + problems.joined(separator: "; ")))
+    }
+
     /// `-debugUI audioLowSpace`: with the free space injected below 500 MB a
     /// recording doesn't start; dropping below it while recording stops
     /// cleanly with a message and keeps what was recorded.

@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import Observation
 import OpenInkCore
+import UIKit
 
 /// Where a part's audio comes from: the microphone, or (in debug checks) a
 /// synthetic tone, since a permission prompt can't be answered from a console.
@@ -70,6 +71,9 @@ final class AudioRecorder {
 
     private var hasRoom: Bool { (freeSpace() ?? .max) >= Self.minimumFreeBytes }
 
+    /// Whether recording goes on in the background (a debug check injects a value).
+    @ObservationIgnored var keepsRecordingInBackground: () -> Bool = { AppSettings.shared.keepRecordingWhenLocked }
+
     /// Marks pending parts as written by a debug run.
     @ObservationIgnored var debugParts = false
 
@@ -91,6 +95,12 @@ final class AudioRecorder {
             let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
             MainActor.assumeIsolated {
                 if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { self?.interrupt() }
+            }
+        })
+        // With "keep recording when locked" off, leaving the foreground pauses like an interruption.
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                if let self, !self.keepsRecordingInBackground() { self.interrupt() }
             }
         })
     }

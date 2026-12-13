@@ -2,6 +2,36 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "오디오 녹음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio Recording"
+          }
+        }
+      }
+    },
+    "화면이 잠겨도 녹음 계속": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Recording When Locked"
+          }
+        }
+      }
+    },
+    "끄면 화면이 잠기거나 다른 앱으로 넘어갈 때 녹음이 일시 정지되고, 그때까지 녹음된 부분은 노트에 저장됩니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, recording pauses when the screen locks or you switch to another app; what was recorded until then is saved in the note."
+          }
+        }
+      }
+    },
     "복구된 녹음 %@": {
       "localizations": {
         "en": {

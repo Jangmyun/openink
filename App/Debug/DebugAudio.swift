@@ -163,8 +163,12 @@ enum DebugAudio {
         // The overlay paints over the upcoming stroke only, never over unrelated ink.
         let layerView = (canvas.superview as? CanvasContainerView)?.audioLayer
         await waitFor { layerView?.isUpToDate ?? true }
-        let painted = paintedPixels(canvas: canvas, strokes: [added[2], added[3]])
-        if painted.count != 2 || painted[0] < 20 || painted[1] != 0 { problems.append("overlay pixels \(painted)") }
+        // Only the strokes being played are highlighted: none over upcoming or unrelated ink.
+        let painted = paintedPixels(canvas: canvas, strokes: [added[1], added[2], added[3]])
+        if painted.count != 3 || painted[0] < 20 { problems.append("overlay pixels \(painted)") }
+        let upcomingClear = painted.count == 3 && paintedPixels(canvas: canvas, strokes: [added[2]], core: true)[0] == 0
+            && paintedPixels(canvas: canvas, strokes: [added[3]], core: true)[0] == 0
+        if !upcomingClear { problems.append("upcoming or unrelated ink touched") }
 
         // Seek from ink: a tap on the third stroke plays from just before it.
         let third = added[2]
@@ -202,14 +206,15 @@ enum DebugAudio {
     }
 
     /// Non-transparent overlay pixels over each stroke's bounds.
-    private static func paintedPixels(canvas: PKCanvasView, strokes: [PKStroke]) -> [Int] {
+    /// `core`: only the middle of each stroke's bounds (away from a neighbor's glow).
+    private static func paintedPixels(canvas: PKCanvasView, strokes: [PKStroke], core: Bool = false) -> [Int] {
         guard let layerView = (canvas.superview as? CanvasContainerView)?.audioLayer else { return [] }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let image = UIGraphicsImageRenderer(bounds: layerView.bounds, format: format).image { layerView.layer.render(in: $0.cgContext) }
         guard let pixels = Pixels(image) else { return [] }
         return strokes.map { stroke in
-            let b = stroke.renderBounds
+            let b = core ? stroke.renderBounds.insetBy(dx: stroke.renderBounds.width * 0.3, dy: 0) : stroke.renderBounds
             let zoom = canvas.zoomScale
             let rect = CGRect(x: b.minX * zoom - canvas.contentOffset.x, y: b.minY * zoom - canvas.contentOffset.y,
                               width: b.width * zoom, height: b.height * zoom).integral

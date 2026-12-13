@@ -29,6 +29,9 @@ enum PendingRecordings {
     /// Parts a recorder is writing now.
     @MainActor static var recording: Set<UUID> = []
 
+    /// AAC bit rate: mono speech at 32 kbit/s, about 14 MB an hour (0031).
+    static let bitRate = 32_000
+
     /// Sample rate of recorded PCM and of the AAC made from it.
     static let sampleRate: Double = 32_000
 
@@ -79,7 +82,7 @@ enum PendingRecordings {
         guard layout.frames > 0 else { throw Failure.noAudio }
         try? FileManager.default.removeItem(at: m4a)
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: layout.rate,
-                                       AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 64_000]
+                                       AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: bitRate]
         let format = AVAudioFormat(standardFormatWithSampleRate: layout.rate, channels: 1)!
         let handle = try FileHandle(forReadingFrom: caf)
         defer { try? handle.close() }

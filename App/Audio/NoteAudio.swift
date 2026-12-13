@@ -6,9 +6,9 @@ import PencilKit
 import UIKit
 
 /// Recording, playback and ink sync for one open note (decision 0031).
-/// During playback the ink drawn after the playhead is faded and the ink of
-/// the last few seconds tinted, by an overlay above the canvas; the drawing
-/// itself is never changed.
+/// During playback the ink written in the last few seconds up to the
+/// playhead is highlighted by an overlay above the canvas; all other ink
+/// shows as drawn, and the drawing itself is never changed.
 @Observable @MainActor
 final class NoteAudio {
     let recorder = AudioRecorder()
@@ -264,7 +264,7 @@ final class NoteAudio {
         (canvas?.superview as? CanvasContainerView)?.audioLayer
     }
 
-    /// Fades upcoming ink and tints recent ink for the playhead.
+    /// Highlights the ink written just before the playhead.
     func syncInk() {
         #if DEBUG
         let started = CACurrentMediaTime()
@@ -272,7 +272,7 @@ final class NoteAudio {
         #endif
         guard let overlay, let canvas else { return }
         guard let recording = current else {
-            if shown != nil || overlay.isShowing { overlay.show(upcoming: [], recent: []) }
+            if shown != nil || overlay.isShowing { overlay.show(highlighted: []) }
             shown = nil
             return
         }
@@ -288,10 +288,9 @@ final class NoteAudio {
                 || shown?.recent != split.recent || shown?.upcoming != split.upcoming else { return }
         shown = (version, recording.id, split.recent, split.upcoming)
         let order = timeline.timeline.order
-        let upcoming = order[split.upcoming...].map { timeline.strokes[$0] }
         let recent = order[split.recent..<split.upcoming].map { timeline.strokes[$0] }
         // The drawings are made with the picture, off the main thread.
-        overlay.show(upcoming: upcoming, recent: recent)
+        overlay.show(highlighted: recent)
     }
 
     #if DEBUG
@@ -329,17 +328,17 @@ final class NoteAudio {
     }
 }
 
-/// Above the ink: paints the paper color over ink written after the playhead
-/// and tints the ink of the last few seconds. Takes no touches.
+/// Above the ink: highlights the ink being "played" (written in the last few
+/// seconds up to the playhead) with the accent color and a soft glow. Other
+/// ink is left exactly as drawn. Takes no touches.
 ///
-/// Rendering ink takes a few hundred milliseconds on a dense note, so it
+/// Rendering ink can take a while on a dense note, so it
 /// happens off the main thread, for a region a little larger than the
 /// screen, into a layer that scrolling only moves. The previous picture
 /// stays up until the next one is ready; renders never pile up (only the
 /// latest request runs).
 final class AudioInkLayerView: UIView {
-    private var upcoming: [PKStroke] = []
-    private var recent: [PKStroke] = []
+    private var highlighted: [PKStroke] = []
     private var contentOffset: CGPoint = .zero
     private var zoomScale: CGFloat = 1
     private let imageLayer = CALayer()
@@ -361,7 +360,7 @@ final class AudioInkLayerView: UIView {
     var renderTimes: [Double] = []
     #endif
 
-    var isShowing: Bool { !upcoming.isEmpty || !recent.isEmpty }
+    var isShowing: Bool { !highlighted.isEmpty }
     /// The picture shown matches the latest state (debug checks).
     var isUpToDate: Bool { !isShowing || (!rendering && shown?.generation == generation) }
 
@@ -376,9 +375,8 @@ final class AudioInkLayerView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func show(upcoming: [PKStroke], recent: [PKStroke]) {
-        self.upcoming = upcoming
-        self.recent = recent
+    func show(highlighted: [PKStroke]) {
+        self.highlighted = highlighted
         changed()
     }
 
@@ -427,11 +425,11 @@ final class AudioInkLayerView: UIView {
         let visible = visible
         let region = visible.insetBy(dx: -visible.width * 0.2, dy: -visible.height * 0.2)
         let scale = scale, generation = generation
-        let upcoming = upcoming, recent = recent, paper = paperColor, tint = tintColor ?? .systemBlue, style = inkStyle
+        let strokes = highlighted, tint = tintColor ?? .systemBlue, style = inkStyle
         Task.detached(priority: .userInitiated) { [weak self] in
             let started = CACurrentMediaTime()
-            let image = Self.render(upcoming: upcoming, recent: recent, region: region, scale: scale,
-                                    paper: paper, tint: tint, style: style)
+            let image = Self.render(strokes, region: region, scale: scale,
+                                    tint: tint, style: style)
             let milliseconds = (CACurrentMediaTime() - started) * 1000
             await self?.rendered(image, region: region, scale: scale, generation: generation, milliseconds: milliseconds)
         }
@@ -457,32 +455,29 @@ final class AudioInkLayerView: UIView {
         }
     }
 
-    nonisolated private static func render(upcoming: [PKStroke], recent: [PKStroke], region: CGRect, scale: CGFloat,
-                                           paper: UIColor, tint: UIColor, style: UIUserInterfaceStyle) -> CGImage? {
-        let traits = UITraitCollection(userInterfaceStyle: style)
+    nonisolated private static func render(_ strokes: [PKStroke], region: CGRect, scale: CGFloat,
+                                           tint: UIColor, style: UIUserInterfaceStyle) -> CGImage? {
+        let drawing = PKDrawing(strokes: strokes)
+        guard drawing.bounds.intersects(region) else { return nil }
+        var ink: UIImage?
+        UITraitCollection(userInterfaceStyle: style).performAsCurrent { ink = drawing.image(from: region, scale: scale) }
+        guard let ink else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = scale
         format.opaque = false
         let bounds = CGRect(origin: .zero, size: region.size)
         return UIGraphicsImageRenderer(size: region.size, format: format).image { renderer in
             let context = renderer.cgContext
-            func paint(_ drawing: PKDrawing?, color: UIColor, alpha: CGFloat) {
-                guard let drawing, drawing.bounds.intersects(region) else { return }
-                var image: UIImage?
-                traits.performAsCurrent { image = drawing.image(from: region, scale: scale) }
-                guard let image else { return }
-                context.saveGState()
-                context.setAlpha(alpha)
-                context.beginTransparencyLayer(auxiliaryInfo: nil)
-                image.draw(in: bounds)
-                context.setBlendMode(.sourceIn)
-                color.setFill()
-                context.fill(bounds)
-                context.endTransparencyLayer()
-                context.restoreGState()
-            }
-            paint(upcoming.isEmpty ? nil : PKDrawing(strokes: upcoming), color: paper, alpha: 0.82)
-            paint(recent.isEmpty ? nil : PKDrawing(strokes: recent), color: tint, alpha: 0.55)
+            // The strokes in the accent color, with a soft glow around them.
+            // Shadow blur is in pixels, not points.
+            context.setShadow(offset: .zero, blur: 6 * scale, color: tint.withAlphaComponent(0.7).cgColor)
+            context.setAlpha(0.9)
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            ink.draw(in: bounds)
+            context.setBlendMode(.sourceIn)
+            tint.setFill()
+            context.fill(bounds)
+            context.endTransparencyLayer()
         }.cgImage
     }
 }
