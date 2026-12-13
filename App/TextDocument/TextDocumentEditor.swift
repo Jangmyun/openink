@@ -1023,7 +1023,10 @@ struct DocumentTextView: UIViewRepresentable {
                     let info = paragraph.info.with(style: style, checked: style == .checklist ? paragraph.info.checked : false)
                     let full = NSRange(location: paragraph.range.location,
                                        length: min(paragraph.range.length + 1, textView.textStorage.length - paragraph.range.location))
-                    if full.length > 0 { restyle(full, info: info) }
+                    if full.length > 0 { restyle(full, info: info) } else {
+                        // The empty last paragraph has no characters: its style is the override.
+                        emptyOverride = (paragraph.range.location, info)
+                    }
                     if paragraph.range.location <= selection.location { textView.typingAttributes = DocumentText.attributes(info, marks: [], link: nil) }
                 }
             }
