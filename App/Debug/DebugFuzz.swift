@@ -165,6 +165,10 @@ struct DebugFuzz {
     // MARK: Run
 
     static let verbose = ProcessInfo.processInfo.arguments.contains("-debugFuzzVerbose")
+    /// `-debugFuzzRemote`: the store is synced (coordinated) and "another
+    /// device" writes strokes, titles and tags into notes, open or closed.
+    static let remote = ProcessInfo.processInfo.arguments.contains("-debugFuzzRemote")
+    var remoteCount = 0
     var random: Random
     let seed: UInt64
     var library: Library!
@@ -196,7 +200,7 @@ struct DebugFuzz {
         let dir = URL.temporaryDirectory.appending(path: "fuzz-\(seed)-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         do {
-            store = try NoteStore(directory: dir)
+            store = try NoteStore(directory: dir, coordinated: Self.remote)
             library = Library(store: store)
             library.sort = .manual
             _ = library.createFolder(named: "A", in: nil)
@@ -326,7 +330,7 @@ struct DebugFuzz {
             ("stamp", 2), ("tape", 2), ("tapeToggle", 2), ("tapeErase", 1), ("table", 2), ("tableEdit", 2),
             ("tableMove", 1), ("frame", 2), ("frameEdit", 2), ("page", 3), ("save", 2), ("reopen", 2), ("switchNote", 2),
             ("library", 12), ("libraryOpen", 4)
-        ]
+        ] + (Self.remote ? [("remote", 6)] : [])
         let total = ops.reduce(0) { $0 + $1.1 }
         var roll = random.int(0..<total)
         var name = ops[0].0
@@ -352,6 +356,7 @@ struct DebugFuzz {
             if let id = random.pick(library.notes.map(\.id)) { await open(id) }
         case "library": libraryStep()
         case "libraryOpen": libraryOnOpenNote()
+        case "remote": await remoteStep()
         default:
             undo.beginUndoGrouping()
             // A step that changes nothing still leaves a group; a no-op that
@@ -612,6 +617,60 @@ struct DebugFuzz {
         }
     }
 
+    // MARK: Another device (-debugFuzzRemote)
+
+    /// Another device adds a stroke (and maybe renames or tags) a note. An
+    /// open note then learns of it as the app does: its next save merges,
+    /// or, with nothing unsaved, it reloads. The stroke must show and be
+    /// saved; the editor's own edits must stay.
+    private mutating func remoteStep() async {
+        let ids = library.notes.map(\.id)
+        let openID = document?.note.id
+        guard let id = random.chance(0.7) ? (openID ?? random.pick(ids)) : random.pick(ids),
+              var remote = try? store.load(id) else { return }
+        remoteCount += 1
+        // A creation date no stroke drawn here has, to find it again.
+        let mark = Date(timeIntervalSince1970: 1_000_000_000 + Double(remoteCount))
+        var drawn = stroke()
+        drawn = PKStroke(ink: drawn.ink, path: PKStrokePath(controlPoints: Array(drawn.path), creationDate: mark))
+        var ink = InkContent(PKDrawing(strokes: [drawn])).strokes
+        do {
+            if remote.kind == .page {
+                var pages = remote.pageInk
+                if pages.isEmpty { pages = [[]] }
+                let layout = remote.pageLayout
+                // Near the top left of the first page (page coordinates), so it stays on paper.
+                ink = ink.map { s in s.offset(by: Point(x: 60 - (s.bounds?.minX ?? 0), y: 60 - (s.bounds?.minY ?? 0))) }
+                pages[0] += ink
+                try remote.setPages(pages, size: layout.pageSize)
+            } else {
+                try remote.setCanvasInk(remote.canvasInk() + ink)
+            }
+            if random.chance(0.3) { remote.title = "Remote \(remoteCount)" }
+            if random.chance(0.3) { remote.tags = ["r\(remoteCount % 3)"] }
+            remote.updatedAt = .now
+            try store.save(remote)
+        } catch { return fail("remote write: \(error)") }
+        library.reload()
+        guard id == openID, let document else { return }
+        if let editing = document.editingText { undo.beginUndoGrouping(); document.endText(editing); undo.endUndoGrouping() }
+        // As on a sync notification, then as the editor's next save.
+        document.reloadIfChangedOnDisk()
+        document.saveNow()
+        let start = Date()
+        func shown() -> Bool { document.debugDrawing.strokes.contains { $0.path.creationDate == mark } }
+        while !shown(), Date().timeIntervalSince(start) < 5 { try? await Task.sleep(for: .milliseconds(20)) }
+        if !(await Self.waitWrites(document)) { return fail("HANG: save didn't finish in 20 s") }
+        if !shown() { return fail("remote stroke not shown after save/reload") }
+        // What's on screen is what's saved, remote stroke included.
+        document.saveNow()
+        if !(await Self.waitWrites(document)) { return fail("HANG: save didn't finish in 20 s") }
+        guard let saved = try? store.load(id) else { return fail("can't load after remote") }
+        let savedInk = saved.kind == .page ? saved.pageInk.flatMap { $0 } : saved.canvasInk()
+        if !savedInk.contains(where: { $0.createdAt == mark }) { fail("remote stroke not saved") }
+        if !undo.canUndo { baseline = State(document) }
+    }
+
     // MARK: Library
 
     private mutating func libraryStep() {
@@ -688,6 +747,8 @@ struct DebugFuzz {
             try? await Task.sleep(for: .milliseconds(20))
         }
         if Self.verbose || Date().timeIntervalSince(waitStart) > 2 { fuzzLog("[OpenInk] fuzz writes done after \(String(format: "%.1f", Date().timeIntervalSince(waitStart))) s") }
+        // A merge with another device's version replaces the note and its undo history.
+        if !undo.canUndo { baseline = State(document) }
         guard let loaded = try? store.load(document.note.id) else { return fail("saved note doesn't load") }
         let reopened = NoteDocument(note: loaded, store: store) { _ in }
         compareLoaded(before, State(reopened), what: "save/reload")
