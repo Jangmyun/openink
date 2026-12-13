@@ -132,6 +132,41 @@ public enum TextLayout {
     }
 }
 
+/// Which languages each note's handwriting search text was read in: most
+/// notes in `base`, the rest listed. A note is stale when it was read in
+/// other languages than the current ones, so switching languages and back
+/// leaves only the notes actually re-read in between to read again.
+public struct IndexLanguages: Codable, Equatable, Sendable {
+    public var base: [String]
+    public var exceptions: [UUID: [String]]
+
+    /// An index from before the language setting was read in Korean and English.
+    public init(base: [String] = RecognitionLanguages.legacyIndexLanguages, exceptions: [UUID: [String]] = [:]) {
+        self.base = base
+        self.exceptions = exceptions
+    }
+
+    public func languages(of id: UUID) -> [String] { exceptions[id] ?? base }
+
+    public func isStale(_ id: UUID, for current: [String]) -> Bool { languages(of: id) != current }
+
+    /// The note's text was just read in `languages`.
+    public mutating func indexed(_ id: UUID, in languages: [String]) {
+        exceptions[id] = languages == base ? nil : languages
+    }
+
+    /// Forgets deleted notes and, once every indexed note is in `current`,
+    /// makes it the base.
+    public mutating func compact(indexed: [UUID], current: [String]) {
+        let ids = Set(indexed)
+        exceptions = exceptions.filter { ids.contains($0.key) }
+        if indexed.allSatisfy({ !isStale($0, for: current) }) {
+            base = current
+            exceptions = [:]
+        }
+    }
+}
+
 /// Which languages to recognize handwriting in.
 public enum RecognitionLanguages {
     public struct Resolution: Sendable, Equatable {
@@ -196,16 +231,11 @@ public enum RecognitionLanguages {
     /// existed.
     public static let legacyIndexLanguages = ["ko-KR", "en-US"]
 
-    /// After the recognition languages may have changed: the languages the
-    /// index is now meant to be in, and the notes to read again. Notes
-    /// already indexed (`indexed`) become stale only when `current` differs
-    /// from what the index was `built` with (nil: an index from before the
-    /// setting, read in `legacyIndexLanguages`), so an unchanged set never
-    /// starts a re-index.
-    public static func refreshIndex(built: [String]?, current: [String], indexed: [UUID], stale: Set<UUID>) -> (languages: [String], stale: Set<UUID>) {
-        let before = built ?? legacyIndexLanguages
-        guard before != current else { return (current, stale) }
-        return (current, stale.union(indexed))
+    /// Whether the search index should read handwriting more than once (see
+    /// `mergeReadings`): only with more than one non-English language, where
+    /// Vision's first-language bias loses text.
+    public static func needsSeveralReadings(_ languages: [String]) -> Bool {
+        languages.filter { language(of: $0) != "en" }.count > 1
     }
 
     /// The supported identifier for a preferred one: same language and

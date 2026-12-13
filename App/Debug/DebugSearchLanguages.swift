@@ -4,12 +4,14 @@ import OpenInkCore
 import PencilKit
 import QuartzCore
 
-/// `-debugUI searchLanguages` (with `-sampleLibrary`): adds a note with
-/// Japanese and German ink, indexes the library in Korean + English, switches
-/// the index to Japanese + German + English, checks every indexed note is
-/// marked stale once (and not again for the same set), lets the indexer read
-/// them again and checks search finds the words. Logs `search languages PASS/FAIL`
-/// and how much the low-confidence retries cost.
+/// `-debugUI searchLanguages` (with `-sampleLibrary`, optionally
+/// `-debugStress 3000` for a big note): adds a note with Japanese and German
+/// ink, indexes the library in Korean + English, re-indexes it in Japanese +
+/// German + English and checks search finds the words and how long the main
+/// thread was held per note; then switches to German mid-pass and back and
+/// checks only the notes re-read in between are read again. Logs
+/// `search languages PASS/FAIL`, `search languages switch PASS/FAIL` and the
+/// cost of the extra readings.
 @MainActor
 enum DebugSearchLanguages {
     static func run(_ library: Library) async {
@@ -35,53 +37,60 @@ enum DebugSearchLanguages {
             library.notes(for: .all, search: word).contains { $0.id == note.id }
         }
 
-        let old = ["ko-KR", "en-US"], new = ["ja-JP", "de-DE", "en-US"]
-        HandwritingIndexState(languages: old, stale: []).save(for: directory)
+        let old = ["ko-KR", "en-US"], new = ["ja-JP", "de-DE", "en-US"], german = ["de-DE", "en-US"]
+        HandwritingIndexState.save(IndexLanguages(base: old), for: directory)
         library.indexHandwriting(languages: old)
         await waitForIndex(library)
         let before = (ja: finds("こんにちは"), de: finds("München"))
-        let indexed = library.notes.filter { $0.recognizedText != nil }.map(\.id)
+        let count = library.notes.count
 
-        library.refreshIndexLanguages(new)
-        let stale = HandwritingIndexState.load(for: directory).stale
-        let marked = stale == Set(indexed) && stale.contains(note.id)
-        library.refreshIndexLanguages(new)
-        let noStorm = HandwritingIndexState.load(for: directory).stale == stale
-        print("[OpenInk] search languages: ko+en finds ja \(before.ja), de \(before.de); \(indexed.count) indexed notes, \(stale.count) marked stale, same set again keeps \(noStorm)")
-
-        let started = CACurrentMediaTime()
+        // 1. Every note re-read in the new languages, off the main thread.
+        library.debugIndexWrites = 0
+        library.debugIndexMainMax = 0
+        var started = CACurrentMediaTime()
         library.indexHandwriting(languages: new)
         await waitForIndex(library)
         let seconds = CACurrentMediaTime() - started
-        let state = HandwritingIndexState.load(for: directory)
+        var index = HandwritingIndexState.load(for: directory)
+        let writes = library.debugIndexWrites
+        let mainMs = library.debugIndexMainMax * 1000
+        library.indexHandwriting(languages: new)
+        let noStorm = !library.isIndexing
         let after = (ja: finds("こんにちは"), de: finds("München"))
-        let ok = marked && noStorm && state.stale.isEmpty && state.languages == new && after.ja && after.de
-        print("[OpenInk] search languages \(ok ? "PASS" : "FAIL"): marked \(marked), no storm \(noStorm), re-indexed \(stale.count) notes in \(String(format: "%.1f", seconds)) s, left stale \(state.stale.count), finds ja \(after.ja) de \(after.de); text \(library.notes.first { $0.id == note.id }?.recognizedText?.debugDescription ?? "nil")")
+        let ok = writes == count && index.base == new && index.exceptions.isEmpty && noStorm && after.ja && after.de && mainMs < 16
+        print("[OpenInk] search languages \(ok ? "PASS" : "FAIL"): ko+en found ja \(before.ja) de \(before.de); re-read \(writes)/\(count) notes in \(String(format: "%.1f", seconds)) s, main thread at most \(String(format: "%.1f", mainMs)) ms per note, same set again starts nothing \(noStorm), finds ja \(after.ja) de \(after.de)")
 
-        // What the retries cost: every note read with and without them.
+        // 2. Switch to German mid-pass, then back: only the notes re-read in German are read again.
+        library.reindexPause = .milliseconds(400)
+        library.debugIndexWrites = 0
+        library.indexHandwriting(languages: german)
+        for _ in 0..<200 where library.debugIndexWrites < 2 { try? await Task.sleep(for: .milliseconds(20)) }
+        let inGerman = library.debugIndexWrites
+        library.debugIndexWrites = 0
+        library.indexHandwriting(languages: new)
+        let readAgain = HandwritingIndexState.load(for: directory).exceptions.count
+        await waitForIndex(library)
+        index = HandwritingIndexState.load(for: directory)
+        let switchOK = inGerman >= 2 && inGerman < count && library.debugIndexWrites == readAgain
+            && readAgain <= inGerman + 1 && index.base == new && index.exceptions.isEmpty
+        print("[OpenInk] search languages switch \(switchOK ? "PASS" : "FAIL"): \(inGerman) notes re-read in German before switching back, \(library.debugIndexWrites) read again (of \(count)), left \(index.exceptions.count) in other languages")
+
+        // What the extra readings cost: every note read once and with retries.
+        library.reindexPause = .seconds(2)
         let notes = library.notes.compactMap { try? library.store.load($0.id) }
-        for retries in [false, true] {
-            let start = CACurrentMediaTime()
-            let found = await Task.detached(priority: .userInitiated) {
-                notes.map { HandwritingIndexState.searchText(for: $0, languages: new, retries: retries).text }
-            }.value
-            let jaFound = found.contains { $0.contains("こんにちは") }
-            print("[OpenInk] search languages cost: retries \(retries), \(notes.count) notes in \(String(format: "%.2f", CACurrentMediaTime() - start)) s, finds ja \(jaFound)")
-        }
-        // Korean first, Japanese second: only retries find the Japanese.
-        let mixed = ["ko-KR", "ja-JP", "en-US"]
-        for retries in [false, true] {
-            let start = CACurrentMediaTime()
-            let found = await Task.detached(priority: .userInitiated) {
-                notes.map { HandwritingIndexState.searchText(for: $0, languages: mixed, retries: retries).text }
-            }.value
-            let jaFound = found.contains { $0.contains("こんにちは") }
-            print("[OpenInk] search languages cost ko+ja+en: retries \(retries), \(notes.count) notes in \(String(format: "%.2f", CACurrentMediaTime() - start)) s, finds ja \(jaFound)")
+        for languages in [new, ["ko-KR", "ja-JP", "en-US"]] {
+            for retries in [false, true] {
+                started = CACurrentMediaTime()
+                let found = await Task.detached(priority: .userInitiated) {
+                    notes.map { HandwritingIndexState.searchText(for: $0, languages: languages, retries: retries)?.text ?? "" }
+                }.value
+                print("[OpenInk] search languages cost \(languages): retries \(retries), \(notes.count) notes in \(String(format: "%.2f", CACurrentMediaTime() - started)) s, finds ja \(found.contains { $0.contains("こんにちは") }) de \(found.contains { $0.contains("München") })")
+            }
         }
     }
 
     private static func waitForIndex(_ library: Library) async {
-        for _ in 0..<300 where library.isIndexing { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<600 where library.isIndexing { try? await Task.sleep(for: .milliseconds(100)) }
     }
 }
 #endif

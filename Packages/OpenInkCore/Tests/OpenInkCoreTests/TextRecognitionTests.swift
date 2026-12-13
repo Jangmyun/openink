@@ -82,16 +82,31 @@ import Testing
 
     @Test func indexGoesStaleOnlyWhenTheLanguagesChange() {
         let a = UUID(), b = UUID(), c = UUID()
+        let koEn = ["ko-KR", "en-US"], jaEn = ["ja-JP", "en-US"]
         // An index from before the setting was read in Korean and English.
-        let same = RecognitionLanguages.refreshIndex(built: nil, current: ["ko-KR", "en-US"], indexed: [a, b], stale: [])
-        #expect(same.languages == ["ko-KR", "en-US"] && same.stale.isEmpty)
-        let changed = RecognitionLanguages.refreshIndex(built: nil, current: ["ja-JP", "en-US"], indexed: [a, b], stale: [c])
-        #expect(changed.languages == ["ja-JP", "en-US"] && changed.stale == [a, b, c])
-        // Launching again with the same set keeps the remaining work, adds none.
-        let again = RecognitionLanguages.refreshIndex(built: changed.languages, current: ["ja-JP", "en-US"], indexed: [a, b, c], stale: [b])
-        #expect(again.stale == [b])
+        var index = IndexLanguages()
+        #expect([a, b, c].allSatisfy { !index.isStale($0, for: koEn) })
+        #expect([a, b, c].allSatisfy { index.isStale($0, for: jaEn) })
         // Order matters to the recognizer, so a new order re-reads too.
-        #expect(RecognitionLanguages.refreshIndex(built: ["en-US", "ja-JP"], current: ["ja-JP", "en-US"], indexed: [a], stale: []).stale == [a])
+        #expect(index.isStale(a, for: ["en-US", "ko-KR"]))
+
+        // Half way through re-reading in Japanese, the user switches back:
+        // only the note already re-read is stale.
+        index.indexed(a, in: jaEn)
+        #expect(index.exceptions == [a: jaEn])
+        #expect([a].allSatisfy { index.isStale($0, for: koEn) } && !index.isStale(b, for: koEn))
+        index.indexed(a, in: koEn)
+        #expect(index.exceptions.isEmpty)
+
+        // Finishing in Japanese makes it the base; deleted notes are forgotten.
+        for id in [a, b] { index.indexed(id, in: jaEn) }
+        index.compact(indexed: [a, b, c], current: jaEn)
+        #expect(index.base == koEn && index.exceptions.count == 2)   // c still in Korean
+        index.indexed(c, in: jaEn)
+        index.compact(indexed: [a, b], current: jaEn)
+        #expect(index.base == jaEn && index.exceptions.isEmpty)
+        #expect(RecognitionLanguages.needsSeveralReadings(["ja-JP", "de-DE", "en-US"]))
+        #expect(!RecognitionLanguages.needsSeveralReadings(["ko-KR", "en-US"]))
     }
 
     @Test func readingsMergeKeepingFirstOrderWithoutRepeats() {

@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import OpenInkCore
 import PencilKit
+import QuartzCore
 
 /// The list of notes shown on the library screen. Owns the store.
 @Observable @MainActor
@@ -312,6 +313,10 @@ final class Library {
     /// Notes open in an editor; the indexer leaves them to their document.
     private(set) var openNotes: Set<UUID> = []
     private var indexing: Task<Void, Never>?
+    /// The languages the running pass reads in, and which pass it is.
+    private var indexingLanguages: [String]?
+    private var indexingPass = 0
+    @ObservationIgnored private var powerWatch: Task<Void, Never>?
 
     func didOpen(_ id: UUID) { openNotes.insert(id) }
     func didClose(_ id: UUID) { openNotes.remove(id) }
@@ -320,65 +325,98 @@ final class Library {
     /// Pause between notes read again after a language change, so a big
     /// library re-indexes gradually.
     @ObservationIgnored var reindexPause: Duration = .seconds(2)
-    /// Each region is also read with each other language first, and every
-    /// reading kept (mixed scripts; measured cheap: 12 sample notes 0.6 s → 1.0 s).
-    nonisolated static let indexRetries = true
-
-    /// Marks indexed notes for reading again when the recognition languages
-    /// differ from those the index was built with (stored per library, so an
-    /// unchanged set never re-indexes on launch).
-    func refreshIndexLanguages(_ languages: [String] = HandwritingRecognizer.languages()) {
-        var state = HandwritingIndexState.load(for: store.directory)
-        let existing = Set(notes.map(\.id))
-        let indexed = notes.filter { $0.recognizedText != nil }.map(\.id)
-        let refreshed = RecognitionLanguages.refreshIndex(built: state.languages, current: languages,
-                                                          indexed: indexed, stale: state.stale)
-        state.languages = refreshed.languages
-        state.stale = refreshed.stale.intersection(existing)
-        state.save(for: store.directory)
-    }
+    #if DEBUG
+    /// For debug checks: notes the indexer wrote, and the longest the main
+    /// thread spent on one note's write (seconds).
+    @ObservationIgnored var debugIndexWrites = 0
+    @ObservationIgnored var debugIndexMainMax: Double = 0
+    #endif
 
     /// Recognizes handwriting in notes saved before search existed, and reads
-    /// again notes indexed in other languages, one at a time in the
-    /// background (those only with a pause between notes and not in Low
-    /// Power Mode). Notes open in an editor are left to their document.
+    /// again notes indexed in other languages than `languages` (nil: the
+    /// current setting), one at a time in the background — those with a
+    /// pause between notes and not in Low Power Mode (resumed when it ends).
+    /// Loading, recognizing and writing run off the main thread; notes open
+    /// in an editor are left to their document. A pass in other languages
+    /// stops and starts over in these; switching back to the languages the
+    /// notes were read in re-reads only notes re-read in between.
     func indexHandwriting(languages: [String]? = nil) {
-        guard indexing == nil else { return }
+        watchPowerState()
         let follows = languages == nil
         let languages = languages ?? HandwritingRecognizer.languages()
-        refreshIndexLanguages(languages)
-        let stale = HandwritingIndexState.load(for: store.directory).stale
+        if indexing != nil {
+            guard indexingLanguages != languages else { return }
+            indexing?.cancel()
+            indexing = nil
+        }
+        let directory = store.directory
+        var index = HandwritingIndexState.load(for: directory)
+        let indexed = notes.filter { $0.recognizedText != nil }.map(\.id)
+        index.compact(indexed: indexed, current: languages)
+        HandwritingIndexState.save(index, for: directory)
         let missing = notes.filter { $0.recognizedText == nil }.map(\.id)
-        let pending = missing.map { ($0, false) } + notes.map(\.id).filter { stale.contains($0) && !missing.contains($0) }.map { ($0, true) }
+        let stale = indexed.filter { index.isStale($0, for: languages) }
+        let pending = missing.map { ($0, false) } + stale.map { ($0, true) }
         guard !pending.isEmpty else { return }
         let store = store
-        let retries = Self.indexRetries
+        let retries = RecognitionLanguages.needsSeveralReadings(languages)
+        indexingPass += 1
+        let pass = indexingPass
+        indexingLanguages = languages
         indexing = Task { [weak self] in
             for (id, isStale) in pending {
                 guard let self, !Task.isCancelled else { return }
+                // The setting changed: stop and start over in the new languages.
+                if follows, HandwritingRecognizer.languages() != languages { break }
                 if self.openNotes.contains(id) { continue }
                 if isStale {
                     if ProcessInfo.processInfo.isLowPowerModeEnabled { continue }
                     try? await Task.sleep(for: self.reindexPause)
+                    if Task.isCancelled || self.openNotes.contains(id) { continue }
                 }
-                let result = await Task.detached(priority: .background) { () -> (text: String, pages: [String]?)? in
+                let read = Task.detached(priority: .background) { () -> (text: String, pages: [String]?)? in
                     guard let note = try? store.load(id) else { return nil }
                     return HandwritingIndexState.searchText(for: note, languages: languages, retries: retries)
-                }.value
-                guard let result, !self.openNotes.contains(id) else { continue }
-                // Reload just before writing so only the text changes.
-                if let meta = try? store.update(id, {
-                    $0.recognizedText = result.text
-                    $0.recognizedPages = result.pages
-                }) {
-                    self.didSave(meta, keepOrder: true)
                 }
-                var state = HandwritingIndexState.load(for: store.directory)
-                if state.languages == languages, state.stale.remove(id) != nil { state.save(for: store.directory) }
+                let result = await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
+                guard let result, !Task.isCancelled, !self.openNotes.contains(id) else { continue }
+                // Reload just before writing so only the text changes.
+                let meta = await Task.detached(priority: .background) {
+                    try? store.update(id) {
+                        $0.recognizedText = result.text
+                        $0.recognizedPages = result.pages
+                    }
+                }.value
+                #if DEBUG
+                let start = CACurrentMediaTime()
+                #endif
+                if let meta { self.didSave(meta, keepOrder: true) }
+                var index = HandwritingIndexState.load(for: directory)
+                index.indexed(id, in: languages)
+                HandwritingIndexState.save(index, for: directory)
+                #if DEBUG
+                self.debugIndexWrites += 1
+                self.debugIndexMainMax = max(self.debugIndexMainMax, CACurrentMediaTime() - start)
+                #endif
             }
-            self?.indexing = nil
-            // The setting changed while this pass ran: start over in the new languages.
-            if follows, HandwritingRecognizer.languages() != languages { self?.indexHandwriting() }
+            guard let self, self.indexingPass == pass else { return }
+            self.indexing = nil
+            self.indexingLanguages = nil
+            var index = HandwritingIndexState.load(for: directory)
+            index.compact(indexed: self.notes.filter { $0.recognizedText != nil }.map(\.id), current: languages)
+            HandwritingIndexState.save(index, for: directory)
+            if follows, HandwritingRecognizer.languages() != languages { self.indexHandwriting() }
+        }
+    }
+
+    /// Picks up skipped re-reading when Low Power Mode ends.
+    private func watchPowerState() {
+        guard powerWatch == nil else { return }
+        powerWatch = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange).map({ _ in () }) {
+                guard !ProcessInfo.processInfo.isLowPowerModeEnabled else { continue }
+                self?.indexHandwriting()
+            }
         }
     }
 

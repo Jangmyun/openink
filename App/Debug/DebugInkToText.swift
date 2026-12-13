@@ -62,7 +62,8 @@ extension LassoController {
                 print("[OpenInk] ink to text \(ok ? "PASS" : "FAIL") \(item.name): \(lines.count)/\(item.expected.count) lines \(lines) expected \(item.expected), similarity \(scores.map { String(format: "%.2f", $0) }), confidence \(String(format: "%.2f", result.confidence)), \(drawing.strokes.count) strokes, \(ms) ms")
             }
             print("[OpenInk] ink to text \(allPass ? "PASS" : "FAIL"): all cases")
-            guard openSheet, let view else { return }
+            guard let view else { return }
+            if !openSheet { return await debugCancel(blockA, from: view) }
             _ = debugSelect(area(blockA))
             let strings = [String(localized: "텍스트로 변환"), String(localized: "복사"), String(localized: "공유"),
                            String(localized: "인식 언어: \(InkTextRecognizer.name(of: "ko-KR"))")]
@@ -75,6 +76,28 @@ extension LassoController {
             let ok = shown && !model.isRecognizing && model.text.contains("\n") && model.progress == 1
             print("[OpenInk] ink to text sheet \(ok ? "PASS" : "FAIL"): shown \(shown), progress \(model.progress), languages \(model.languages), text \(model.text.debugDescription)")
         }
+    }
+
+    /// Thirty copies of the block, each its own band, read in a popover that
+    /// is dismissed (as by a tap outside) once reading has started: Vision
+    /// must stop. Logs `ink to text cancel PASS/FAIL`.
+    private func debugCancel(_ block: [PKStroke], from view: LassoView) async {
+        let strokes = (0..<30).flatMap { row in
+            block.map { Self.transformed($0, by: CGAffineTransform(translationX: 0, y: CGFloat(row) * 1400)) }
+        }
+        let model = InkTextModel(drawing: PKDrawing(strokes: strokes), choice: "")
+        let host = UIHostingController(rootView: InkTextSheet(model: model, onDone: {}))
+        guard let presenter = view.hostingController else { return print("[OpenInk] ink to text cancel FAIL: no presenter") }
+        presenter.present(host, animated: false)
+        for _ in 0..<100 where model.progress == 0 { try? await Task.sleep(for: .milliseconds(50)) }
+        let started = model.progress
+        host.dismiss(animated: false)
+        try? await Task.sleep(for: .milliseconds(400))
+        let atStop = InkTextRecognizer.debugPasses.load(ordering: .relaxed)
+        try? await Task.sleep(for: .seconds(2))
+        let later = InkTextRecognizer.debugPasses.load(ordering: .relaxed)
+        let ok = started > 0 && started < 1 && later == atStop && model.progress < 1
+        print("[OpenInk] ink to text cancel \(ok ? "PASS" : "FAIL"): dismissed at progress \(String(format: "%.2f", started)), Vision passes after stop \(later - atStop), final progress \(String(format: "%.2f", model.progress))")
     }
 
     /// Strokes tracing the outlines of `text` set in a system font, the

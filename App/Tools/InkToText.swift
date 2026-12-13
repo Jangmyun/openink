@@ -1,6 +1,7 @@
 import OpenInkCore
 import PencilKit
 import SwiftUI
+import Synchronization
 import UIKit
 import Vision
 
@@ -52,6 +53,7 @@ enum InkTextRecognizer {
         let bands = TextLayout.bands(spans, maxHeight: maxBandHeight)
         var fragments: [TextFragment] = []
         for (index, band) in bands.enumerated() {
+            if Task.isCancelled { break }
             let inBand = strokes.filter { Double($0.renderBounds.midY) >= band.minY && Double($0.renderBounds.midY) <= band.maxY }
             let region = CGRect(x: bounds.minX, y: band.minY, width: bounds.width, height: band.maxY - band.minY)
                 .insetBy(dx: -24, dy: -24)
@@ -63,20 +65,27 @@ enum InkTextRecognizer {
     }
 
     /// Reads with the languages in order; if that reads little, tries again
-    /// with each other language first and keeps the most confident reading.
+    /// with each other language first (two more passes at most) and keeps
+    /// the most confident reading.
     private nonisolated static func bestReading(_ drawing: PKDrawing, in region: CGRect, languages: [String]) -> [TextFragment] {
         func confidence(_ fragments: [TextFragment]) -> Double {
             fragments.isEmpty ? 0 : fragments.map(\.confidence).reduce(0, +) / Double(fragments.count)
         }
-        guard let image = render(drawing, in: region) else { return [] }
+        guard !Task.isCancelled, let image = render(drawing, in: region) else { return [] }
         var best: [TextFragment] = []
-        for attempt in RecognitionLanguages.attempts(languages) {
+        for attempt in RecognitionLanguages.attempts(languages).prefix(3) {
+            if Task.isCancelled { break }
             let fragments = recognize(image, of: region, languages: attempt)
             if confidence(fragments) > confidence(best) { best = fragments }
             if confidence(best) >= 0.6 { break }
         }
         return best
     }
+
+    #if DEBUG
+    /// Vision passes run by Convert to Text (debug checks of cancellation).
+    nonisolated static let debugPasses = Atomic<Int>(0)
+    #endif
 
     /// The ink dark on white, at up to 2 pixels per point.
     private nonisolated static func render(_ drawing: PKDrawing, in region: CGRect) -> CGImage? {
@@ -99,6 +108,9 @@ enum InkTextRecognizer {
 
     /// The text Vision finds in a rendered region, in canvas points.
     private nonisolated static func recognize(_ cgImage: CGImage, of region: CGRect, languages: [String]) -> [TextFragment] {
+        #if DEBUG
+        debugPasses.add(1, ordering: .relaxed)
+        #endif
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = languages
@@ -132,27 +144,31 @@ final class InkTextModel {
     var copied = false
     let languages: [String]
     let unsupported: [String]
-    @ObservationIgnored private var task: Task<Void, Never>?
+    /// The recognition, off the main thread; cancelled when the popover goes.
+    @ObservationIgnored private var work: Task<InkTextRecognizer.Result, Never>?
 
     init(drawing: PKDrawing, choice: String) {
         let resolution = InkTextRecognizer.resolution(choice: choice)
         languages = resolution.languages
         unsupported = resolution.unsupported
         let languages = resolution.languages
-        task = Task { [weak self] in
-            let result = await Task.detached(priority: .userInitiated) {
-                InkTextRecognizer.recognize(drawing, languages: languages) { value in
-                    Task { @MainActor in self?.progress = max(self?.progress ?? 0, value) }
-                }
-            }.value
-            guard let self, !Task.isCancelled else { return }
+        let work = Task.detached(priority: .userInitiated) { [weak self] in
+            InkTextRecognizer.recognize(drawing, languages: languages) { value in
+                Task { @MainActor in self?.progress = max(self?.progress ?? 0, value) }
+            }
+        }
+        self.work = work
+        Task { [weak self] in
+            let result = await work.value
+            guard let self, !work.isCancelled else { return }
             self.text = result.text
             self.confidence = result.confidence
             self.isRecognizing = false
         }
     }
 
-    func cancel() { task?.cancel() }
+    /// Stops recognizing (between bands and passes).
+    func cancel() { work?.cancel() }
 
     func copy() {
         UIPasteboard.general.string = text
@@ -198,6 +214,8 @@ struct InkTextSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding()
+            // Closed any way (also by tapping outside the popover): stop reading.
+            .onDisappear { model.cancel() }
             .navigationTitle("텍스트로 변환")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
