@@ -1081,8 +1081,13 @@ final class NoteDocument {
         }
     }
 
+    /// Counts changes waiting to be saved, so a save can tell whether the
+    /// editor changed while it was being written.
+    @ObservationIgnored private var changeCount = 0
+
     private func scheduleSave() {
         isDirty = true
+        changeCount += 1
         pendingSave?.cancel()
         pendingSave = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
@@ -1105,6 +1110,7 @@ final class NoteDocument {
         // not with what the earlier save wrote: that one may have taken the
         // library's change, which this older snapshot doesn't have yet.
         let libraryBase = diskBase.metadata
+        let changesAtSnapshot = changeCount
         let renderThumbnail = thumbnailIsStale
         thumbnailIsStale = false
         let paper = paper
@@ -1132,7 +1138,7 @@ final class NoteDocument {
             base.adoptBlocks(of: self.note)
             let diskBase = self.diskBase
             let diskDate = self.diskDate
-            let result = await Task.detached(priority: .utility) { [base] () throws -> (note: Note, date: Date?, merged: Bool) in
+            let result = await Task.detached(priority: .utility) { [base] () throws -> (note: Note, date: Date?, merged: Bool, local: Note) in
                 var snapshot = base
                 if let pages {
                     let strokes = InkContent(drawing).strokes
@@ -1153,10 +1159,12 @@ final class NoteDocument {
                                                               pictures: renderedPictures, tapes: tapes, stamps: stamps)) : .keep
                 // Another device changed the note since this editor read it: merge, don't overwrite.
                 // Read and written with no other write in between (the library's, a closed editor's).
-                return try store.withWriteLock { () throws -> (note: Note, date: Date?, merged: Bool) in
+                return try store.withWriteLock { () throws -> (note: Note, date: Date?, merged: Bool, local: Note) in
                     var merged = false
+                    var local = snapshot
                     if store.coordinated, store.modificationDate(of: snapshot.id) != diskDate,
                        let disk = try? store.load(snapshot.id), disk != diskBase {
+                        local = snapshot
                         snapshot = NoteMerge.merge(base: diskBase, local: snapshot, remote: disk).note
                         merged = true
                         #if DEBUG
@@ -1168,16 +1176,27 @@ final class NoteDocument {
                         snapshot = NoteMerge.keepingLibraryChanges(snapshot, base: libraryBase, disk: disk)
                     }
                     try store.save(snapshot, thumbnail: thumbnail)
-                    return (snapshot, store.modificationDate(of: snapshot.id), merged)
+                    return (snapshot, store.modificationDate(of: snapshot.id), merged, local)
                 }
             }.result
             if case .success(let saved) = result {
-                self.diskBase = saved.note
-                self.diskDate = saved.date
-                if saved.merged {
+                if saved.merged, self.changeCount != changesAtSnapshot {
+                    // Edited while this merging save was written: showing the
+                    // merged note would drop those edits (they aren't in it).
+                    // Keep what's on screen and merge again with the next save
+                    // (already scheduled by the edit): its base is this save's
+                    // own snapshot, whose block ids the editor takes on, and
+                    // the old disk date makes it read the merged note back.
+                    self.note.adoptBlocks(of: saved.local)
+                    self.diskBase = saved.local
+                } else if saved.merged {
+                    self.diskBase = saved.note
+                    self.diskDate = saved.date
                     self.adopt(saved.note)
                     self.scheduleSave()   // writes a thumbnail of the merged note
                 } else {
+                    self.diskBase = saved.note
+                    self.diskDate = saved.date
                     self.note.adoptBlocks(of: saved.note)
                     // Library changes kept by the save become this editor's too,
                     // so its next save doesn't write the old values back.

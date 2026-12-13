@@ -208,6 +208,7 @@ enum DebugSelfTest {
         await runTapes()
         await runStamps()
         await runSyncMerge()
+        await runMergeWhileEditing()
         await runHandwritingPages()
         runPencilTexture()
         runTurnedInk()
@@ -616,6 +617,51 @@ enum DebugSelfTest {
     /// Another device writes the open note (simulated by a second store on
     /// the same folder); the editor's next save merges instead of overwriting,
     /// and an idle editor picks up the new version.
+    /// A save that finds the note changed elsewhere merges and shows the
+    /// merged note; a stroke drawn while that save was being written (after
+    /// its snapshot) must survive, on screen and on disk.
+    private static func runMergeWhileEditing() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-mergeedit-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func stroke(_ x: CGFloat, _ y: CGFloat) -> PKStroke {
+            let points = (0..<10).map { j in
+                PKStrokePoint(location: CGPoint(x: x + CGFloat(j) * 3, y: y), timeOffset: Double(j) * 0.01,
+                              size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        }
+        do {
+            let here = try NoteStore(directory: dir, coordinated: true)
+            let there = try NoteStore(directory: dir, coordinated: true)
+            var note = Note(title: "merge edit", kind: .infinite)
+            try note.setCanvasInk(InkContent(PKDrawing(strokes: [stroke(10, 10)])).strokes)
+            try here.save(note)
+            let document = NoteDocument(note: try here.load(note.id), store: here) { _ in }
+            try await Task.sleep(for: .milliseconds(1100))
+            var remote = try there.load(note.id)
+            try remote.setCanvasInk(remote.canvasInk() + InkContent(PKDrawing(strokes: [stroke(3000, 10)])).strokes)
+            remote.updatedAt = .now
+            try there.save(remote)
+
+            // b starts a new area tile, c is drawn into it during the save.
+            let a = stroke(10, 10), b = stroke(1500, 40), c = stroke(1520, 80)
+            document.drawingChanged(PKDrawing(strokes: [a, b]))
+            document.saveNow()                                   // merges with the remote stroke
+            document.drawingChanged(PKDrawing(strokes: [a, b, c]))  // drawn while it is written
+            await document.waitForWrites()
+            document.saveNow()
+            await document.waitForWrites()
+            document.saveNow()
+            await document.waitForWrites()
+            let onScreen = document.snapshot.drawing.strokes.count
+            let saved = try here.load(note.id).canvasInk().count
+            let ok = onScreen == 4 && saved == 4
+            print("[OpenInk] selftest merge while editing \(ok ? "PASS" : "FAIL"): on screen \(onScreen), saved \(saved) (want 4: original, remote, two drawn here)")
+        } catch {
+            print("[OpenInk] selftest merge while editing FAIL: \(error)")
+        }
+    }
+
     private static func runSyncMerge() async {
         let dir = URL.temporaryDirectory.appending(path: "selftest-sync-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
