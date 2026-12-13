@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Launch arguments for checking UI on a device without touching it, e.g.
@@ -35,7 +36,14 @@ enum DebugLaunch {
     /// Adds a sample note with this many handwriting-like strokes and
     /// measures opening and panning it (with `-sampleLibrary`).
     static let stress = value(for: "debugStress").flatMap(Int.init)
+    /// Lays the app out in a smaller window, "WIDTHxHEIGHT" in points (e.g.
+    /// `834x1194`, an 11-inch iPad upright), to check layouts of other iPads.
+    static let windowSize: CGSize? = value(for: "debugWindowSize").flatMap { text in
+        let parts = text.split(separator: "x").compactMap { Double($0) }
+        return parts.count == 2 ? CGSize(width: parts[0], height: parts[1]) : nil
+    }
     #else
+    static let windowSize: CGSize? = nil
     static let sampleLibrary = false
     static let showcaseLibrary = false
     static let select: String? = nil

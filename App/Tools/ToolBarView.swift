@@ -38,6 +38,30 @@ struct ToolBarView: View {
     }
 
     var body: some View {
+        // On a smaller iPad (or a narrow window) the bar can be longer than its
+        // edge: then it scrolls along its length instead of running off screen.
+        ViewThatFits(in: isVertical ? .vertical : .horizontal) {
+            bar
+            ScrollView(isVertical ? .vertical : .horizontal, showsIndicators: false) {
+                bar
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(isVertical ? .top : .leading)
+            // The system's soft edge would fade the bar's own buttons away.
+            .scrollEdgeEffectHidden(true, for: .all)
+        }
+        .modifier(BarChrome(style: style, axis: axis))
+        // Touch and hold anywhere on the bar to choose and order its items.
+        .contentShape(.rect)
+        .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in showsCustomizer = true })
+        .sheet(isPresented: $showsCustomizer) {
+            ToolbarCustomizer(tools: tools)
+        }
+        .task { await showDebugUI() }
+    }
+
+    /// The bar's contents laid out along its axis, at their natural length.
+    private var bar: some View {
         stack {
             handle
 
@@ -59,14 +83,6 @@ struct ToolBarView: View {
         .animation(.snappy(duration: 0.2), value: tools.layout.visibleItems)
         .padding(isVertical ? .vertical : .horizontal, style == .floating ? 12 : 16)
         .padding(isVertical ? .horizontal : .vertical, style == .floating ? 6 : 0)
-        .modifier(BarChrome(style: style, axis: axis))
-        // Touch and hold anywhere on the bar to choose and order its items.
-        .contentShape(.rect)
-        .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in showsCustomizer = true })
-        .sheet(isPresented: $showsCustomizer) {
-            ToolbarCustomizer(tools: tools)
-        }
-        .task { await showDebugUI() }
     }
 
     // MARK: Favorites
@@ -614,7 +630,8 @@ struct ToolBarView: View {
 
     private var separator: some View {
         Rectangle()
-            .fill(.separator)
+            // A plain color: the material's vibrant separator all but vanishes on a floating bar.
+            .fill(Color.primary.opacity(0.18))
             .frame(width: isVertical ? 24 : 1, height: isVertical ? 1 : 24)
     }
 }
@@ -628,11 +645,18 @@ private struct BarChrome: ViewModifier {
     func body(content: Content) -> some View {
         switch style {
         case .floating:
+            // Its natural size, but never longer than the editor (it scrolls then).
             content
-                .fixedSize()
-                .background(.regularMaterial, in: .rect(cornerRadius: 18))
+                .fixedSize(horizontal: axis == .vertical, vertical: axis == .horizontal)
+                // The shadow is on the panel only: on the whole bar it would flatten
+                // a scrolling bar and fade its secondary buttons into the material.
+                .background {
+                    RoundedRectangle(cornerRadius: 18)
+                        .fill(.regularMaterial)
+                        .shadow(color: .black.opacity(0.18), radius: 14, y: 4)
+                }
+                .clipShape(.rect(cornerRadius: 18))
                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.separator, lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.18), radius: 14, y: 4)
         case .docked:
             if axis == .horizontal {
                 content
@@ -640,14 +664,11 @@ private struct BarChrome: ViewModifier {
                     .frame(height: 52)
                     .background(.bar)
             } else {
-                ScrollView(.vertical) {
-                    content.padding(.horizontal, 6)
-                }
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(width: 60)
-                .frame(maxHeight: .infinity)
-                .background(.bar)
+                content
+                    .padding(.horizontal, 6)
+                    .frame(width: 60)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .background(.bar)
             }
         }
     }

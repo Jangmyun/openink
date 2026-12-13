@@ -75,6 +75,10 @@ struct EditorToolbarHost<Content: View>: View {
     private func floating(in size: CGSize) -> some View {
         if tools.layout.placement == .floating || dragLocation != nil {
             bar(axis: tools.layout.floatingVertical ? .vertical : .horizontal, style: .floating)
+                // Never longer than the editor: past that the bar scrolls.
+                .frame(maxWidth: tools.layout.floatingVertical ? nil : max(size.width - 16, 100),
+                       maxHeight: tools.layout.floatingVertical ? max(size.height - 16, 100) : nil)
+                .fixedSize(horizontal: tools.layout.floatingVertical, vertical: !tools.layout.floatingVertical)
                 .onGeometryChange(for: CGSize.self, of: \.size) { floatingSize = $0 }
                 .position(clamped(barCenter(in: size), in: size))
         }

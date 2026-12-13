@@ -7,15 +7,18 @@ struct OpenInkApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let library {
-                LibraryView(library: library)
-                    #if DEBUG
-                    .task { DebugSelfTest.runIfRequested(library: library) }
-                    #endif
-            } else {
-                LaunchView()
-                    .task { await open() }
+            Group {
+                if let library {
+                    LibraryView(library: library)
+                        #if DEBUG
+                        .task { DebugSelfTest.runIfRequested(library: library) }
+                        #endif
+                } else {
+                    LaunchView()
+                        .task { await open() }
+                }
             }
+            .modifier(DebugWindowSize())
         }
 
         // A note in its own window, e.g. side by side with another.
@@ -80,6 +83,22 @@ private struct NoteWindow: View {
                         }
                     }
             }
+        }
+    }
+}
+
+/// `-debugWindowSize WxH` (debug builds): the app laid out in a smaller
+/// window at the top-left, as on a smaller iPad.
+private struct DebugWindowSize: ViewModifier {
+    func body(content: Content) -> some View {
+        if let size = DebugLaunch.windowSize {
+            content
+                .frame(width: size.width, height: size.height)
+                .clipped()
+                .border(Color.red, width: 1)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            content
         }
     }
 }
