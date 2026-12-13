@@ -155,7 +155,7 @@ enum DebugFuzzAudio {
             for i in 0..<steps {
                 step = i
                 await randomStep()
-                await check(deep: rng.bool(0.25) || ["reopen", "merge", "terminate", "trashRestore", "closeMidEncode", "closedMerge", "burst"].contains(op))
+                await check(deep: rng.bool(0.25) || ["reopen", "merge", "terminate", "trashRestore", "closeMidEncode", "closedMerge", "burst", "keptPartDeletedElsewhere"].contains(op))
                 if failures.count >= 3 { break }
             }
             step = steps
@@ -272,7 +272,8 @@ enum DebugFuzzAudio {
         // MARK: Steps
 
         /// Fixed steps run before the random ones: regressions found earlier.
-        var script = ["recStart", "longPart", "closeMidEncode"]   // seed 101: reopened while a long part was still encoding
+        var script = ["recStart", "longPart", "closeMidEncode",   // seed 101: reopened while a long part was still encoding
+                      "keptPartDeletedElsewhere"]                    // seeds 813, 814
 
         func randomStep() async {
             let ops: [(String, Int)] = [
@@ -413,6 +414,29 @@ enum DebugFuzzAudio {
                     await waitClosed()
                     // A launch a day later, before the note is opened again.
                     _ = await PendingRecovery.sweep(library, now: Date().addingTimeInterval(PendingRecovery.maxAge + 60))
+                }
+                _ = await reopen()
+            case "keptPartDeletedElsewhere":
+                // A part whose save failed stays pending, marked attached; a later save lists it.
+                // Deleted on another device while the note is closed, it must stay deleted.
+                document.debugFailSaves = 1
+                audio.pause()
+                recorder.startSession()
+                sessionParts = recorder.currentPartID.map { [$0] } ?? []
+                lastElapsed = 0
+                try? await Task.sleep(for: .milliseconds(600))
+                recorder.stop()
+                await waitIdle()
+                guard let id = sessionParts.first else { break }
+                document.saveNow()
+                await document.waitForWrites()
+                closeEditor()
+                await waitClosed()
+                if var remote = try? store.load(noteID) {
+                    remote.recordings.removeAll { $0.id == id }
+                    remote.updatedAt = .now
+                    try? store.save(remote)
+                    deleted.insert(id)
                 }
                 _ = await reopen()
             case "closedMerge":
