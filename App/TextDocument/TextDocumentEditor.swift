@@ -399,7 +399,9 @@ struct DocumentTextView: UIViewRepresentable {
         // MARK: Typing
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            if performing { return true }
+            // Undo and redo put back text as it was: never refuse or rewrite it (a Return put
+            // back on an empty list item would end the list instead, and the text stay short).
+            if performing || textView.undoManager?.isUndoing == true || textView.undoManager?.isRedoing == true { return true }
             // Paragraphs end in "\n" only: pasted "\r\n", "\r" and U+2029 would stay inside a
             // block's text and split it into new paragraphs on the next load.
             if text.contains(where: { $0 == "\r" || $0 == "\r\n" || $0 == "\u{2029}" }),
