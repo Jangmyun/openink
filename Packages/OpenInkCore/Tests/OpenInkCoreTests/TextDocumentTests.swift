@@ -75,6 +75,19 @@ import Testing
         #expect(NoteMetadata.currentFormatVersion == 9)
     }
 
+    @Test func formatIsTheHighestOfAllFeatures() throws {
+        var page = Note(title: "p", kind: .page)
+        try page.insert(Block(placement: .page(index: 0, origin: Point(x: 0, y: 0)),
+                              content: .image(file: "a.jpg", size: Size(width: 10, height: 10), edits: ImageEdits(opacity: 0.5))))
+        try page.insert(Block(placement: .page(index: 0, origin: Point(x: 0, y: 0)), content: .stamp(StampContent(symbol: "⭐️"))))
+        #expect(page.formatVersion == 7)
+        var doc = Note.textDocument(title: "d")
+        try doc.insert(Block(placement: .flow, content: .image(file: "a.jpg", size: Size(width: 10, height: 10), edits: ImageEdits(opacity: 0.5))))
+        #expect(doc.formatVersion == 9)
+        let id = BlockID()
+        #expect(id.companion == id.companion && id.companion != id && id.companion.companion == id)
+    }
+
     @Test func olderAppRefusesADocumentAndOldNotesStillOpen() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "textdoc-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }

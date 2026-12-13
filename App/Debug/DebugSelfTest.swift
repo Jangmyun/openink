@@ -220,6 +220,55 @@ enum DebugSelfTest {
         runVectorInk()
         await runPDFPages()
         await runTextDocument()
+        await runTextDocumentMerge()
+    }
+
+    /// Text document merge race (0033 spike): another device changed the file, and the user
+    /// typed again while the merging save ran. Both edits and the remote one survive. Also
+    /// text beside a sketch strip keeps one block id across passes.
+    private static func runTextDocumentMerge() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-textdoc-merge-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func paragraph(_ text: String) -> DocumentItem { DocumentItem(content: .textBlock(TextBlockContent(text: text))) }
+        func texts(_ note: Note) -> [String] {
+            note.documentItems.compactMap { if case .textBlock(let t) = $0.content { t.text } else { nil } }
+        }
+        do {
+            let store = try NoteStore(directory: dir, coordinated: true)
+            var note = Note.textDocument(title: "merge")
+            note.setDocument([paragraph("a")])
+            try store.save(note)
+            let model = TextDocumentModel(note: note, store: store) { _ in }
+            // Another device adds a paragraph.
+            try await Task.sleep(for: .milliseconds(50))
+            var remote = try store.load(note.id)
+            remote.setDocument(remote.documentItems + [paragraph("remote")])
+            remote.updatedAt = .now
+            try NoteStore(directory: dir, coordinated: true).save(remote)
+            // Typing here, then more typing while that save runs.
+            let base = model.note.documentItems
+            let local1 = paragraph("local 1"), local2 = paragraph("local 2")
+            model.update(base + [local1])
+            model.saveNow()
+            model.update(base + [local1, local2])
+            await model.waitForWrites()
+            model.saveNow()
+            await model.waitForWrites()
+            let saved = try store.load(note.id)
+            let all = Set(texts(saved))
+            let ok1 = all.isSuperset(of: ["a", "remote", "local 1", "local 2"]) && Set(texts(model.note)) == all
+
+            // Text typed beside a strip keeps its id.
+            let strip = DocumentItem(content: .sketch(SketchContent()))
+            let text = NSMutableAttributedString(attributedString: DocumentText.attributedText([strip]))
+            text.append(NSAttributedString(string: "beside", attributes: text.attributes(at: 0, effectiveRange: nil).filter { $0.key != .attachment }))
+            let first = DocumentText.items(of: text, typing: nil), second = DocumentText.items(of: text, typing: nil)
+            let ok2 = first.count == 2 && first.map(\.id) == second.map(\.id) && first[0].id == strip.id
+            print("[OpenInk] selftest text document merge \(ok1 && ok2 ? "PASS" : "FAIL"): saved \(texts(saved)), shown \(texts(model.note)), "
+                  + "beside-strip ids stable \(ok2)")
+        } catch {
+            print("[OpenInk] selftest text document merge FAIL: \(error)")
+        }
     }
 
     /// An infinite note saved in one ink block (before 0015) is split into

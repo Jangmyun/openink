@@ -245,11 +245,12 @@ extension Note {
     public var formatVersion: Int {
         // A text document is 9 whatever it holds: older apps would open it as an
         // empty canvas (they draw nothing placed `.flow`) and could save it back.
-        if kind == .document { return 9 }
-        var version = 2
+        // The highest any feature needs. A text document is 9 whatever it holds: older apps
+        // would open it as an empty canvas (they draw nothing placed `.flow`) and could save it back.
+        var version = kind == .document ? 9 : 2
         for block in blocks.values {
             switch block.content {
-            case .image(_, _, let edits) where !edits.isDefault: return 7
+            case .image(_, _, let edits) where !edits.isDefault: version = max(version, 7)
             case .stamp: version = max(version, 6)
             case .graph, .chart, .diagram, .sticky, .tape: version = max(version, 5)
             case .math: version = max(version, 4)

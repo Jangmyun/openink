@@ -139,6 +139,11 @@ branch both raise `NoteMetadata.currentFormatVersion` (to 8 and 9). Whichever is
 takes 8, the other 9. The spike reads every format up to 9, so on its own it would open an audio
 note (format 8) without knowing its recordings; when the branches meet, `formatVersion` must
 return the highest rule of both and the reader must know both features before reading 9.
+Format numbers are assigned in the order features are accepted and shipped, never by branch. A
+note's format is the highest any of its features needs (the spike computes the maximum, so a
+document with edited pictures is still 9). The risk to guard against: a build that reads format N
+must never open notes written by a different, unmerged feature that also used N — so spike and
+test builds that raise the number stay off real libraries until the numbers are settled.
 
 ### What the spike learned (2026-12-13)
 

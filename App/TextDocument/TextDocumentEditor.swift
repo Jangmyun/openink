@@ -232,7 +232,7 @@ enum DocumentText {
             let paragraphItem = DocumentItem(id: info.id, content: .textBlock(TextBlockContent(info.style, runs: runs, indent: info.indent, checked: info.checked)))
             if sketches.isEmpty { return [paragraphItem] }
             let rest = TextBlockContent(info.style, runs: runs, indent: info.indent, checked: info.checked)
-            let restID = sketches.contains { $0.id == info.id } ? BlockID() : info.id
+            let restID = sketches.contains { $0.id == info.id } ? info.id.companion : info.id
             return sketches + (rest.text.isEmpty ? [] : [DocumentItem(id: restID, content: .textBlock(rest))])
         }
     }
@@ -247,7 +247,7 @@ struct DocumentTextView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
     func makeUIView(context: Context) -> UITextView {
-        let view = UITextView(usingTextLayoutManager: true)
+        let view = DocumentUITextView(usingTextLayoutManager: true)
         view.delegate = context.coordinator
         view.backgroundColor = .systemBackground
         view.alwaysBounceVertical = true
@@ -258,6 +258,7 @@ struct DocumentTextView: UIViewRepresentable {
         view.textLayoutManager?.delegate = context.coordinator.markerLayout
         context.coordinator.textView = view
         context.coordinator.load()
+        model.flushEditor = { [weak coordinator = context.coordinator] in coordinator?.flush() }
         onReady(context.coordinator)
         return view
     }
@@ -280,6 +281,13 @@ struct DocumentTextView: UIViewRepresentable {
 
         func load() {
             guard let textView else { return }
+            let selection = textView.selectedRange
+            defer {
+                // A reload after a merge keeps the cursor where it was.
+                let length = textView.textStorage.length
+                textView.selectedRange = NSRange(location: min(selection.location, length),
+                                                 length: max(0, min(selection.length, length - min(selection.location, length))))
+            }
             loadedRevision = model.revision
             let items = model.note.documentItems
             let text = NSMutableAttributedString(attributedString: DocumentText.attributedText(items))
@@ -321,6 +329,17 @@ struct DocumentTextView: UIViewRepresentable {
                 return false
             }
             return true
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) {
+            flush()
+        }
+
+        /// Commits text still being composed (Korean input) and hands everything to the model.
+        func flush() {
+            guard let textView else { return }
+            if textView.markedTextRange != nil { textView.unmarkText() }
+            textDidChange()
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -590,7 +609,7 @@ struct TextDocumentEditorView: View {
             ToolbarItemGroup(placement: .primaryAction) {
                 Menu {
                     let note: @MainActor @Sendable () -> Note = { [model] in
-                        model.saveNow()
+                        model.saveEverything()
                         return model.note
                     }
                     ShareLink(item: DocumentPDFExport(title: model.title, note: note),
@@ -647,7 +666,7 @@ struct TextDocumentEditorView: View {
         }
         .onAppear { library.didOpen(model.note.id) }
         .onDisappear {
-            model.saveNow()
+            model.saveEverything()
             let id = model.note.id
             Task { [model, library] in
                 await model.waitForWrites()
@@ -655,7 +674,7 @@ struct TextDocumentEditorView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { model.saveNow() }
+            if phase != .active { model.saveEverything() }
         }
     }
 
@@ -701,5 +720,29 @@ final class ListMarkerFragment: NSTextLayoutFragment {
         UIGraphicsPushContext(context)
         (marker as NSString).draw(at: origin, withAttributes: attributes)
         UIGraphicsPopContext()
+    }
+}
+
+/// The document's text view. Cut is unavailable while the selection holds a sketch strip:
+/// the pasteboard can't carry a strip, so cutting one would lose its ink. Delete (undoable) still works.
+final class DocumentUITextView: UITextView {
+    var selectionHoldsSketch: Bool {
+        let range = selectedRange
+        guard range.length > 0 else { return false }
+        var found = false
+        textStorage.enumerateAttribute(.attachment, in: range) { value, _, stop in
+            if value is SketchAttachment { found = true; stop.pointee = true }
+        }
+        return found
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(cut(_:)), selectionHoldsSketch { return false }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func cut(_ sender: Any?) {
+        guard !selectionHoldsSketch else { return }
+        super.cut(sender)
     }
 }

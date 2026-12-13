@@ -64,9 +64,10 @@ final class TextDocumentModel {
         let thumbnail = DocumentRender.thumbnail(note)
         let store = store
         let previous = lastWrite
-        let diskBase = diskBase, diskDate = diskDate
         lastWrite = Task {
             await previous?.value
+            // Read after the previous write finished, so a merge starts from what it wrote.
+            let diskBase = self.diskBase, diskDate = self.diskDate
             let result = await Task.detached(priority: .utility) { () throws -> (note: Note, date: Date?, merged: Bool) in
                 var saved = snapshot
                 var merged = false
@@ -82,12 +83,32 @@ final class TextDocumentModel {
                 self.diskBase = saved.note
                 self.diskDate = saved.date
                 if saved.merged {
-                    self.note = saved.note
-                    self.revision += 1
+                    // Edits made while the write ran stay: merge them onto what was written.
+                    let shown = self.note
+                    var merged = saved.note
+                    if shown != snapshot {
+                        merged = NoteMerge.merge(base: snapshot, local: shown, remote: saved.note).note
+                        self.isDirty = true
+                        self.scheduleSave()
+                    }
+                    self.note = merged
+                    if self.title != merged.title { self.title = merged.title }
+                    // Reload the text view only when the blocks it shows changed.
+                    if merged.documentItems != shown.documentItems { self.revision += 1 }
                 }
                 self.onSaved(saved.note.metadata)
             }
         }
+    }
+
+    /// Called before an explicit save (closing, going to the background, exporting):
+    /// commits text still being composed (Korean input) into the model.
+    @ObservationIgnored var flushEditor: (@MainActor () -> Void)?
+
+    /// Saves now, with everything the editor shows.
+    func saveEverything() {
+        flushEditor?()
+        saveNow()
     }
 
     func waitForWrites() async {

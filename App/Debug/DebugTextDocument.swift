@@ -179,6 +179,30 @@ enum DebugTextDocument {
               + "pdf \(pdf.pages) page(s) \(pdf.data.count) B, long pdf \(longPDF.pages) pages \(longPDF.data.count) B, "
               + "markdown \(markdown.utf8.count) B, text \(plain.utf8.count) B")
         print("[OpenInk] text document markdown: \(model.note.documentMarkdown.replacingOccurrences(of: "\n", with: "⏎"))")
+
+        // Cut is refused while a strip is selected; a word still being composed is saved.
+        var cutRefused = false
+        textView.textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textView.textStorage.length)) { value, range, _ in
+            if value is SketchAttachment { textView.selectedRange = NSRange(location: max(0, range.location - 2), length: 4) }
+        }
+        if let documentView = textView as? DocumentUITextView {
+            cutRefused = documentView.selectionHoldsSketch
+                && !documentView.canPerformAction(#selector(UIResponderStandardEditActions.cut(_:)), withSender: nil)
+            documentView.cut(nil)
+        }
+        await pause()
+        let stripKept = model.note.documentSketches.count == 1
+        textView.selectedRange = NSRange(location: textView.textStorage.length, length: 0)
+        textView.setMarkedText("마감", selectedRange: NSRange(location: 2, length: 0))
+        await pause()
+        let lagging = !model.note.documentPlainText.contains("마감")
+        model.saveEverything()
+        await model.waitForWrites()
+        let savedText = (try? store.load(id))?.documentPlainText ?? ""
+        let imeOK = savedText.contains("let x = 1마감")
+        let lastOK = cutRefused && stripKept && imeOK
+        print("[OpenInk] text document cut/ime \(lastOK ? "PASS" : "FAIL"): cut refused \(cutRefused), strip kept \(stripKept), "
+              + "model lagged while composing \(lagging), composed word saved \(imeOK)")
     }
 }
 #endif

@@ -9,6 +9,14 @@ public struct BlockID: Hashable, Codable, Sendable, CustomStringConvertible {
 
     public var description: String { rawValue.uuidString }
 
+    /// A second id that always follows from this one (the last byte flipped), for a
+    /// block split off this one that must keep the same id on every pass.
+    public var companion: BlockID {
+        var bytes = rawValue.uuid
+        bytes.15 ^= 0xA5
+        return BlockID(UUID(uuid: bytes))
+    }
+
     // Encoded as a bare UUID string.
     public init(from decoder: Decoder) throws {
         rawValue = try decoder.singleValueContainer().decode(UUID.self)
