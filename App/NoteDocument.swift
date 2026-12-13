@@ -988,6 +988,9 @@ final class NoteDocument {
     func deleteRecording(_ id: UUID) {
         guard let index = note.recordings.firstIndex(where: { $0.id == id }) else { return }
         let removed = note.recordings.remove(at: index)
+        // A part still kept pending (its save hadn't been confirmed) would
+        // be added back on the next open: it goes with the recording.
+        if !PendingRecordings.claimed.contains(id) { PendingRecordings.remove(id) }
         removedRecordingFiles.formUnion([removed.file] + (removed.transcriptFile.map { [$0] } ?? []))
         transcripts[id] = nil
         updateTranscriptText()

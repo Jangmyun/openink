@@ -108,7 +108,8 @@ final class NoteAudio {
             // The part goes only once a note on disk lists it. Otherwise it is
             // kept, marked attached: a later save, the next open or the
             // launch sweep adds it again.
-            if await document.savedNoteLists(recording.id) {
+            // Deleted meanwhile: the part goes too, or the next open would add it back.
+            if await document.savedNoteLists(recording.id) || !document.recordings.contains(where: { $0.id == recording.id }) {
                 PendingRecordings.remove(pending.id)
             } else {
                 var marked = pending

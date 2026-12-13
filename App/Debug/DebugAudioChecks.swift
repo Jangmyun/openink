@@ -239,10 +239,19 @@ extension DebugAudio {
         let listed = await document.savedNoteLists(recording.id)
         if !listed { problems.append("retry didn't save") }
         let recovered = await audio.recoverPending()
-        if !recovered.isEmpty || document.recordings.filter({ $0.id == recording.id }).count != 1 { problems.append("re-added \(recovered.count)") }
+        let listedOnce = document.recordings.filter({ $0.id == recording.id }).count == 1
+        if !recovered.isEmpty || !listedOnce { problems.append("re-added \(recovered.count)") }
+        // Deleted while its part is still kept pending: it must not come back on the next open.
+        if let pending { _ = try? PendingRecordings.begin(pending) }
+        document.deleteRecording(recording.id)
+        let back = await audio.recoverPending()
+        let stillPending = PendingRecordings.all().contains { $0.id == recording.id }
+        if !back.isEmpty || document.recordings.contains(where: { $0.id == recording.id }) || stillPending {
+            problems.append("deleted came back \(back.count), pending \(stillPending)")
+        }
         PendingRecordings.remove(recording.id)
         print("[OpenInk] audio save failure \(problems.isEmpty ? "PASS" : "FAIL"): kept pending \(pending?.attachedAt != nil), caf \(cafKept), "
-              + "saved on retry \(listed), listed once \(document.recordings.filter { $0.id == recording.id }.count == 1)"
+              + "saved on retry \(listed), listed once \(listedOnce), deleted stays deleted \(back.isEmpty)"
               + (problems.isEmpty ? "" : " — " + problems.joined(separator: "; ")))
     }
 
