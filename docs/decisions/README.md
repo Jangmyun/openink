@@ -52,7 +52,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0028](0028-image-editing.md) | Picture editing: non-destructive crop, opacity, turn, border, corners stored on the image block (format 7) | accepted |
 | [0029](0029-folder-colors-and-icons.md) | Folder colors (12 presets + custom) and icons (SF Symbols or emoji) in `folders.json`; no note icons | accepted |
 | [0025](0025-collaboration.md) | Collaboration through CloudKit sharing and SharePlay, no server of our own | proposed |
-| [0032](0032-mac-app.md) | Mac app through Mac Catalyst from the same target and bundle id (scaled iPad idiom first) | accepted |
+| [0032](0032-mac-app.md) | Mac app through Mac Catalyst from the same target and bundle id ("Optimize for Mac" idiom) | accepted |
 
 ## Open questions (need a decision)
 

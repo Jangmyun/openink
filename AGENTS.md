@@ -18,7 +18,7 @@ every rule for agents lives here or in the documents linked below. When a more s
 
 ## The project in one paragraph
 
-OpenInk is an open-source (AGPL-3.0, [0027](docs/decisions/0027-copyleft-license.md)) handwriting note app for iPadOS. Everything in a note is stored in a
+OpenInk is an open-source (AGPL-3.0, [0027](docs/decisions/0027-copyleft-license.md)) handwriting note app for iPadOS and macOS (Mac Catalyst, [0032](docs/decisions/0032-mac-app.md)). Everything in a note is stored in a
 block tree (`Packages/OpenInkCore`); the app (`App/`) draws it with SwiftUI, UIKit and PencilKit.
 Monetization and generative-AI features are out of scope ([0001](docs/decisions/0001-license-and-scope.md)).
 
@@ -60,6 +60,7 @@ Monetization and generative-AI features are out of scope ([0001](docs/decisions/
 | --- | --- |
 | `Packages/OpenInkCore` | `cd Packages/OpenInkCore && swift test` passes; new logic has tests |
 | `App/` code | `xcodegen generate`, then the app builds with no warnings |
+| App code that may affect the Mac | The Mac Catalyst build compiles without warnings |
 | Screens and interactions | Checked in the simulator or on a device. If a debug argument (`-debugUI` …) opens it, attach a screenshot to the PR |
 | Saving and loading | Save → quit → reopen keeps the content. Where possible add a round trip to `-debugSelfTest` |
 | Undo | Undo then redo returns to the same state (see the undo case in `-debugSelfTest`) |

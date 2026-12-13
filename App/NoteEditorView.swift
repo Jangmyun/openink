@@ -989,10 +989,10 @@ private struct NoteEditorContent: View {
             PageOverviewView(document: document, startsSearching: pagesSearching)
                 .presentationSizing(.page)
         }
-        .sheet(item: tableSheet, content: tableEditor)
-        .sheet(item: mathSheet, content: mathEditor)
-        .sheet(item: itemSheet, content: itemEditor)
-        .sheet(item: imageSheet, content: imageEditor)
+        .sheet(item: tableSheet) { tableEditor($0).macSheetSize() }
+        .sheet(item: mathSheet) { mathEditor($0).macSheetSize() }
+        .sheet(item: itemSheet) { itemEditor($0).macSheetSize(width: 640, height: 700) }
+        .sheet(item: imageSheet) { imageEditor($0).macSheetSize(width: 640, height: 760) }
         .task { await runDebugUI() }
         .onReceive(NotificationCenter.default.publisher(for: .openInkSyncedFilesChanged)) { _ in
             document.reloadIfChangedOnDisk()

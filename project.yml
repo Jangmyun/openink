@@ -27,8 +27,10 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.jangmyun.openink
         TARGETED_DEVICE_FAMILY: "2"
+        "TARGETED_DEVICE_FAMILY[sdk=macosx*]": "2,6"
         # Mac Catalyst (decision 0032): same bundle id as the iPad app (universal
-        # purchase), scaled iPad idiom; the Catalyst build replaces "Designed for iPad" on Macs.
+        # purchase), "Optimize for Mac" idiom (family 6 on the Mac only; the iPad keeps 2);
+        # the Catalyst build replaces "Designed for iPad" on Macs.
         # The Mac build signs with OpenInk-Mac.entitlements (App Sandbox + the same iCloud container).
         SUPPORTS_MACCATALYST: YES
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO

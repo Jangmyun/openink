@@ -57,6 +57,7 @@ struct ToolBarView: View {
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in showsCustomizer = true })
         .sheet(isPresented: $showsCustomizer) {
             ToolbarCustomizer(tools: tools)
+                .macSheetSize()
         }
         .task { await showDebugUI() }
     }

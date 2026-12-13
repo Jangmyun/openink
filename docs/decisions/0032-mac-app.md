@@ -15,10 +15,9 @@ accepted (maintainer, 2026-12-14):
 
 - **Mac Catalyst** from the same app target, **same bundle id** (`io.github.jangmyun.openink`) and
   one App Store record, so a universal purchase.
-- **Scaled iPad idiom** (`TARGETED_DEVICE_FAMILY: "2"`) for now: it is the configuration everything
-  in the spike was checked in (menus, windows, settings, self-test). The Mac idiom (`"2,6"`) builds
-  and launches but its tool bar, popovers and sheets haven't been reviewed; switching is a later,
-  separately verified change.
+- **"Optimize for Mac" idiom** (`TARGETED_DEVICE_FAMILY[sdk=macosx*]: "2,6"`; the iPad build keeps
+  `"2"`), adopted after the review in the third pass below. Accepted first with the scaled idiom
+  (77 %), which looked small.
 - **Shortcuts on Mac and iPad:** New Infinite Note ⌥⌘N and Close Tab ⇧⌘W (⌘N and ⌘W stay with the
   system's New Window and Close), plus the menu commands listed in the second pass below.
 - iCloud signing for the Mac is **not decided yet**: Mac builds are signed ad hoc without iCloud
@@ -235,6 +234,34 @@ Still open on the Mac: the hand test above; dragging notes onto
 folders isn't possible (by design above); a menu item's checkmark for the current tool; the
 optimized-for-Mac idiom.
 
+### Third pass (2026-12-14): "Optimize for Mac" idiom
+
+The Mac build now uses the Mac idiom (100 % scale, Mac controls); the iPad build is unchanged.
+Reviewed with screenshots (`m01`–`m15` in the screenshot folder):
+
+- Library (`m01-library.png`), editor (`m02-editor.png`), tool bar at the top, bottom, leading
+  edge, floating and floating vertically (`m03-toolbar-*.png`): right sizes, no changes needed.
+- Popovers: pen types, color, width, palette, paper, eraser options, lasso Style
+  (`m04-*.png`, `m06-lasso-style.png`, `m12-eraser-options.png`): fine. The color popover shows the
+  Mac's own color grid with "Show Colors…". The lasso's edit menu (Style, Cut, Copy, Duplicate,
+  Delete) is a compact Mac bar (`m05-lasso-menu.png`).
+- **Sheets were too small**: on the Mac a sheet takes its content's ideal size, so Settings,
+  Customize Folder, Move to Folder, New Page Note, Edit Tool Bar and the photo, math, table, graph,
+  chart, diagram and sticky editors opened as small boxes. They now get a form-sheet size on the
+  Mac (`macSheetSize`, `App/MacCatalyst.swift`): `m07-settings.png`, `m08-folderStyleEditor.png`,
+  `m09-folderPicker.png`, `m10-imageEditor.png`, `m11-newPageNote.png`, `m14-toolbarEdit.png`,
+  `m15-mathEdit.png`. The pages panel keeps its page size (`m13-pages.png`).
+- **Cancel showed as "C…"**: the Mac bar draws a sheet's cancel item as a round icon button. Sheet
+  Cancel buttons show the xmark symbol on the Mac (`SheetCancelButton`), text on iPad.
+- Menus are the same as in the second pass.
+- The `-debugUI lassoStyle` check selects nothing on the Mac in both idioms (it lassoes before the
+  note is centered); Style itself works when lassoed by hand (`m06-lasso-style.png`). Not a user
+  problem; the debug check's timing should be fixed separately.
+
+Checks: `-debugSelfTest` 23 PASS / 0 FAIL on the Mac (`selftest-mac3.log`) and on the iPad test app
+(`selftest-ipad2.log`); the iPad device build (family 2, unchanged) and the Mac build have no
+warnings.
+
 ## Mac App Store submission checklist
 
 What the maintainer prepares for the Mac version in the existing App Store Connect record:
@@ -249,6 +276,7 @@ What the maintainer prepares for the Mac version in the existing App Store Conne
   Store), user-selected files read-write (import, export, backup), network client (iCloud), and the
   same iCloud container keys as the iPad app. Apple asks no extra questions for these; any
   temporary-exception entitlement would need a justification (none are used).
+- **Idiom:** "Optimize for Mac" (`UIDeviceFamily` 6 in the Mac build).
 - **Screenshots:** Mac screenshots at 16:10 — one of 1280×800, 1440×900, 2560×1600 or 2880×1800
   pixels; 1 to 10 images. They can be taken from a window at that size with `screencapture -l`.
 - **Category:** the same primary category as iOS (Productivity, from

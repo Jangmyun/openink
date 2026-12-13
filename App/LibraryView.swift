@@ -46,6 +46,7 @@ struct LibraryView: View {
         }
         .sheet(isPresented: $showsSettings) {
             SettingsView(library: library)
+                .macSheetSize()
         }
         .sheet(isPresented: $showsNewPageNote) {
             NewPageNoteView { size, paper in
@@ -54,6 +55,7 @@ struct LibraryView: View {
                     open(id)
                 }
             }
+            .macSheetSize()
         }
         .fileImporter(isPresented: $importsPDF, allowedContentTypes: FileImport.allTypes,
                       allowsMultipleSelection: true) { result in
@@ -85,11 +87,13 @@ struct LibraryView: View {
             } onCreateFolder: { name, parent in
                 if let folder = library.createFolder(named: name, in: parent) { moveItems(request, to: folder.id) }
             }
+            .macSheetSize()
         }
         .sheet(item: $styling) { folder in
             FolderStyleEditor(folder: folder) { color, icon in
                 library.setFolderStyle(folder.id, color: color, icon: icon)
             }
+            .macSheetSize()
         }
         .confirmationDialog(
             "노트 \(picking.notes.count)개를 삭제할까요?",
