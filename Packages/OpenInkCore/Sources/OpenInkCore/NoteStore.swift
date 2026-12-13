@@ -86,10 +86,30 @@ public struct NoteStore: Sendable {
     public func saveMetadata(of note: Note) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try io.write(encoder.encode(note.metadata), to: folder(for: note.id).appending(path: Self.metaFile))
+        try withWriteLock { try io.write(encoder.encode(note.metadata), to: folder(for: note.id).appending(path: Self.metaFile)) }
+    }
+
+    /// Held while a note's files are written, and across the read and the
+    /// write of `update`. Without it a whole-note rewrite made from an older
+    /// read (the library tagging a note, a closed editor storing the text it
+    /// recognized) could land after an editor's save and put older ink back.
+    /// One lock for the process: writes are short, and it is reentrant so
+    /// `update` and `withWriteLock` can call `save`.
+    private static let writeLock = NSRecursiveLock()
+
+    /// Runs `body` with no other note write in between: for reading what's on
+    /// disk and writing a note made from it.
+    public func withWriteLock<T>(_ body: () throws -> T) rethrows -> T {
+        Self.writeLock.lock()
+        defer { Self.writeLock.unlock() }
+        return try body()
     }
 
     public func save(_ note: Note, thumbnail: ThumbnailUpdate = .keep) throws {
+        try withWriteLock { try write(note, thumbnail: thumbnail) }
+    }
+
+    private func write(_ note: Note, thumbnail: ThumbnailUpdate) throws {
         let folder = folder(for: note.id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
@@ -112,10 +132,12 @@ public struct NoteStore: Sendable {
     /// Loads a note, applies `change`, and saves it, keeping its thumbnail.
     @discardableResult
     public func update(_ id: UUID, _ change: (inout Note) -> Void) throws -> NoteMetadata {
-        var note = try load(id)
-        change(&note)
-        try save(note)
-        return note.metadata
+        try withWriteLock {
+            var note = try load(id)
+            change(&note)
+            try write(note, thumbnail: .keep)
+            return note.metadata
+        }
     }
 
     // MARK: Backup

@@ -1124,21 +1124,24 @@ final class NoteDocument {
                                                               images: imageFiles, texts: texts, tables: tables,
                                                               pictures: renderedPictures, tapes: tapes, stamps: stamps)) : .keep
                 // Another device changed the note since this editor read it: merge, don't overwrite.
-                var merged = false
-                if store.coordinated, store.modificationDate(of: snapshot.id) != diskDate,
-                   let disk = try? store.load(snapshot.id), disk != diskBase {
-                    snapshot = NoteMerge.merge(base: diskBase, local: snapshot, remote: disk).note
-                    merged = true
-                    #if DEBUG
-                    print("[OpenInk] save merged with disk: \(snapshot.canvasInk().count) strokes")
-                    #endif
-                } else if let disk = store.metadata(of: snapshot.id) {
-                    // The library (another window) may have moved, favorited, renamed,
-                    // tagged or reordered the note since this editor read it: keep that.
-                    snapshot = NoteMerge.keepingLibraryChanges(snapshot, base: diskBase.metadata, disk: disk)
+                // Read and written with no other write in between (the library's, a closed editor's).
+                return try store.withWriteLock { () throws -> (note: Note, date: Date?, merged: Bool) in
+                    var merged = false
+                    if store.coordinated, store.modificationDate(of: snapshot.id) != diskDate,
+                       let disk = try? store.load(snapshot.id), disk != diskBase {
+                        snapshot = NoteMerge.merge(base: diskBase, local: snapshot, remote: disk).note
+                        merged = true
+                        #if DEBUG
+                        print("[OpenInk] save merged with disk: \(snapshot.canvasInk().count) strokes")
+                        #endif
+                    } else if let disk = store.metadata(of: snapshot.id) {
+                        // The library (another window) may have moved, favorited, renamed,
+                        // tagged or reordered the note since this editor read it: keep that.
+                        snapshot = NoteMerge.keepingLibraryChanges(snapshot, base: diskBase.metadata, disk: disk)
+                    }
+                    try store.save(snapshot, thumbnail: thumbnail)
+                    return (snapshot, store.modificationDate(of: snapshot.id), merged)
                 }
-                try store.save(snapshot, thumbnail: thumbnail)
-                return (snapshot, store.modificationDate(of: snapshot.id), merged)
             }.result
             if case .success(let saved) = result {
                 self.diskBase = saved.note

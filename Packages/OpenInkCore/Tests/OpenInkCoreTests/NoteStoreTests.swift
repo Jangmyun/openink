@@ -28,6 +28,31 @@ import Testing
         #expect(try store.load(note.id) == note)
     }
 
+    /// A save that starts while `update` is between its read and its write
+    /// waits for it, so the update can't put the older ink back over it
+    /// (`-debugFuzz`: a closed editor storing recognized text, or the
+    /// library tagging a note, while the reopened editor saved).
+    @Test func saveDuringUpdateIsNotOverwritten() throws {
+        let note = try sampleNote()
+        try store.save(note)
+        var newer = note
+        try newer.setCanvasInk(note.canvasInk() + note.canvasInk().map { $0.offset(by: Point(x: 100, y: 0)) })
+        let store = store, id = note.id
+        let loaded = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
+        Thread {
+            _ = try? store.update(id) { note in
+                loaded.signal()
+                Thread.sleep(forTimeInterval: 0.3)
+                note.tags = ["late"]
+            }
+            done.signal()
+        }.start()
+        loaded.wait()
+        try store.save(newer)
+        done.wait()
+        #expect(try store.load(id).canvasInk().count == 2)
+    }
+
     @Test func listReturnsMetadataNewestFirst() throws {
         let old = try sampleNote(title: "Old", updatedAt: Date(timeIntervalSince1970: 100))
         let new = try sampleNote(title: "New", updatedAt: Date(timeIntervalSince1970: 200))

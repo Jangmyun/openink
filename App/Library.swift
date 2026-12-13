@@ -689,11 +689,10 @@ final class Library {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         perform {
-            var note = try store.load(id)
-            note.title = title
-            note.updatedAt = .now
-            try store.save(note)
-            didSave(note.metadata)
+            didSave(try store.update(id) {
+                $0.title = title
+                $0.updatedAt = .now
+            })
         }
     }
 
