@@ -210,6 +210,7 @@ enum DebugSelfTest {
         await runSyncMerge()
         await runMergeWhileEditing()
         await runSyncedLibraryEdit()
+        await runReopenRecognition()
         await runHandwritingPages()
         runPencilTexture()
         runTurnedInk()
@@ -618,6 +619,41 @@ enum DebugSelfTest {
     /// Another device writes the open note (simulated by a second store on
     /// the same folder); the editor's next save merges instead of overwriting,
     /// and an idle editor picks up the new version.
+    /// A note reopened while its closed editor still reads the handwriting
+    /// keeps the text that reading stores: the new editor's saves don't put
+    /// the older text (here none) back.
+    private static func runReopenRecognition() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-reopenocr-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let points = (0..<20).map { j in
+            PKStrokePoint(location: CGPoint(x: 100 + CGFloat(j) * 4, y: 100 + sin(CGFloat(j)) * 10), timeOffset: Double(j) * 0.01,
+                          size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        let stroke = PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        do {
+            let store = try NoteStore(directory: dir)
+            let note = Note(title: "reopen", kind: .infinite)
+            try store.save(note)
+            let first = NoteDocument(note: try store.load(note.id), store: store) { _ in }
+            first.drawingChanged(PKDrawing(strokes: [stroke]))
+            first.close()
+            await first.waitForWrites()
+            let second = NoteDocument(note: try store.load(note.id), store: store) { _ in }
+            // The closed editor's reading lands, then the reopened editor saves.
+            for _ in 0..<100 where (try? store.load(note.id))?.recognizedText == nil { try await Task.sleep(for: .milliseconds(50)) }
+            let read = try store.load(note.id).recognizedText
+            try await Task.sleep(for: .seconds(5))
+            second.toggleBookmark(0)
+            second.saveNow()
+            await second.waitForWrites()
+            let after = try store.load(note.id).recognizedText
+            let ok = read != nil && after != nil
+            print("[OpenInk] selftest reopen recognition \(ok ? "PASS" : "FAIL"): closed editor stored \(read.debugDescription), after the reopened editor saved \(after.debugDescription)")
+        } catch {
+            print("[OpenInk] selftest reopen recognition FAIL: \(error)")
+        }
+    }
+
     /// In a synced folder, the library tagging the open note isn't a change
     /// from another device: the editor's next save keeps the tag without
     /// replacing the note on screen, so its undo history stays.

@@ -978,6 +978,10 @@ final class NoteDocument {
         items = Self.loadItems(from: note)
         tapes = Self.loadTapes(from: note)
         frames = note.kind == .infinite ? note.canvasFrames : []
+        // Reopened before the closed editor stored the text it read: this
+        // note's text is older than its ink, and saving it would write the
+        // old text over the new one. Read the ink here too.
+        if Self.closedRecognitions[note.id] != nil { scheduleRecognition() }
     }
 
     func drawingChanged(_ newDrawing: PKDrawing) {
@@ -1051,6 +1055,9 @@ final class NoteDocument {
 
     /// Saves now and, if the ink changed since the last recognition, finishes
     /// recognizing it in the background even after the editor has closed.
+    /// Notes whose closed editor is still reading its handwriting.
+    private static var closedRecognitions: [UUID: Int] = [:]
+
     func close() {
         if let editingText { endText(editingText) }
         for file in removedImageFiles where !images.contains(where: { $0.file == file }) {
@@ -1069,6 +1076,7 @@ final class NoteDocument {
         let id = note.id
         let onSaved = onSaved
         let previous = lastWrite
+        Self.closedRecognitions[id, default: 0] += 1
         Task {
             await previous?.value
             let recognized = await HandwritingRecognizer.offPool { Self.recognize(drawing, pages: pages, typed: typed) }
@@ -1078,6 +1086,8 @@ final class NoteDocument {
                     $0.recognizedPages = recognized.pages
                 }
             }.result
+            Self.closedRecognitions[id, default: 1] -= 1
+            if Self.closedRecognitions[id] == 0 { Self.closedRecognitions[id] = nil }
             // Read back now, on the main thread: the library may have changed
             // the note (tags, folder, …) since this write, and the metadata
             // it returned would put the old values back in the list.
