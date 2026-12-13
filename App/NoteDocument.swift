@@ -1196,7 +1196,11 @@ final class NoteDocument {
                 self.diskBase = saved.note
                 self.diskDate = saved.date
                 if saved.merged {
-                    self.adopt(saved.note)
+                    // Recordings added, changed or deleted here while this save was
+                    // being written aren't in the merged note: keep them.
+                    var merged = saved.note
+                    merged.recordings = Self.reapplying(from: snapshot.recordings, to: self.note.recordings, onto: merged.recordings)
+                    self.adopt(merged)
                     self.scheduleSave()   // writes a thumbnail of the merged note
                 } else {
                     self.note.adoptBlocks(of: saved.note)
@@ -1216,6 +1220,17 @@ final class NoteDocument {
     }
 
     // MARK: Sync
+
+    /// `merged` with the recording changes made between `before` and `now`.
+    private static func reapplying(from before: [Recording], to now: [Recording], onto merged: [Recording]) -> [Recording] {
+        let old = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let current = Set(now.map(\.id))
+        var result = merged.filter { old[$0.id] == nil || current.contains($0.id) }
+        for recording in now where old[recording.id] != recording {
+            if let index = result.firstIndex(where: { $0.id == recording.id }) { result[index] = recording } else { result.append(recording) }
+        }
+        return result.sorted { $0.start < $1.start }
+    }
 
     /// Waits for the saves started so far to reach the disk.
     func waitForWrites() async {
