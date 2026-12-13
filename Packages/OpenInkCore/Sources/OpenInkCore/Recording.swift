@@ -166,6 +166,45 @@ public enum AudioSync {
     }
 }
 
+extension AudioSync {
+    /// The strokes of one recording sorted by when they were drawn, made once
+    /// per drawing change, so following the playhead is two binary searches
+    /// instead of a pass over every stroke.
+    public struct Timeline: Sendable {
+        /// Indices of the strokes drawn during the recording, earliest first.
+        public let order: [Int]
+        /// Seconds into the recording each of `order` was drawn.
+        public let offsets: [Double]
+
+        public init(dates: [Date?], recording: Recording) {
+            var pairs: [(index: Int, offset: Double)] = []
+            for (index, date) in dates.enumerated() {
+                if let date, recording.contains(date) { pairs.append((index, date.timeIntervalSince(recording.start))) }
+            }
+            pairs.sort { $0.offset < $1.offset }
+            order = pairs.map(\.index)
+            offsets = pairs.map(\.offset)
+        }
+
+        /// Positions in `order`: `[..<recent]` written, `[recent..<upcoming]`
+        /// drawn in the last `recent` seconds, `[upcoming...]` not yet drawn.
+        /// Matches `AudioSync.phase` stroke by stroke.
+        public func split(at time: Double, recent window: Double = AudioSync.recentWindow) -> (recent: Int, upcoming: Int) {
+            (firstIndex(after: time - window), firstIndex(after: time))
+        }
+
+        /// The first position whose offset is greater than `value`.
+        private func firstIndex(after value: Double) -> Int {
+            var low = 0, high = offsets.count
+            while low < high {
+                let mid = (low + high) / 2
+                if offsets[mid] > value { high = mid } else { low = mid + 1 }
+            }
+            return low
+        }
+    }
+}
+
 extension Note {
     /// Files of every recording and its transcript.
     public var recordingFiles: [String] {

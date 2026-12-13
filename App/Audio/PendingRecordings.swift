@@ -15,10 +15,19 @@ struct PendingRecording: Codable, Sendable, Equatable {
     /// Written by a debug run: may be recovered into whichever note a later
     /// debug run opens (sample libraries get new ids each launch).
     var debugOrphan: Bool?
+    /// When the launch sweep attached it to its note without an editor. The
+    /// part is kept a while longer in case an editor that had the note open
+    /// saves over it; the next sweep removes it once the note keeps it.
+    var attachedAt: Date?
 }
 
 enum PendingRecordings {
     enum Failure: Error { case notCAF, noAudio, unsupported(String) }
+
+    /// Parts being encoded into a note right now, by an editor or the launch sweep.
+    @MainActor static var claimed: Set<UUID> = []
+    /// Parts a recorder is writing now.
+    @MainActor static var recording: Set<UUID> = []
 
     /// Sample rate of recorded PCM and of the AAC made from it.
     static let sampleRate: Double = 32_000

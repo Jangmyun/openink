@@ -44,11 +44,12 @@ final class NoteAudio {
     @ObservationIgnored private var player: AVAudioPlayer?
     @ObservationIgnored private var ticker: Task<Void, Never>?
     /// What the overlay shows now, so it is redrawn only when it changes.
-    @ObservationIgnored private var shownPhases: [AudioSync.Phase] = []
+    @ObservationIgnored private var shown: (version: Int, recording: UUID, recent: Int, upcoming: Int)?
+    /// The canvas's strokes and their timeline for the selected recording,
+    /// rebuilt only when the drawing or the recording changes.
+    @ObservationIgnored private var timeline: (version: Int, recording: UUID, strokes: [PKStroke], timeline: AudioSync.Timeline)?
 
     static let rates: [Float] = [1, 1.5, 2]
-    /// Pending parts being encoded into a note, across editors.
-    private static var claimed: Set<UUID> = []
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     init() {
@@ -86,9 +87,9 @@ final class NoteAudio {
     /// Encodes a pending part to AAC and adds it to the note.
     @discardableResult
     func add(_ pending: PendingRecording, transcribe: Bool) async -> Recording? {
-        guard let document, document.note.id == pending.noteID, !Self.claimed.contains(pending.id) else { return nil }
-        Self.claimed.insert(pending.id)
-        defer { Self.claimed.remove(pending.id) }
+        guard let document, document.note.id == pending.noteID, !PendingRecordings.claimed.contains(pending.id) else { return nil }
+        PendingRecordings.claimed.insert(pending.id)
+        defer { PendingRecordings.claimed.remove(pending.id) }
         let caf = PendingRecordings.audioURL(pending.id)
         let m4a = URL.temporaryDirectory.appending(path: Recording.fileNames(for: pending.id).audio)
         let result = await Task.detached(priority: .userInitiated) { Result { try PendingRecordings.encode(caf, to: m4a) } }.value
@@ -122,7 +123,10 @@ final class NoteAudio {
     func recoverPending() async -> [Recording] {
         guard let id = document?.note.id else { return [] }
         var recovered: [Recording] = []
-        for pending in PendingRecordings.all() where pending.noteID == id && pending.id != recorder.currentPartID {
+        let listed = Set(recordings.map(\.id))
+        // A part attached in the background that this note already lists is left for the launch sweep to clear.
+        for pending in PendingRecordings.all() where pending.noteID == id && pending.id != recorder.currentPartID
+            && !(pending.attachedAt != nil && listed.contains(pending.id)) {
             if let recording = await add(pending, transcribe: false) { recovered.append(recording) }
         }
         return recovered
@@ -259,18 +263,26 @@ final class NoteAudio {
         #endif
         guard let overlay, let canvas else { return }
         guard let recording = current else {
-            if !shownPhases.isEmpty || overlay.isShowing { overlay.show(upcoming: nil, recent: nil) }
-            shownPhases = []
+            if shown != nil || overlay.isShowing { overlay.show(upcoming: [], recent: []) }
+            shown = nil
             return
         }
-        let strokes = canvas.drawing.strokes
-        let phases = AudioSync.phases(of: strokes.map(\.path.creationDate), in: recording, at: time)
-        guard phases != shownPhases else { return }
-        shownPhases = phases
-        let upcoming = zip(strokes, phases).filter { $0.1 == .upcoming }.map(\.0)
-        let recent = zip(strokes, phases).filter { $0.1 == .recent }.map(\.0)
-        overlay.show(upcoming: upcoming.isEmpty ? nil : PKDrawing(strokes: upcoming),
-                     recent: recent.isEmpty ? nil : PKDrawing(strokes: recent))
+        let version = document?.drawingVersion ?? 0
+        if timeline?.version != version || timeline?.recording != recording.id {
+            let strokes = canvas.drawing.strokes
+            timeline = (version, recording.id, strokes,
+                        AudioSync.Timeline(dates: strokes.map(\.path.creationDate), recording: recording))
+        }
+        guard let timeline else { return }
+        let split = timeline.timeline.split(at: time)
+        guard shown?.version != version || shown?.recording != recording.id
+                || shown?.recent != split.recent || shown?.upcoming != split.upcoming else { return }
+        shown = (version, recording.id, split.recent, split.upcoming)
+        let order = timeline.timeline.order
+        let upcoming = order[split.upcoming...].map { timeline.strokes[$0] }
+        let recent = order[split.recent..<split.upcoming].map { timeline.strokes[$0] }
+        // The drawings are made with the picture, off the main thread.
+        overlay.show(upcoming: upcoming, recent: recent)
     }
 
     #if DEBUG
@@ -280,7 +292,8 @@ final class NoteAudio {
 
     /// Counts of faded and tinted strokes on screen (for checks).
     var overlayCounts: (upcoming: Int, recent: Int) {
-        (shownPhases.filter { $0 == .upcoming }.count, shownPhases.filter { $0 == .recent }.count)
+        guard let shown, let timeline else { return (0, 0) }
+        return (timeline.timeline.order.count - shown.upcoming, shown.upcoming - shown.recent)
     }
 
     /// Plays from when the stroke nearest `point` (canvas points) was drawn.
@@ -316,8 +329,8 @@ final class NoteAudio {
 /// stays up until the next one is ready; renders never pile up (only the
 /// latest request runs).
 final class AudioInkLayerView: UIView {
-    private var upcoming: PKDrawing?
-    private var recent: PKDrawing?
+    private var upcoming: [PKStroke] = []
+    private var recent: [PKStroke] = []
     private var contentOffset: CGPoint = .zero
     private var zoomScale: CGFloat = 1
     private let imageLayer = CALayer()
@@ -339,7 +352,7 @@ final class AudioInkLayerView: UIView {
     var renderTimes: [Double] = []
     #endif
 
-    var isShowing: Bool { upcoming != nil || recent != nil }
+    var isShowing: Bool { !upcoming.isEmpty || !recent.isEmpty }
     /// The picture shown matches the latest state (debug checks).
     var isUpToDate: Bool { !isShowing || (!rendering && shown?.generation == generation) }
 
@@ -354,7 +367,7 @@ final class AudioInkLayerView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func show(upcoming: PKDrawing?, recent: PKDrawing?) {
+    func show(upcoming: [PKStroke], recent: [PKStroke]) {
         self.upcoming = upcoming
         self.recent = recent
         changed()
@@ -435,7 +448,7 @@ final class AudioInkLayerView: UIView {
         }
     }
 
-    nonisolated private static func render(upcoming: PKDrawing?, recent: PKDrawing?, region: CGRect, scale: CGFloat,
+    nonisolated private static func render(upcoming: [PKStroke], recent: [PKStroke], region: CGRect, scale: CGFloat,
                                            paper: UIColor, tint: UIColor, style: UIUserInterfaceStyle) -> CGImage? {
         let traits = UITraitCollection(userInterfaceStyle: style)
         let format = UIGraphicsImageRendererFormat()
@@ -459,8 +472,8 @@ final class AudioInkLayerView: UIView {
                 context.endTransparencyLayer()
                 context.restoreGState()
             }
-            paint(upcoming, color: paper, alpha: 0.82)
-            paint(recent, color: tint, alpha: 0.55)
+            paint(upcoming.isEmpty ? nil : PKDrawing(strokes: upcoming), color: paper, alpha: 0.82)
+            paint(recent.isEmpty ? nil : PKDrawing(strokes: recent), color: tint, alpha: 0.55)
         }.cgImage
     }
 }

@@ -82,6 +82,25 @@ import Testing
         #expect(AudioSync.strokes(of: dates, during: recording) == [2, 3, 4, 5])
     }
 
+    @Test func timelineMatchesPhases() {
+        let recording = Recording(file: "a.m4a", start: start, duration: 60)
+        var generator = SystemRandomNumberGenerator()
+        let dates: [Date?] = (0..<500).map { i in
+            i % 17 == 0 ? nil : start.addingTimeInterval(Double.random(in: -10...70, using: &generator))
+        }
+        let timeline = AudioSync.Timeline(dates: dates, recording: recording)
+        #expect(timeline.order == AudioSync.strokes(of: dates, during: recording))
+        for time in stride(from: -1.0, through: 62, by: 0.37) {
+            let phases = AudioSync.phases(of: dates, in: recording, at: time)
+            let split = timeline.split(at: time)
+            var expected = [AudioSync.Phase](repeating: .unrelated, count: dates.count)
+            for (position, index) in timeline.order.enumerated() {
+                expected[index] = position < split.recent ? .written : position < split.upcoming ? .recent : .upcoming
+            }
+            #expect(phases == expected)
+        }
+    }
+
     @Test func seekingFromAStrokeFindsItsRecording() {
         let first = Recording(file: "a.m4a", start: start, duration: 60)
         let second = Recording(file: "b.m4a", start: start.addingTimeInterval(100), duration: 30)

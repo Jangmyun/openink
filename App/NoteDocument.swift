@@ -903,8 +903,12 @@ final class NoteDocument {
         frames = note.kind == .infinite ? note.canvasFrames : []
     }
 
+    /// Bumped whenever the ink changes (for caches of it, like audio sync's).
+    @ObservationIgnored private(set) var drawingVersion = 0
+
     func drawingChanged(_ newDrawing: PKDrawing) {
         drawing = newDrawing
+        drawingVersion += 1
         if let pageLayout, pdf == nil, let last = newDrawing.strokes.last?.renderBounds,
            last.maxY >= pageLayout.frame(ofPage: pageCount - 1).minY {
             pageCount += 1
@@ -928,6 +932,8 @@ final class NoteDocument {
     func addRecording(_ recording: Recording, audio: URL) throws {
         try store.attach(audio, as: recording.file, to: note.id)
         try? FileManager.default.removeItem(at: audio)
+        // Already listed (attached in the background before this editor saved it): only the file was refreshed.
+        guard !note.recordings.contains(where: { $0.id == recording.id }) else { return }
         note.recordings.append(recording)
         note.recordings.sort { $0.start < $1.start }
         scheduleSave()
@@ -1197,6 +1203,7 @@ final class NoteDocument {
             drawing = PKDrawing(InkContent(strokes: newNote.canvasInk()))
         }
         replacement = DrawingReplacement(drawing: drawing)
+        drawingVersion += 1
         images = Self.loadImages(from: newNote)
         texts = Self.loadTexts(from: newNote)
         tables = Self.loadTables(from: newNote)

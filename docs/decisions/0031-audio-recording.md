@@ -69,6 +69,15 @@ What already exists:
   terminated mid-recording (or the note closes while a part is being encoded), the part is
   recovered — encoded and added — the next time that note opens. Pending files stay on the device
   and are never synced.
+- **Parts no editor picks up:** after the library loads, a sweep looks at pending parts whose note
+  isn't open. If the note was deleted or trashed, the part becomes a new note, "복구된 녹음 <date>".
+  If the note exists but hasn't been opened for a day, the part is attached to it through
+  `NoteStore` without an editor and kept (marked attached) for another hour, in case an editor that
+  had loaded the note saves over it; a later sweep removes it once the note on disk still lists it,
+  and an editor opening the note re-adds it if not. A pending part is never removed before a saved
+  note lists its audio.
+- **Storage:** recording needs 500 MB free to start, and stops cleanly with a message (keeping what
+  was recorded) when free space falls below that while recording, checked once a second.
 - **Interruptions:** a phone call, Siri, another app taking the audio session, or the microphone
   going away (headphones unplugged: route change `oldDeviceUnavailable`) ends the current part
   cleanly, keeps it, and leaves the recorder paused with "Interrupted" and a resume button. The

@@ -211,6 +211,103 @@ extension DebugAudio {
               + "playable \(playable.map(f)) s, saved \(saved), format \(loaded?.formatVersion ?? 0), left pending \(left)")
     }
 
+    /// `-debugUI audioLowSpace`: with the free space injected below 500 MB a
+    /// recording doesn't start; dropping below it while recording stops
+    /// cleanly with a message and keeps what was recorded.
+    static func runLowSpace(document: NoteDocument, audio: NoteAudio) async {
+        try? await Task.sleep(for: .milliseconds(1500))
+        useTone(audio)
+        var problems: [String] = []
+        let before = document.recordings.count
+        let id = document.note.id
+        func pending() -> Int { PendingRecordings.all().filter { $0.noteID == id }.count }
+        audio.recorder.freeSpace = { 400_000_000 }
+        audio.recorder.startSession()
+        let refused = audio.recorder.state == .idle && audio.recorder.problem != nil && pending() == 0
+        if !refused { problems.append("started with 400 MB free") }
+        audio.recorder.problem = nil
+        audio.recorder.freeSpace = { 2_000_000_000 }
+        audio.recorder.startSession()
+        try? await Task.sleep(for: .milliseconds(1500))
+        let started = audio.recorder.state == .recording
+        audio.recorder.freeSpace = { 400_000_000 }
+        await waitFor({ audio.recorder.state == .idle }, seconds: 3)
+        let stopped = audio.recorder.state == .idle && audio.recorder.problem != nil
+        await waitFor { document.recordings.count == before + 1 }
+        let kept = document.recordings.count == before + 1 ? document.recordings.last?.duration ?? 0 : 0
+        if !started || !stopped { problems.append("started \(started) stopped \(stopped)") }
+        if kept < 1.4 || kept > 3 { problems.append("kept \(f(kept)) s") }
+        if pending() != 0 { problems.append("\(pending()) left pending") }
+        audio.recorder.problem = nil
+        print("[OpenInk] audio low space \(problems.isEmpty ? "PASS" : "FAIL"): refused at start \(refused), stopped while recording \(stopped), kept \(f(kept)) s"
+              + (problems.isEmpty ? "" : " — " + problems.joined(separator: "; ")))
+    }
+
+    /// `-debugAudioOrphans` (with `-sampleLibrary`): three pending parts —
+    /// two days old for an existing note, one for a deleted note, and a
+    /// fresh one — then the launch sweep: the first is attached to its note on
+    /// disk (and kept until a later sweep sees the note still lists it), the
+    /// second becomes a "복구된 녹음" note, the third is left alone.
+    static func runOrphans(_ library: Library) async {
+        try? await Task.sleep(for: .milliseconds(1000))
+        guard let target = library.notes.first(where: { $0.kind == .infinite }) ?? library.notes.first else {
+            print("[OpenInk] audio orphans FAIL: no note")
+            return
+        }
+        let now = Date()
+        func make(_ noteID: UUID, start: Date) -> PendingRecording? {
+            let pending = PendingRecording(id: UUID(), noteID: noteID, start: start)
+            guard let url = try? PendingRecordings.begin(pending), let sink = try? ToneSink(url: url) else { return nil }
+            sink.write(seconds: 2)
+            sink.stop()
+            return pending
+        }
+        guard let old = make(target.id, start: now.addingTimeInterval(-2 * 86_400)),
+              let lost = make(UUID(), start: now.addingTimeInterval(-3_600)),
+              let fresh = make(target.id, start: now.addingTimeInterval(-60)) else {
+            print("[OpenInk] audio orphans FAIL: couldn't write pending parts")
+            return
+        }
+        var problems: [String] = []
+        let first = await PendingRecovery.sweep(library, now: now)
+        let store = library.store
+        let note = try? store.load(target.id)
+        let attached = note?.recordings.first { $0.id == old.id }
+        let attachedPath = store.attachmentURL(Recording.fileNames(for: old.id).audio, of: target.id).path(percentEncoded: false)
+        let attachedFile = FileManager.default.fileExists(atPath: attachedPath)
+        let stillPending = PendingRecordings.all()
+        let oldKept = stillPending.first { $0.id == old.id }?.attachedAt != nil
+        if first.attached != [old.id] || attached == nil || abs((attached?.duration ?? 0) - 2) > 0.05 || !attachedFile || note?.formatVersion != 8 {
+            problems.append("attach \(first.attached.count) duration \(attached?.duration ?? -1) file \(attachedFile) format \(note?.formatVersion ?? 0)")
+        }
+        if !oldKept { problems.append("attached part not kept") }
+        let made = first.newNotes.first.flatMap { try? store.load($0) }
+        var madeFile = false
+        if let made, let file = made.recordings.first?.file {
+            madeFile = FileManager.default.fileExists(atPath: store.attachmentURL(file, of: made.id).path(percentEncoded: false))
+        }
+        let listed = made.map { m in library.notes.contains { $0.id == m.id } } ?? false
+        let title = made?.title ?? "-"
+        let titled = title.hasPrefix("복구된 녹음") || title.hasPrefix("Recovered Recording")
+        if first.newNotes.count != 1 || made?.recordings.first?.id != lost.id || !madeFile || !listed || !titled {
+            problems.append("new note \(title) file \(madeFile) listed \(listed)")
+        }
+        if stillPending.contains(where: { $0.id == lost.id }) { problems.append("lost part still pending") }
+        let freshLeft = stillPending.contains { $0.id == fresh.id && $0.attachedAt == nil }
+        if !freshLeft { problems.append("fresh part touched") }
+        // An hour later the note still lists the attached part: it's removed.
+        let second = await PendingRecovery.sweep(library, now: now.addingTimeInterval(PendingRecovery.keepAfterAttaching + 1))
+        if second.removed != [old.id] || PendingRecordings.all().contains(where: { $0.id == old.id }) {
+            problems.append("second sweep removed \(second.removed.count)")
+        }
+        let listedTimes = (try? store.load(target.id))?.recordings.filter { $0.id == old.id }.count ?? 0
+        if listedTimes != 1 { problems.append("listed \(listedTimes)×") }
+        PendingRecordings.remove(fresh.id)
+        print("[OpenInk] audio orphans \(problems.isEmpty ? "PASS" : "FAIL"): attached \(first.attached.count) (\(f(attached?.duration ?? 0)) s, format \(note?.formatVersion ?? 0)), "
+              + "new note '\(title)', fresh left \(freshLeft), removed after an hour \(second.removed.count)"
+              + (problems.isEmpty ? "" : " — " + problems.joined(separator: "; ")))
+    }
+
     /// `-debugUI audioOverlay` (with `-debugStress <count> -debugOpen "스트레스 <count>"`):
     /// dates the stress strokes across a 30 s synthetic recording, then
     /// measures panning without and with playback, and the overlay's work.
@@ -262,7 +359,12 @@ extension DebugAudio {
             return String(format: "avg %.1f max %.1f ms ×%d", values.reduce(0, +) / Double(values.count), values.max() ?? 0, values.count)
         }
         print("[OpenInk] audio overlay: \(count) strokes; pan without playback \(baseline); while playing \(playing)")
-        print("[OpenInk] audio overlay work: sync \(stats(audio.syncTimes)), render \(stats(layer?.renderTimes ?? []))")
+        let playingSync = stats(audio.syncTimes)
+        // Following the playhead when no stroke crossed it: two binary searches.
+        audio.syncTimes = []
+        for _ in 0..<20 { audio.syncInk() }
+        print("[OpenInk] audio overlay work: sync while playing \(playingSync), sync with nothing crossed \(stats(audio.syncTimes)), "
+              + "render (off main) \(stats(layer?.renderTimes ?? []))")
     }
 }
 #endif

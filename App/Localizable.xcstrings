@@ -2,6 +2,36 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "복구된 녹음 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recovered Recording %@"
+          }
+        }
+      }
+    },
+    "저장 공간이 부족해 녹음할 수 없습니다. 500MB 이상 비워 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There isn't enough storage to record. Free up at least 500 MB."
+          }
+        }
+      }
+    },
+    "저장 공간이 부족해 녹음을 멈췄습니다. 그때까지 녹음된 부분은 노트에 저장됩니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording stopped because storage is almost full. What was recorded until then is saved in the note."
+          }
+        }
+      }
+    },
     "중단됨": {
       "localizations": {
         "en": {

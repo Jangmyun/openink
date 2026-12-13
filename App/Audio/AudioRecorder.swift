@@ -57,6 +57,19 @@ final class AudioRecorder {
     @ObservationIgnored var onFinish: (PendingRecording) -> Void = { _ in }
     /// Makes the sink for a part writing to a URL; the microphone unless a debug check swaps it.
     @ObservationIgnored var makeSink: (URL) throws -> any RecordingSink = { try MicrophoneSink(url: $0) }
+    /// Free bytes on the device (a debug check injects a value).
+    @ObservationIgnored var freeSpace: () -> Int64? = { AudioRecorder.availableBytes() }
+    /// Recording PCM takes about 230 MB an hour before it is encoded: stop
+    /// with room to spare for the encoded copy and the rest of the app.
+    static let minimumFreeBytes: Int64 = 500_000_000
+
+    static func availableBytes() -> Int64? {
+        let values = try? URL.documentsDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return values?.volumeAvailableCapacityForImportantUsage
+    }
+
+    private var hasRoom: Bool { (freeSpace() ?? .max) >= Self.minimumFreeBytes }
+
     /// Marks pending parts as written by a debug run.
     @ObservationIgnored var debugParts = false
 
@@ -153,6 +166,10 @@ final class AudioRecorder {
 
     private func beginPart() {
         guard let noteID else { return }
+        guard hasRoom else {
+            problem = String(localized: "저장 공간이 부족해 녹음할 수 없습니다. 500MB 이상 비워 주세요.")
+            return
+        }
         let pending = PendingRecording(id: UUID(), noteID: noteID, start: Date(), debugOrphan: debugParts ? true : nil)
         do {
             let url = try PendingRecordings.begin(pending)
@@ -160,6 +177,7 @@ final class AudioRecorder {
             guard try sink.record() else { throw CocoaError(.fileWriteUnknown) }
             self.sink = sink
             part = pending
+            PendingRecordings.recording.insert(pending.id)
             state = .recording
             startTicking()
         } catch {
@@ -175,6 +193,7 @@ final class AudioRecorder {
         sink.stop()
         self.sink = nil
         self.part = nil
+        PendingRecordings.recording.remove(part.id)
         recordedBefore += duration
         elapsed = recordedBefore
         // A tap on record then stop right away leaves nothing worth keeping.
@@ -188,9 +207,17 @@ final class AudioRecorder {
     private func startTicking() {
         ticker?.cancel()
         ticker = Task { [weak self] in
+            var ticks = 0
             while !Task.isCancelled {
                 guard let self else { return }
                 if let sink = self.sink { self.elapsed = self.recordedBefore + sink.currentTime }
+                // Once a second: stop cleanly before the disk fills up.
+                ticks += 1
+                if ticks % 4 == 0, self.state == .recording, !self.hasRoom {
+                    self.stop()
+                    self.problem = String(localized: "저장 공간이 부족해 녹음을 멈췄습니다. 그때까지 녹음된 부분은 노트에 저장됩니다.")
+                    return
+                }
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
