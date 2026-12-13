@@ -31,7 +31,8 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Stamps**: tap 👍 ❤️ ⭐️ ✅ ❓ ❗️ 🔥 💡 onto a note to mark it, tap again to take one off.
 - **Lasso**: circle ink, pictures, text boxes and tables to select them, then drag the box to move it, its corner to
   resize it or its top handle to turn ink;
-  tap it for cut, copy, duplicate and delete.
+  tap it for cut, copy, duplicate and delete, or **Convert to Text**: the handwriting is read on the device (Vision, in the
+  device's languages or one picked in Settings), kept in its written lines, and shown for fixing before Copy or Share.
 - **Draw and hold** to turn a rough line, circle, rectangle or triangle into a clean shape.
 - **Apple Pencil** double-tap and squeeze (quick palette), two-finger tap undo, three-finger redo.
 - **Movable tool bar**: dock it to any edge or let it float; touch and hold it to choose and reorder its items.

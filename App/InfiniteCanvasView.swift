@@ -147,6 +147,11 @@ struct InfiniteCanvasView: UIViewRepresentable {
             tools.select(.lasso)
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugSelectVisible() }
         }
+        if DebugLaunch.ui == "inkToText" || DebugLaunch.ui == "inkToTextSheet" {
+            tools.select(.lasso)
+            let sheet = DebugLaunch.ui == "inkToTextSheet"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugInkToText(openSheet: sheet) }
+        }
         if DebugLaunch.ui == "lassoStyle" {
             tools.select(.lasso)
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugRunStyle() }

@@ -74,7 +74,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `NoteWorkspace.swift` | Open notes: the tab strip and the one or two editor panes |
 | `InfiniteCanvasView.swift` | Canvas layers, gestures (finger taps, shape snapping, long-press on photos, touch-and-hold paste), keyboard avoidance |
 | `InkBridge.swift` | `PKDrawing` ⇄ `InkContent` |
-| `Tools/` | The tool bar (`ToolBarView`, `EditorToolbarHost`), tool state (`ToolController`, `ToolSettings`), color editing, favorite pens, shape snapping, paste on the canvas (`CanvasPaste`: edit menu and ⌘V) |
+| `Tools/` | The tool bar (`ToolBarView`, `EditorToolbarHost`), tool state (`ToolController`, `ToolSettings`), color editing, favorite pens, shape snapping, paste on the canvas (`CanvasPaste`: edit menu and ⌘V), lasso Convert to Text (`InkToText`: Vision band by band, lines and languages from Core `TextLayout` / `RecognitionLanguages`) |
 | `Paper/` | Paper rendering (Metal `PaperMetalView` and `PaperShader`, CPU `PaperRenderer`), PDF page tiles, PDF outline, paper settings |
 | `Sync/` | iCloud library location and first-run move (`CloudStorage`), download and conflict handling (`CloudSync`) |
 | `Images/` | Photo layer, selection with the rotation handle and export drawing (`CanvasImages`), photo editor (`ImageEditorView`, crop/opacity/border/corners, 0028), text boxes (`CanvasTexts`), frames (`CanvasFrames`), excerpt and frame overlay |

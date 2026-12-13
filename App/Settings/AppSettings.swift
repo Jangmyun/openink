@@ -18,6 +18,11 @@ final class AppSettings {
     var fingerTapUndo: Bool {
         didSet { defaults.set(fingerTapUndo, forKey: "fingerTapUndo") }
     }
+    /// The language "Convert to Text" reads lassoed ink in, as a Vision
+    /// identifier; "" follows the device's preferred languages.
+    var textRecognitionLanguage: String {
+        didSet { defaults.set(textRecognitionLanguage, forKey: "textRecognitionLanguage") }
+    }
 
     @ObservationIgnored private let defaults = UserDefaults.standard
 
@@ -26,5 +31,6 @@ final class AppSettings {
         fingerDrawing = defaults.bool(forKey: "fingerDrawing")
         shapeSnapping = defaults.bool(forKey: "shapeSnapping")
         fingerTapUndo = defaults.bool(forKey: "fingerTapUndo")
+        textRecognitionLanguage = defaults.string(forKey: "textRecognitionLanguage") ?? ""
     }
 }

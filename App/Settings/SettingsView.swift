@@ -33,6 +33,14 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    RecognitionLanguagePicker(choice: $settings.textRecognitionLanguage)
+                } header: {
+                    Text("손글씨 인식")
+                } footer: {
+                    Text(recognitionFooter)
+                }
+
+                Section {
                     Label {
                         Text(library.isCloud ? String(localized: "iCloud Drive에 저장하고 다른 기기와 동기화합니다") : String(localized: "이 기기에만 저장합니다"))
                     } icon: {
@@ -116,6 +124,18 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    /// What "Convert to Text" reads in with the current choice, and what it can't read.
+    private var recognitionFooter: String {
+        let resolution = InkTextRecognizer.resolution(choice: settings.textRecognitionLanguage)
+        let names = resolution.languages.map(InkTextRecognizer.name(of:)).formatted(.list(type: .and))
+        var footer = String(localized: "올가미로 고른 글씨를 텍스트로 바꿀 때 읽는 언어: \(names). 인식은 기기 안에서만 합니다.")
+        if !resolution.unsupported.isEmpty {
+            let missing = resolution.unsupported.map(InkTextRecognizer.name(of:)).formatted(.list(type: .and))
+            footer += " " + String(localized: "\(missing) 글씨는 인식할 수 없습니다.")
+        }
+        return footer
     }
 
     private var version: String {
