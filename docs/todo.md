@@ -21,7 +21,7 @@ last_verified: 2026-12-05
 - [ ] With the pen, a finger tap on a sticky note, stamp or other block opens its editor and also PencilKit's repeated-tap menu (Select All, Insert Space) when the spot was tapped just before
 
 ### Repository
-- [ ] GitHub settings: turn on private vulnerability reporting; confirm the first CI run (macos-26 runner)
+- [x] GitHub settings: private vulnerability reporting on (2026-12-13); CI green on the macos-26 runner (2026-12-13). The app build had failed since stroke texture values: the runner's default Xcode 26.6 lacks iOS 27's `lateralJitter`; CI now picks the newest Xcode and that API is compiled only by Swift 6.4+
 
 ### Check by hand on a device
 - [ ] Tool bar: tap the selected pen for pen types; touch and hold the bar (also on a button) for the editor; hide, show and reorder items, including on a vertical and a floating bar

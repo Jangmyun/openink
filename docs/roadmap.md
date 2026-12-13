@@ -64,7 +64,7 @@ Gate: writing latency validated in a beta
 ### Open source
 - ✅ Contributing guide, issue and PR templates, code of conduct, security policy
 - ✅ AGENTS.md and decision records (shared rules for people and AI agents)
-- 🚧 CI (Core tests, app build), GitHub labels
+- ✅ CI (Core tests, app build), GitHub labels, private vulnerability reporting
 
 ### Languages
 - ✅ Korean and English UI (String Catalog)
