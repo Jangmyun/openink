@@ -84,7 +84,10 @@ extension PKStroke {
 extension PKStrokePoint {
     /// Lateral jitter exists from iOS 27 on.
     var lateralJitterIfAvailable: Double? {
+        // Built with the iOS 27 SDK (Swift 6.4) only; older Xcodes, such as CI's, don't know it.
+        #if compiler(>=6.4)
         if #available(iOS 27.0, *) { return lateralJitter }
+        #endif
         return nil
     }
 
@@ -100,11 +103,13 @@ extension PKStrokePoint {
             return PKStrokePoint(location: location, timeOffset: timeOffset, size: size, opacity: opacity,
                                  force: force, azimuth: azimuth, altitude: altitude, secondaryScale: secondaryScale)
         }
+        #if compiler(>=6.4)
         if #available(iOS 27.0, *), let lateralJitter {
             return PKStrokePoint(location: location, timeOffset: timeOffset, size: size, opacity: opacity, force: force,
                                  azimuth: azimuth, altitude: altitude, secondaryScale: secondaryScale,
                                  threshold: threshold, lateralJitter: lateralJitter)
         }
+        #endif
         return PKStrokePoint(location: location, timeOffset: timeOffset, size: size, opacity: opacity, force: force,
                              azimuth: azimuth, altitude: altitude, secondaryScale: secondaryScale, threshold: threshold)
     }
