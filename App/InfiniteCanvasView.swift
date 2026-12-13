@@ -128,6 +128,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
             // Everything on screen selected, for a touch test that drags the box.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugSelectVisible() }
         }
+        if DebugLaunch.ui == "lassoBench" {
+            tools.select(.lasso)
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                await context.coordinator.lasso.debugBench()
+            }
+        }
         if DebugLaunch.ui == "lassoSelect" {
             // What's on screen selected with the lasso, for touch tests of its box and menu.
             tools.select(.lasso)

@@ -186,15 +186,26 @@ final class LassoController {
         let before = canvas.drawing
         let scale = min(canvas.zoomScale * (canvas.window?.screen.scale ?? 2), 4)
         var image = UIImage()
+        #if DEBUG
+        var mark = CACurrentMediaTime()
+        #endif
         canvas.traitCollection.performAsCurrent {
             image = PKDrawing(strokes: selectedStrokes).image(from: rect, scale: scale)
         }
+        #if DEBUG
+        debugTimes["lift image \(Int(rect.width * scale))x\(Int(rect.height * scale))"] = CACurrentMediaTime() - mark
+        mark = CACurrentMediaTime()
+        #endif
         lifted = before
-        var without = before
-        for index in selection.sorted(by: >) where without.strokes.indices.contains(index) {
-            without.strokes.remove(at: index)
-        }
+        let without = Self.editing(before, at: selection) { _ in nil }
+        #if DEBUG
+        debugTimes["lift remove"] = CACurrentMediaTime() - mark
+        mark = CACurrentMediaTime()
+        #endif
         canvas.drawing = without
+        #if DEBUG
+        debugTimes["lift set drawing"] = CACurrentMediaTime() - mark
+        #endif
         // The picture shows once the canvas has drawn the strokes away, so
         // they're never on screen twice (bold) for a frame.
         whenRendered { [weak self] in self?.view?.revealPreview() }
@@ -206,13 +217,19 @@ final class LassoController {
     private func whenRendered(_ action: @escaping () -> Void) {
         afterRender = action
         // In case no rendering pass comes (nothing visible changed).
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.canvasDidRender() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.canvasDidRender(byCanvas: false) }
     }
 
     private var afterRender: (() -> Void)?
 
     /// Called by the canvas delegate when PencilKit finished drawing.
-    func canvasDidRender() {
+    func canvasDidRender(byCanvas: Bool = true) {
+        #if DEBUG
+        if byCanvas, let probe = renderProbe {
+            renderProbe = nil
+            probe()
+        }
+        #endif
         let action = afterRender
         afterRender = nil
         action?()
@@ -222,13 +239,13 @@ final class LassoController {
     private func drop(_ transform: CGAffineTransform) {
         guard let canvas else { return }
         if let before = lifted {
-            var after = before
-            for index in selection where after.strokes.indices.contains(index) {
-                after.strokes[index] = Self.transformed(after.strokes[index], by: transform)
-            }
+            let after = Self.editing(before, at: selection) { Self.transformed($0, by: transform) }
             // Straight from the lifted drawing to the moved one (one undoable step);
             // going back to `before` first made the strokes jump for a frame.
             lifted = nil
+            #if DEBUG
+            let mark = CACurrentMediaTime()
+            #endif
             if transform.isIdentity {
                 isChangingCanvas = true
                 canvas.drawing = before
@@ -236,6 +253,9 @@ final class LassoController {
             } else {
                 commit(after, before)
             }
+            #if DEBUG
+            debugTimes["drop commit"] = CACurrentMediaTime() - mark
+            #endif
         }
         // Objects: in the same touch, so the same undo step. Their layers show
         // the new places when the note updates them.
@@ -258,6 +278,27 @@ final class LassoController {
         whenRendered { [weak self] in self?.view?.clearPreview() }
     }
 
+    /// `drawing` with each stroke at `indices` changed, or removed where
+    /// `change` gives nil. `PKDrawing.strokes` copies every stroke each time
+    /// it's read or written, so it's read and written once here: editing it
+    /// stroke by stroke took seconds for a lasso of a thousand strokes.
+    static func editing(_ drawing: PKDrawing, at indices: [Int], _ change: (PKStroke) -> PKStroke?) -> PKDrawing {
+        let picked = Set(indices)
+        var strokes: [PKStroke] = []
+        let all = drawing.strokes
+        strokes.reserveCapacity(all.count)
+        for (index, stroke) in all.enumerated() {
+            if picked.contains(index) {
+                if let changed = change(stroke) { strokes.append(changed) }
+            } else {
+                strokes.append(stroke)
+            }
+        }
+        var result = drawing
+        result.strokes = strokes
+        return result
+    }
+
     /// A new stroke rather than a copy with a new transform: the canvas skips
     /// redrawing a stroke it has already drawn.
     static func transformed(_ stroke: PKStroke, by transform: CGAffineTransform) -> PKStroke {
@@ -266,6 +307,61 @@ final class LassoController {
     }
 
     #if DEBUG
+    var debugTimes: [String: CFTimeInterval] = [:]
+
+    /// `-debugUI lassoBench` (with a `-debugStress` note): lassoes what's on
+    /// screen, drags it through the box like a finger, and logs how long each
+    /// step blocks the main thread and how long PencilKit takes to draw it.
+    func debugBench() async {
+        guard let canvas, let view else { return }
+        let total = canvas.drawing.strokes.count
+        var mark = CACurrentMediaTime()
+        debugSelectVisible()
+        let selectTime = CACurrentMediaTime() - mark
+        guard let rect = bounds() else { return print("[OpenInk] lasso bench: nothing selected") }
+        let start = CGPoint(x: (rect.midX * canvas.zoomScale) - canvas.contentOffset.x,
+                            y: (rect.midY * canvas.zoomScale) - canvas.contentOffset.y)
+        debugTimes = [:]
+        view.began(at: start)
+        mark = CACurrentMediaTime()
+        view.moved(to: CGPoint(x: start.x + 10, y: start.y))
+        let liftTime = CACurrentMediaTime() - mark
+        var rendered = false
+        let renderStart = CACurrentMediaTime()
+        whenRenderedProbe { rendered = true }
+        while !rendered, CACurrentMediaTime() - renderStart < 10 { try? await Task.sleep(for: .milliseconds(4)) }
+        let liftRender = CACurrentMediaTime() - renderStart
+        var moves: [CFTimeInterval] = []
+        for step in 1...30 {
+            mark = CACurrentMediaTime()
+            view.moved(to: CGPoint(x: start.x + 10 + CGFloat(step) * 4, y: start.y + CGFloat(step) * 2))
+            moves.append(CACurrentMediaTime() - mark)
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+        mark = CACurrentMediaTime()
+        view.ended()
+        let dropTime = CACurrentMediaTime() - mark
+        rendered = false
+        let dropStart = CACurrentMediaTime()
+        whenRenderedProbe { rendered = true }
+        while !rendered, CACurrentMediaTime() - dropStart < 10 { try? await Task.sleep(for: .milliseconds(4)) }
+        let dropRender = CACurrentMediaTime() - dropStart
+        func ms(_ t: CFTimeInterval) -> String { String(format: "%.0f ms", t * 1000) }
+        print("[OpenInk] lasso bench: \(selection.count) of \(total) strokes, select \(ms(selectTime))")
+        print("[OpenInk] lasso bench: lift (main thread) \(ms(liftTime)) = \(debugTimes.sorted { $0.key < $1.key }.map { "\($0.key) \(ms($0.value))" }.joined(separator: ", "))")
+        print("[OpenInk] lasso bench: lift → strokes drawn away \(ms(liftRender))")
+        print("[OpenInk] lasso bench: move per frame max \(ms(moves.max() ?? 0)), avg \(ms(moves.reduce(0, +) / Double(moves.count)))")
+        print("[OpenInk] lasso bench: drop (main thread) \(ms(dropTime)), drop → strokes drawn \(ms(dropRender))")
+        canvas.undoManager?.undo()
+    }
+
+    /// Like `whenRendered`, without the 0.3 s fallback (to time PencilKit itself).
+    private func whenRenderedProbe(_ action: @escaping () -> Void) {
+        renderProbe = action
+    }
+
+    private var renderProbe: (() -> Void)?
+
     /// `-debugUI lasso`: lassoes the first strokes of the note,
     /// moves and enlarges them, then undoes; logs `lasso PASS/FAIL`.
     func debugRun() {
@@ -318,7 +414,7 @@ final class LassoController {
         restyle(type: .fountainPen)
         restyle(color: "#D7263DFF")
         restyle(width: 6)
-        let changed = selection.map { canvas.drawing.strokes[$0] }.filter(InkRestyle.canRestyle)
+        let changed = selectedStrokes.filter(InkRestyle.canRestyle)
         let typed = changed.allSatisfy { $0.ink.inkType == .fountainPen }
         let colored = changed.allSatisfy { $0.ink.color.hexRGBA == "#D7263DFF" }
         let widths = changed.map(InkRestyle.width(of:))
@@ -410,9 +506,8 @@ final class LassoController {
     func restyle(type: InkTool? = nil, color: String? = nil, width: CGFloat? = nil) {
         guard let canvas, !selection.isEmpty, lifted == nil else { return }
         let before = canvas.drawing
-        var after = before
-        for index in selection where after.strokes.indices.contains(index) {
-            after.strokes[index] = InkRestyle.restyled(after.strokes[index], type: type, color: color, width: width)
+        let after = Self.editing(before, at: selection) {
+            InkRestyle.restyled($0, type: type, color: color, width: width)
         }
         commit(after, before)
         view?.settle(at: bounds())
@@ -453,10 +548,7 @@ final class LassoController {
         let removedObjects = objects
         if !selection.isEmpty {
             let before = canvas.drawing
-            var after = before
-            for index in selection.sorted(by: >) where after.strokes.indices.contains(index) {
-                after.strokes.remove(at: index)
-            }
+            let after = Self.editing(before, at: selection) { _ in nil }
             selection = []
             commit(after, before)
         }
