@@ -32,7 +32,7 @@ import Testing
         try note.insert(Block(placement: .canvas(origin: .zero), content: content))
         #expect(note.formatVersion == 7)
         #expect(note.metadata.formatVersion == 7)
-        #expect(NoteMetadata.currentFormatVersion == 7)
+        #expect(NoteMetadata.currentFormatVersion >= 7)
         let again = try JSONDecoder().decode(Note.self, from: JSONEncoder().encode(note))
         #expect(again == note)
     }

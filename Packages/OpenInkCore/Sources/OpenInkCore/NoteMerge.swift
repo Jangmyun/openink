@@ -127,15 +127,24 @@ public enum NoteMerge {
         return result
     }
 
-    /// Local order first, then children only remote has.
+    /// Local order, with each child only remote has inserted right after the
+    /// child that precedes it on the remote side (at the start when it has none),
+    /// so a paragraph added on another device lands where it was typed (0033).
     static func mergeChildren(_ local: [BlockID], _ remote: [BlockID]) -> [BlockID] {
-        let known = Set(local)
-        return local + remote.filter { !known.contains($0) }
+        var result = local
+        var known = Set(local)
+        for (index, id) in remote.enumerated() where !known.contains(id) {
+            let previous = remote[..<index].last { known.contains($0) }
+            let at = previous.flatMap { result.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+            result.insert(id, at: at)
+            known.insert(id)
+        }
+        return result
     }
 
     private static func isCopyable(_ content: BlockContent) -> Bool {
         switch content {
-        case .textBox, .image, .text, .table, .math, .graph, .chart, .diagram, .sticky, .tape, .stamp: true
+        case .textBox, .image, .text, .textBlock, .table, .math, .graph, .chart, .diagram, .sticky, .tape, .stamp: true
         case .ink, .frame, .unknown: false
         }
     }
