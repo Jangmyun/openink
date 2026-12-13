@@ -21,6 +21,9 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     /// Library folder, `nil` for the top level.
     public var folderID: UUID?
     public var isFavorite: Bool
+    /// Place in its folder's manual order (decision 0030); nil until the
+    /// user arranges the folder. Library metadata, not note content.
+    public var rank: Double?
     /// Handwriting read from the note's ink, for search. `nil` until recognized.
     public var recognizedText: String?
     /// For a page note, the handwriting on each page (empty for a page
@@ -59,6 +62,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         self.paper = paper
         self.folderID = folderID
         self.isFavorite = isFavorite
+        self.rank = nil
         self.recognizedText = nil
         self.recognizedPages = nil
         self.pageSize = nil
@@ -74,7 +78,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, kind, paper, folderID, isFavorite, recognizedText, recognizedPages, pageSize, pdfFile, pdfText, pdfPages, bookmarks, tags, createdAt, updatedAt, rootID, blocks
+        case id, title, kind, paper, folderID, isFavorite, rank, recognizedText, recognizedPages, pageSize, pdfFile, pdfText, pdfPages, bookmarks, tags, createdAt, updatedAt, rootID, blocks
     }
 
     /// Fields added after format version 1 shipped are decoded with defaults.
@@ -92,6 +96,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
             rootID: try c.decode(BlockID.self, forKey: .rootID),
             blocks: try c.decode([BlockID: Block].self, forKey: .blocks)
         )
+        rank = (try? c.decodeIfPresent(Double.self, forKey: .rank)) ?? nil
         recognizedText = try c.decodeIfPresent(String.self, forKey: .recognizedText)
         recognizedPages = try c.decodeIfPresent([String].self, forKey: .recognizedPages)
         pageSize = try c.decodeIfPresent(Size.self, forKey: .pageSize)
@@ -182,6 +187,8 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     public var paper: PaperStyle?
     public var folderID: UUID?
     public var isFavorite: Bool
+    /// Place in its folder's manual order (decision 0030), written only when set.
+    public var rank: Double?
     public var recognizedText: String?
     public var pdfText: String?
     public var tags: [String]
@@ -189,7 +196,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     public var updatedAt: Date
 
     public init(formatVersion: Int, id: UUID, title: String, kind: NoteKind, paper: PaperStyle?,
-                folderID: UUID?, isFavorite: Bool, recognizedText: String? = nil, pdfText: String? = nil,
+                folderID: UUID?, isFavorite: Bool, rank: Double? = nil, recognizedText: String? = nil, pdfText: String? = nil,
                 tags: [String] = [], createdAt: Date, updatedAt: Date) {
         self.formatVersion = formatVersion
         self.id = id
@@ -198,6 +205,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
         self.paper = paper
         self.folderID = folderID
         self.isFavorite = isFavorite
+        self.rank = rank
         self.recognizedText = recognizedText
         self.pdfText = pdfText
         self.tags = tags
@@ -206,7 +214,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, id, title, kind, paper, folderID, isFavorite, recognizedText, pdfText, tags, createdAt, updatedAt
+        case formatVersion, id, title, kind, paper, folderID, isFavorite, rank, recognizedText, pdfText, tags, createdAt, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -219,6 +227,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
             paper: try c.decodeIfPresent(PaperStyle.self, forKey: .paper),
             folderID: try c.decodeIfPresent(UUID.self, forKey: .folderID),
             isFavorite: try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false,
+            rank: (try? c.decodeIfPresent(Double.self, forKey: .rank)) ?? nil,
             recognizedText: try c.decodeIfPresent(String.self, forKey: .recognizedText),
             pdfText: try c.decodeIfPresent(String.self, forKey: .pdfText),
             tags: try c.decodeIfPresent([String].self, forKey: .tags) ?? [],
@@ -231,7 +240,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
 extension Note {
     public var metadata: NoteMetadata {
         NoteMetadata(formatVersion: formatVersion, id: id, title: title, kind: kind, paper: paper,
-                     folderID: folderID, isFavorite: isFavorite, recognizedText: recognizedText, pdfText: pdfText,
+                     folderID: folderID, isFavorite: isFavorite, rank: rank, recognizedText: recognizedText, pdfText: pdfText,
                      tags: tags, createdAt: createdAt, updatedAt: updatedAt)
     }
 }

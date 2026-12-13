@@ -4,8 +4,9 @@ import Foundation
 /// folder with `Note.folderID`.
 ///
 /// `color` and `icon` (decision 0029, folder colors and icons)
-/// are written only when set, so a folder without them encodes exactly as
-/// before they existed, and older `folders.json` files read unchanged.
+/// and `rank` (decision 0030, manual order) are written only when set, so a
+/// folder without them encodes exactly as before they existed, and older
+/// `folders.json` files read unchanged.
 public struct Folder: Codable, Hashable, Sendable, Identifiable {
     public let id: UUID
     public var name: String
@@ -15,19 +16,23 @@ public struct Folder: Codable, Hashable, Sendable, Identifiable {
     public var color: String?
     /// A symbol or emoji shown instead of the folder symbol.
     public var icon: LibraryIcon?
+    /// Place in its location's manual order (a fractional index, smaller
+    /// first); nil until the user arranges the location (`LibraryRank`).
+    public var rank: Double?
 
     public init(id: UUID = UUID(), name: String, parentID: UUID? = nil, createdAt: Date = Date(),
-                color: String? = nil, icon: LibraryIcon? = nil) {
+                color: String? = nil, icon: LibraryIcon? = nil, rank: Double? = nil) {
         self.id = id
         self.name = name
         self.parentID = parentID
         self.createdAt = createdAt
         self.color = color
         self.icon = icon
+        self.rank = rank
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, parentID, createdAt, color, icon
+        case id, name, parentID, createdAt, color, icon, rank
     }
 
     public init(from decoder: any Decoder) throws {
@@ -40,6 +45,7 @@ public struct Folder: Codable, Hashable, Sendable, Identifiable {
         // newer app) is dropped rather than failing the whole folder list.
         color = (try? container.decodeIfPresent(String.self, forKey: .color)) ?? nil
         icon = (try? container.decodeIfPresent(LibraryIcon.self, forKey: .icon)) ?? nil
+        rank = (try? container.decodeIfPresent(Double.self, forKey: .rank)) ?? nil
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -50,6 +56,7 @@ public struct Folder: Codable, Hashable, Sendable, Identifiable {
         try container.encode(createdAt, forKey: .createdAt)
         try container.encodeIfPresent(color, forKey: .color)
         try container.encodeIfPresent(icon, forKey: .icon)
+        try container.encodeIfPresent(rank, forKey: .rank)
     }
 }
 

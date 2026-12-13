@@ -36,6 +36,7 @@ public enum NoteMerge {
         note.paper = pick(\.paper)
         note.folderID = pick(\.folderID)
         note.isFavorite = pick(\.isFavorite)
+        note.rank = pick(\.rank)
         note.pageSize = pick(\.pageSize)
         note.pdfFile = pick(\.pdfFile)
         note.pdfText = pick(\.pdfText)
