@@ -214,6 +214,10 @@ enum DebugFuzzAudio {
                 return false
             }
             configure()
+            if ProcessInfo.processInfo.arguments.contains("-debugFuzzVerbose"), let e = editor {
+                let disk = try? store.load(noteID)
+                print("[OpenInk] fuzz reopen step \(step): disk text \(disk?.transcriptText ?? "-") recs \(disk?.recordings.map { "\($0.id.uuidString.prefix(4)):\($0.transcriptFile != nil)" } ?? []) | doc text \(e.document.note.transcriptText ?? "-") dirty \(e.document.isDirtyForChecks) recs \(e.document.recordings.map { "\($0.id.uuidString.prefix(4)):\($0.transcriptFile != nil)" })")
+            }
             sessionParts = []
             lastElapsed = 0
             // Let the editor's recovery run.
@@ -667,7 +671,7 @@ enum DebugFuzzAudio {
                     if let disk = try? store.load(noteID) {
                         if disk.recordings != recordings { fail("disk recordings \(disk.recordings.count) vs \(recordings.count)") }
                         if (disk.formatVersion == 8) == disk.recordings.isEmpty { fail("format \(disk.formatVersion) with \(disk.recordings.count)") }
-                        if disk.transcriptText != document.note.transcriptText { fail("transcript text differs") }
+                        if disk.transcriptText != document.note.transcriptText { fail("transcript text on disk '\(disk.transcriptText ?? "-")' shown '\(document.note.transcriptText ?? "-")'") }
                         // Stroke dates (the ink ↔ time link) survive the save.
                         let saved = (isPages ? disk.pageInk.flatMap { $0 } : disk.canvasInk()).compactMap(\.createdAt).map(\.timeIntervalSinceReferenceDate).sorted()
                         let shown = (e.tools.canvas?.drawing.strokes ?? []).map(\.path.creationDate.timeIntervalSinceReferenceDate).sorted()
