@@ -24,12 +24,17 @@ enum DebugFuzzDocument {
         // Once per launch, though every window's library starts it.
         guard !started, let (seed, steps) = DebugLaunch.fuzzDocument else { return }
         started = true
+        FuzzWatchdog.start()
         var passed: [UInt64] = [], failed: [UInt64] = []
         for s in seed..<(seed + UInt64(max(DebugLaunch.fuzzSeeds, 1))) {
             let fuzz = DocumentFuzz(seed: s, steps: steps)
             if await fuzz.run() { passed.append(s) } else { failed.append(s) }
         }
+        FuzzWatchdog.stopped = true
         print("[OpenInk] fuzz document DONE \(passed.count) pass, \(failed.count) fail \(failed), steps \(steps), memory \(memoryMB()) MB")
+        // A throwaway run: quit, so the device is free again without waiting for a timeout.
+        try? await Task.sleep(for: .seconds(1))
+        exit(0)
     }
 
     static func memoryMB() -> Int {
@@ -43,6 +48,35 @@ enum DebugFuzzDocument {
 }
 
 private struct FuzzFailure: Error { let message: String }
+
+/// Prints where a run is stuck: when the main thread makes no progress for 20 s, the
+/// current phase and the main thread's stack (taken by a signal sent to it).
+final class FuzzWatchdog: @unchecked Sendable {
+    nonisolated(unsafe) static var phase = "start"
+    nonisolated(unsafe) static var beats = 0
+    nonisolated(unsafe) static var stopped = false
+    nonisolated(unsafe) private static var mainThread = pthread_self()
+
+    static func mark(_ text: String) { phase = text; beats += 1 }
+
+    @MainActor static func start() {
+        mainThread = pthread_self()
+        signal(SIGUSR1) { _ in
+            print("[OpenInk] fuzz watchdog main stack:\n" + Thread.callStackSymbols.prefix(40).joined(separator: "\n"))
+        }
+        Thread.detachNewThread {
+            var last = -1, stalled = 0
+            while !stopped {
+                Thread.sleep(forTimeInterval: 5)
+                if beats == last { stalled += 5 } else { stalled = 0; last = beats }
+                if stalled == 20 || stalled == 60 {
+                    print("[OpenInk] fuzz watchdog: no progress for \(stalled) s in \(phase)")
+                    pthread_kill(mainThread, SIGUSR1)
+                }
+            }
+        }
+    }
+}
 
 private struct SplitMix: RandomNumberGenerator {
     var state: UInt64
@@ -108,12 +142,20 @@ private final class DocumentFuzz {
                 step = s
                 op = pickOp()
                 stats[op, default: 0] += 1
-                if verbose { print("[OpenInk] fuzz step \(seed)/\(s) \(op) len \(textView.textStorage.length)") }
+                if verbose { print("[OpenInk] fuzz step \(seed)/\(s) \(op) len \(textView.textStorage.length) canUndo \(textView.undoManager?.canUndo == true)") }
                 if host?.viewIfLoaded?.window == nil { throw FuzzFailure(message: "editor left the window") }
-                let before = attachments()
+                FuzzWatchdog.mark("\(seed)/\(s) \(op) undo-all")
+                // (It first redoes what was undone last, which may delete strips again.)
                 if Self.breakers.contains(op) { try await finishSegment() }
+                let before = attachments()
+                FuzzWatchdog.mark("\(seed)/\(s) \(op) perform")
                 let effects = try await perform(op)
+                FuzzWatchdog.mark("\(seed)/\(s) \(op) check")
                 await settle()
+                if verbose {
+                    print("[OpenInk] fuzz state \(seed)/\(s) canUndo \(textView.undoManager?.canUndo == true) \(trace.last ?? "") view \(textView.textStorage.string.debugDescription) "
+                          + "items \(model.note.documentItems.map { describe($0) }.joined(separator: " ¦ "))")
+                }
                 try check(before: before, effects: effects, op: op)
                 if Self.breakers.contains(op) { startSegment() } else {
                     segmentOps += 1
@@ -188,7 +230,10 @@ private final class DocumentFuzz {
         for _ in 0..<100 where coordinator?.textView == nil { try? await Task.sleep(for: .milliseconds(20)) }
         guard let view = coordinator?.textView else { throw FuzzFailure(message: "editor never appeared: in window \(host?.viewIfLoaded?.window != nil)") }
         heldTextView = view
-        textView.becomeFirstResponder()
+        // Not first responder by default: with the system keyboard attached, driving marked
+        // text from here makes UIKit wait on the keyboard's task queue on the main thread
+        // (`UIKeyboardTaskQueue waitUntilAllTasksAreFinished`), which can hang the run.
+        if ProcessInfo.processInfo.arguments.contains("-debugFuzzKeyboard") { textView.becomeFirstResponder() }
         try? await Task.sleep(for: .milliseconds(100))
     }
 
@@ -265,8 +310,14 @@ private final class DocumentFuzz {
     func attachments() -> [BlockID: BlockContent] {
         var result: [BlockID: BlockContent] = [:]
         let storage = textView.textStorage
-        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
-            if let block = value as? DocumentBlockAttachment { result[block.blockID] = block.blockContent }
+        let string = storage.string as NSString
+        // Only a placeholder character holding the attachment is a strip; the attribute
+        // left on other characters is not.
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let block = value as? DocumentBlockAttachment else { return }
+            for index in range.location..<NSMaxRange(range) where string.character(at: index) == 0xFFFC {
+                result[block.blockID] = block.blockContent
+            }
         }
         return result
     }
@@ -290,6 +341,20 @@ private final class DocumentFuzz {
     }
 
     // MARK: Operations
+
+    /// Backspace as the keyboard sends it: the delegate is asked first (the text view only
+    /// asks it itself while it is first responder).
+    func deleteBackward() {
+        let range = textView.selectedRange
+        var target = range
+        if range.length == 0 {
+            guard range.location > 0 else { return }
+            target = (textView.textStorage.string as NSString).rangeOfComposedCharacterSequence(at: range.location - 1)
+        }
+        if !textView.isFirstResponder,
+           textView.delegate?.textView?(textView, shouldChangeTextIn: target, replacementText: "") == false { return }
+        textView.deleteBackward()
+    }
 
     func perform(_ op: String) async throws -> StepEffects {
         var effects = StepEffects()
@@ -322,7 +387,7 @@ private final class DocumentFuzz {
                         let previous = (textView.textStorage.string as NSString).rangeOfComposedCharacterSequence(at: cursor - 1)
                         effects.removable.formUnion(attachments(in: previous))
                     }
-                    textView.deleteBackward()
+                    deleteBackward()
                     coordinator.textViewDidChange(textView)
                 }
             }
@@ -331,7 +396,7 @@ private final class DocumentFuzz {
             note("\(range)")
             effects.removable = attachments(in: range)
             textView.selectedRange = range
-            textView.deleteBackward()
+            deleteBackward()
             coordinator.textViewDidChange(textView)
         case "paste":
             let range = randomRange()
@@ -411,7 +476,7 @@ private final class DocumentFuzz {
             note("\(range)")
             effects.removable = [block.blockID]
             textView.selectedRange = range
-            textView.deleteBackward()
+            deleteBackward()
             coordinator.textViewDidChange(textView)
         case "editTable":
             let tables = attachmentRanges(TableAttachment.self)
@@ -461,12 +526,14 @@ private final class DocumentFuzz {
             let rewrite = randomText(newlines: Bool.random(using: &rng))
             note("\(range) \(rewrite.debugDescription)")
             let before = model.note.documentItems
+            FuzzWatchdog.mark("writingTools begin")
             coordinator.textViewWritingToolsWillBegin(textView)
             let start = model.note.documentItems
             textView.textStorage.replaceCharacters(in: range, with: rewrite)
             coordinator.textViewDidChange(textView)
             await settle()
             if model.note.documentItems != start { throw FuzzFailure(message: "writing tools edit taken in mid-session") }
+            FuzzWatchdog.mark("writingTools end")
             coordinator.textViewWritingToolsDidEnd(textView)
             _ = before
         case "cut":
@@ -486,7 +553,7 @@ private final class DocumentFuzz {
             note("")
             effects.removable = Set(attachments().keys)
             textView.selectedRange = NSRange(location: 0, length: length)
-            textView.deleteBackward()
+            deleteBackward()
             coordinator.textViewDidChange(textView)
         case "saveMidEdit":
             note("")
@@ -619,6 +686,7 @@ private final class DocumentFuzz {
     func startSegment() {
         textView.undoManager?.removeAllActions()
         segmentStart = model.note.documentItems
+        if verbose { print("[OpenInk] fuzz segment start") }
         segmentOps = 0
         segmentLength = Int.random(in: 4...25, using: &rng)
     }
@@ -628,13 +696,22 @@ private final class DocumentFuzz {
         guard let undoManager = textView.undoManager else { return }
         // Steps undone last are part of the stretch too: redo them first.
         var pending = 0
-        while undoManager.canRedo, pending < 2000 { undoManager.redo(); pending += 1; await Task.yield() }
+        while undoManager.canRedo, pending < 2000 {
+            FuzzWatchdog.mark("pending redo \(pending)")
+            undoManager.redo(); pending += 1; await Task.yield()
+        }
         await settle()
         let end = model.note.documentItems
         var undos = 0
         while undoManager.canUndo, undos < 2000 {
+            FuzzWatchdog.mark("undo \(undos)")
+            if verbose { print("[OpenInk] fuzz undo-all undo \(undos + 1) len \(length) name \(undoManager.undoActionName)") }
             undoManager.undo(); undos += 1
             await Task.yield()
+            if verbose {
+                print("[OpenInk] fuzz undo-all \(undos) view \(textView.textStorage.string.debugDescription) "
+                      + "items \(model.note.documentItems.map { describe($0) }.joined(separator: " ¦ "))")
+            }
         }
         await settle()
         let undone = model.note.documentItems
@@ -645,6 +722,7 @@ private final class DocumentFuzz {
         }
         var redos = 0
         while undoManager.canRedo, redos < 2000 {
+            FuzzWatchdog.mark("redo \(redos)")
             undoManager.redo(); redos += 1
             await Task.yield()
         }
