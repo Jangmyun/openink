@@ -146,8 +146,15 @@ struct DebugFuzz {
         var pageCount: Int
 
         @MainActor init(_ d: NoteDocument) {
-            drawing = d.debugDrawing; images = d.images; texts = d.texts; tables = d.tables; maths = d.maths
-            items = d.items; tapes = d.tapes; frames = d.frames; pageCount = d.pageCount
+            // Objects by id: a note stores them unordered and loads them by id,
+            // so undo putting a text box back at the end isn't a difference (seed 95).
+            drawing = d.debugDrawing; images = d.images.sorted { $0.id.description < $1.id.description }
+            texts = d.texts.sorted { $0.id.description < $1.id.description }
+            tables = d.tables.sorted { $0.id.description < $1.id.description }
+            maths = d.maths.sorted { $0.id.description < $1.id.description }
+            items = d.items.sorted { $0.id.description < $1.id.description }
+            tapes = d.tapes.sorted { $0.id.description < $1.id.description }
+            frames = d.frames; pageCount = d.pageCount
         }
 
         func summary() -> String {
