@@ -225,6 +225,25 @@ import Testing
         #expect(folders.first?.rank == nil && folders.first?.name == "A")
     }
 
+    @Test func editorSaveKeepsLibraryChanges() throws {
+        let base = Note(title: "t", kind: .infinite)
+        var disk = base
+        disk.folderID = UUID()
+        disk.isFavorite = true
+        disk.rank = 4
+        disk.tags = ["a"]
+        disk.title = "renamed in library"
+        var editor = base
+        try editor.insert(Block(placement: .flow, content: .text("typed")))
+        let saved = NoteMerge.keepingLibraryChanges(editor, base: base.metadata, disk: disk.metadata)
+        #expect(saved.folderID == disk.folderID && saved.isFavorite && saved.rank == 4 && saved.tags == ["a"])
+        #expect(saved.title == "renamed in library" && saved.blocks == editor.blocks)
+        // The editor's own rename wins; unchanged disk changes nothing.
+        editor.title = "renamed in editor"
+        #expect(NoteMerge.keepingLibraryChanges(editor, base: base.metadata, disk: disk.metadata).title == "renamed in editor")
+        #expect(NoteMerge.keepingLibraryChanges(editor, base: base.metadata, disk: base.metadata) == editor)
+    }
+
     @Test func mergeKeepsTheSideThatMovedTheNote() {
         var base = Note(title: "t", kind: .infinite)
         base.rank = 1

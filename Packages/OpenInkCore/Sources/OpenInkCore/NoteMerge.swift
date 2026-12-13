@@ -1,5 +1,27 @@
 import Foundation
 
+extension NoteMerge {
+    /// The note an open editor is about to save, with the library's changes
+    /// kept: a field the library changed on disk since the editor last read
+    /// or wrote the note (`base`) and the editor didn't change is taken from
+    /// `disk`. Covers what the library edits while a note is open in
+    /// another window: title, folder, favorite, manual rank (0030) and tags.
+    public static func keepingLibraryChanges(_ note: Note, base: NoteMetadata, disk: NoteMetadata) -> Note {
+        var note = note
+        func take<T: Equatable>(_ path: WritableKeyPath<Note, T>, _ field: KeyPath<NoteMetadata, T>) {
+            if disk[keyPath: field] != base[keyPath: field], note[keyPath: path] == base[keyPath: field] {
+                note[keyPath: path] = disk[keyPath: field]
+            }
+        }
+        take(\.title, \.title)
+        take(\.folderID, \.folderID)
+        take(\.isFavorite, \.isFavorite)
+        take(\.rank, \.rank)
+        take(\.tags, \.tags)
+        return note
+    }
+}
+
 /// Merges two versions of a note that were edited apart (two devices, or a
 /// file conflict), block by block (decision 0016). `base` is the version
 /// both started from, when known.

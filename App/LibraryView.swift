@@ -326,9 +326,12 @@ struct LibraryView: View {
             return drop(strings, into: id)
         case .before, .after:
             let items = LibraryDrag.parse(strings)
-            let arranged = withAnimation(.snappy) {
+            let (arranged, refused) = withAnimation(.snappy) {
                 library.arrange(notes: items.notes, folders: items.folders, in: currentFolder,
                                 beside: target, after: zone == .after)
+            }
+            if !refused.isEmpty {
+                library.errorMessage = String(localized: "폴더를 그 폴더 자신이나 안에 있는 폴더로 옮길 수 없습니다.")
             }
             if arranged, picking.isActive, picking.containsAny(notes: items.notes, folders: items.folders) {
                 withAnimation { picking = GridSelection() }
@@ -1639,7 +1642,30 @@ extension LibraryView {
             }
         }
 
-        // 7. Recents: every note, last edited first.
+        // 7. A refused drop on a card's edge (수업 into 물리, inside it) says
+        //    so; a note restored from Recently Deleted goes on top again.
+        selection = .folder(physics.id)
+        if let mechanics = library.notes.first(where: { $0.folderID == physics.id }) {
+            library.errorMessage = nil
+            _ = dropOnCard([LibraryDrag.payload(notes: [UUID](), folders: [classes.id])], target: .note(mechanics.id), zone: .before)
+            expect(library.errorMessage == String(localized: "폴더를 그 폴더 자신이나 안에 있는 폴더로 옮길 수 없습니다."), "refused drop silent")
+            expect(library.folder(classes.id)?.parentID == nil, "수업 moved into 물리")
+            library.errorMessage = nil
+        } else {
+            problems.append("물리 has no note")
+        }
+        selection = .folder(classes.id)
+        let restoring = library.items(in: classes.id, by: .manual)[3]
+        if case .note(let restored) = restoring {
+            library.delete(restored.id)
+            library.restoreFromTrash(restored.id)
+            library.reload()
+            expect(library.items(in: classes.id, by: .manual).first?.id == restoring.id, "restored note not on top")
+        } else {
+            problems.append("4th item of 수업 isn't a note")
+        }
+
+        // 8. Recents: every note, last edited first.
         let recents = library.notes(for: .recents)
         expect(recents.count == library.notes.count && zip(recents, recents.dropFirst()).allSatisfy { $0.updatedAt >= $1.updatedAt }, "recents")
         expect(library.items(for: .recents).allSatisfy { !$0.isFolder }, "recents shows folders")
