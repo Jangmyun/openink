@@ -55,6 +55,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `NoteStore.swift` | Reading and writing files, attachments, folders, Recently Deleted, restoring backups ([0003](decisions/0003-local-first-storage.md)); refuses notes with a newer `formatVersion` |
 | `ShapeRecognizer.swift` | A hand-drawn stroke → line, polygon or ellipse |
 | `Folder.swift`, `Geometry.swift` | The folder tree, with each folder's optional color and `LibraryIcon` (symbol or emoji, [0029](decisions/0029-folder-colors-and-icons.md)); `Point`, `Rect`, `Size` |
+| `LibraryOrder.swift` | The Finder-like library ([0030](decisions/0030-finder-library-and-manual-order.md)): `LibraryEntry` (a folder or a note), what a location contains (`LibraryLocation`, orphans at the top level), sorting folders and notes together (`LibraryOrder`), manual order as fractional ranks (`LibraryRank`) and where a drop on a card lands (`LibraryDropZone`) |
 | `LibraryIconCatalog.swift` | The SF Symbols offered as folder icons, by category, with Korean and English search words |
 | `LibraryMove.swift` | Organizing the library: the folder outline (`tree`), valid move targets, `LibraryMove` (plans moving many notes and folders at once, refusing a folder into its own subtree) and the `LibraryDrag` text that dragged notes and folders carry |
 
@@ -63,7 +64,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | Path | Contents |
 | --- | --- |
 | `OpenInkApp.swift` | App entry point; the library window and per-note windows (`WindowGroup(for: UUID.self)`) |
-| `Library.swift`, `LibraryView.swift`, `NoteCard.swift` | Library state and screens (sidebar, grid, search, sorting, Recently Deleted) |
+| `Library.swift`, `LibraryView.swift`, `NoteCard.swift` | Library state and screens (sidebar with All Notes and Recents, a grid of folders and notes, search, sorting and manual order, Recently Deleted) |
 | `LibraryOrganize.swift` | Selection mode state (`GridSelection`) and the folder picker used to move notes and folders |
 | `FolderStyle.swift` | Folder colors and icons: `FolderAppearance` (what every folder list, card, breadcrumb and menu shows), the color presets and the Customize sheet (`FolderStyleEditor`) |
 | `NoteDocument.swift` | Editing state, saving, undo and page edits for an open note |

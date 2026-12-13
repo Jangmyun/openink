@@ -14,9 +14,16 @@ final class Library {
     nonisolated static let trashDays = 30
     var errorMessage: String?
 
-    /// How note grids are ordered. Persisted in user defaults.
-    var sort: NoteSort {
+    /// How the library grid is ordered: folders and notes by the same
+    /// criterion (decision 0030). Persisted in user defaults.
+    var sort: LibrarySort {
         didSet { UserDefaults.standard.set(sort.rawValue, forKey: Self.sortKey) }
+    }
+
+    /// Folders stay ahead of notes (Finder's "Keep folders on top"), except
+    /// in manual order. Persisted in user defaults; on by default.
+    var foldersFirst: Bool {
+        didSet { UserDefaults.standard.set(foldersFirst, forKey: Self.foldersFirstKey) }
     }
 
     /// Paper used for new notes. Persisted in user defaults.
@@ -30,6 +37,7 @@ final class Library {
 
     private static let defaultPaperKey = "defaultPaper"
     private static let sortKey = "librarySort"
+    private static let foldersFirstKey = "libraryFoldersFirst"
 
     /// The library is in iCloud Drive and syncs with the user's other devices.
     let isCloud: Bool
@@ -54,7 +62,8 @@ final class Library {
         self.isCloud = isCloud
         self.defaultPaper = UserDefaults.standard.data(forKey: Self.defaultPaperKey)
             .flatMap { try? JSONDecoder().decode(PaperStyle.self, from: $0) } ?? .default
-        self.sort = UserDefaults.standard.string(forKey: Self.sortKey).flatMap(NoteSort.init) ?? .updated
+        self.sort = UserDefaults.standard.string(forKey: Self.sortKey).flatMap(LibrarySort.init) ?? .updated
+        self.foldersFirst = UserDefaults.standard.object(forKey: Self.foldersFirstKey) as? Bool ?? true
         if let contents {
             notes = contents.notes
             folders = contents.folders
@@ -123,13 +132,16 @@ final class Library {
     // MARK: Queries
 
     /// Notes to show for a sidebar selection, filtered by `search` and sorted.
-    /// "All notes" and searches include every nested folder; a folder on its
-    /// own shows only the notes directly in it.
+    /// All Notes (the top level) and a folder show only the notes directly in
+    /// them (`items(for:)` adds their folders); searching them searches
+    /// everything inside. Recents is every note, last edited first.
     func notes(for selection: LibrarySelection, search: String = "") -> [NoteMetadata] {
         let query = search.trimmingCharacters(in: .whitespaces)
         var result: [NoteMetadata]
         switch selection {
         case .all:
+            result = query.isEmpty ? homeNotes : notes
+        case .recents:
             result = notes
         case .favorites:
             result = notes.filter(\.isFavorite)
@@ -157,7 +169,104 @@ final class Library {
                     || (note.pdfText?.localizedStandardContains(query) ?? false)
             }
         }
-        return sort.apply(to: result)
+        if selection == .recents { return result.sorted { $0.updatedAt > $1.updatedAt } }
+        return sortedFlat(result)
+    }
+
+    /// Notes not in any folder, or in one that no longer exists.
+    private var homeNotes: [NoteMetadata] {
+        let known = Set(folders.map(\.id))
+        return notes.filter { $0.folderID.map { !known.contains($0) } ?? true }
+    }
+
+    /// A flat list (favorites, tags, search results) by the chosen criterion.
+    /// It mixes locations, so it has no manual order: Manual shows it last
+    /// edited first.
+    private func sortedFlat(_ notes: [NoteMetadata]) -> [NoteMetadata] {
+        let criterion: LibrarySort = sort == .manual ? .updated : sort
+        return LibraryOrder.sorted(notes.map(LibraryEntry.note), by: criterion, foldersFirst: false).compactMap {
+            if case .note(let note) = $0 { note } else { nil }
+        }
+    }
+
+    /// What the grid shows for a sidebar selection. All Notes and folders are
+    /// places: their folders and notes together, sorted with `sort` and
+    /// `foldersFirst` (Finder-like, decision 0030). Searches and the other
+    /// lists are notes only.
+    func items(for selection: LibrarySelection, search: String = "") -> [LibraryEntry] {
+        let location: UUID?
+        switch selection {
+        case .all: location = nil
+        case .folder(let id): location = id
+        default: return notes(for: selection, search: search).map(LibraryEntry.note)
+        }
+        guard search.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return notes(for: selection, search: search).map(LibraryEntry.note)
+        }
+        return items(in: location, by: sort)
+    }
+
+    /// The folders and notes in a location (nil: the top level), in order.
+    func items(in location: UUID?, by sort: LibrarySort) -> [LibraryEntry] {
+        let contents = LibraryLocation.items(in: location, notes: notes, folders: folders)
+        let dates = sort == .updated ? LibraryOrder.folderDates(notes: notes, folders: folders) : [:]
+        return LibraryOrder.sorted(contents, by: sort, foldersFirst: foldersFirst, folderDates: dates)
+    }
+
+    /// Ranks for items arriving in a location (decision 0030: they go on top
+    /// of its manual order). `always` false: nil while the location has no
+    /// manual order, where the newest item is on top anyway.
+    private func arrivalRanks(in location: UUID?, count: Int, always: Bool) -> [Double]? {
+        LibraryRank.top(of: LibraryLocation.items(in: location, notes: notes, folders: folders), count: count, always: always)
+    }
+
+    // MARK: Manual order
+
+    /// Puts notes and folders just before or after `target` in `location`'s
+    /// manual order (what dropping on a card's edge does). Items from
+    /// another place move into the location first. Writes only the ranks
+    /// that change: usually one `meta.json`, or `folders.json` once.
+    @discardableResult
+    func arrange(notes noteIDs: [UUID], folders folderIDs: [UUID], in location: UUID?,
+                 beside target: LibraryEntry.ID, after: Bool) -> Bool {
+        let here = Set(LibraryLocation.items(in: location, notes: notes, folders: folders).map(\.id))
+        let outsideNotes = noteIDs.filter { !here.contains(.note($0)) }
+        let outsideFolders = folderIDs.filter { !here.contains(.folder($0)) }
+        if !outsideNotes.isEmpty || !outsideFolders.isEmpty {
+            move(notes: outsideNotes, folders: outsideFolders, to: location)
+        }
+        let order = items(in: location, by: .manual)
+        guard let targetIndex = order.firstIndex(where: { $0.id == target }) else { return false }
+        let requested = Set(noteIDs.map(LibraryEntry.ID.note) + folderIDs.map(LibraryEntry.ID.folder))
+        let moving = order.map(\.id).filter(requested.contains)
+        guard !moving.isEmpty else { return false }
+        writeRanks(LibraryRank.reorder(order, moving: moving, to: targetIndex + (after ? 1 : 0)))
+        return true
+    }
+
+    /// Saves new ranks: each note once, the folder list once.
+    private func writeRanks(_ ranks: [LibraryEntry.ID: Double]) {
+        var saved: [NoteMetadata] = []
+        var updated = folders
+        var foldersChanged = false
+        for (id, rank) in ranks {
+            switch id {
+            case .note(let noteID):
+                if let meta = perform({ try store.update(noteID) { $0.rank = rank } }) { saved.append(meta) }
+            case .folder(let folderID):
+                if let index = updated.firstIndex(where: { $0.id == folderID }) {
+                    updated[index].rank = rank
+                    foldersChanged = true
+                }
+            }
+        }
+        didSave(saved, keepOrder: true)
+        if foldersChanged {
+            perform {
+                try store.saveFolders(updated)
+                folders = updated
+            }
+        }
     }
 
     // MARK: Handwriting index
@@ -217,7 +326,7 @@ final class Library {
     func createFolder(named name: String, in parent: UUID?) -> Folder? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
-        let folder = Folder(name: name, parentID: parent)
+        let folder = Folder(name: name, parentID: parent, rank: arrivalRanks(in: parent, count: 1, always: false)?.first)
         return perform {
             try store.saveFolders(folders + [folder])
             folders.append(folder)
@@ -254,13 +363,21 @@ final class Library {
     /// deleting a folder never deletes notes.
     func deleteFolder(_ id: UUID) {
         guard let folder = folder(id) else { return }
+        let parent = LibraryLocation.location(of: .folder(folder), folders: folders)
+        // What moves up goes on top of the parent's manual order, in its old order.
+        let inner = items(in: id, by: .manual).map(\.id)
+        let ranks = Dictionary(uniqueKeysWithValues: zip(inner, arrivalRanks(in: parent, count: inner.count, always: true) ?? []))
         perform {
             for note in notes where note.folderID == id {
-                didSave(try store.update(note.id) { $0.folderID = folder.parentID }, keepOrder: true)
+                didSave(try store.update(note.id) {
+                    $0.folderID = folder.parentID
+                    $0.rank = ranks[.note(note.id)]
+                }, keepOrder: true)
             }
             var updated = folders.filter { $0.id != id }
             for index in updated.indices where updated[index].parentID == id {
                 updated[index].parentID = folder.parentID
+                updated[index].rank = ranks[.folder(updated[index].id)]
             }
             try store.saveFolders(updated)
             folders = updated
@@ -288,13 +405,19 @@ final class Library {
               to destination: UUID?) -> LibraryMove {
         let plan = LibraryMove(notes: notes, folders: folders, movingNotes: noteIDs,
                                movingFolders: folderIDs, to: destination)
+        // Moved items go on top of the destination's manual order, folders first.
+        let ranks = arrivalRanks(in: destination, count: plan.folders.count + plan.notes.count, always: true) ?? []
+        let folderRanks = Dictionary(uniqueKeysWithValues: zip(plan.folders, ranks))
         var saved: [NoteMetadata] = []
-        for id in plan.notes {
-            if let meta = perform({ try store.update(id) { $0.folderID = destination } }) { saved.append(meta) }
+        for (id, rank) in zip(plan.notes, ranks.dropFirst(plan.folders.count)) {
+            if let meta = perform({ try store.update(id) { $0.folderID = destination; $0.rank = rank } }) { saved.append(meta) }
         }
         didSave(saved, keepOrder: true)
         if !plan.folders.isEmpty {
-            let updated = plan.apply(to: folders)
+            var updated = plan.apply(to: folders)
+            for index in updated.indices {
+                if let rank = folderRanks[updated[index].id] { updated[index].rank = rank }
+            }
             perform {
                 try store.saveFolders(updated)
                 folders = updated
@@ -337,7 +460,8 @@ final class Library {
     }
 
     func create(_ kind: NoteKind, in folderID: UUID? = nil) -> UUID? {
-        let note = Note(title: defaultTitle(), kind: kind, paper: defaultPaper, folderID: folderID)
+        var note = Note(title: defaultTitle(), kind: kind, paper: defaultPaper, folderID: folderID)
+        note.rank = arrivalRanks(in: folderID, count: 1, always: false)?.first
         return perform {
             try store.save(note)
             didSave(note.metadata)
@@ -349,6 +473,7 @@ final class Library {
     func createPageNote(size: Size, paper: PaperStyle, in folderID: UUID?) -> UUID? {
         var note = Note(title: defaultTitle(), kind: .page, paper: paper, folderID: folderID)
         note.pageSize = size
+        note.rank = arrivalRanks(in: folderID, count: 1, always: false)?.first
         return perform {
             try note.setPages([[]], size: size)
             let thumbnail = Thumbnail.png(for: PKDrawing(), paper: paper, pages: note.paperPages)
@@ -426,6 +551,7 @@ final class Library {
         var note = Note(title: url.deletingPathExtension().lastPathComponent, kind: .page,
                         paper: PaperStyle(color: .white, pattern: .blank, spacing: .medium), folderID: folderID)
         note.pageSize = PDFPageRenderer.pageSize(for: document)
+        note.rank = arrivalRanks(in: folderID, count: 1, always: false)?.first
         note.pdfFile = "document.pdf"
         note.pdfText = PDFPageRenderer.text(of: url)
         let pages = PaperPages(layout: note.pageLayout, count: document.numberOfPages)
@@ -454,7 +580,14 @@ final class Library {
 
     func duplicate(_ id: UUID) {
         guard let original = notes.first(where: { $0.id == id }) else { return }
-        perform { didSave(try store.duplicate(id, title: String(localized: "\(original.title) 사본"))) }
+        let location = LibraryLocation.location(of: .note(original), folders: folders)
+        let rank = arrivalRanks(in: location, count: 1, always: false)?.first
+        perform {
+            var copy = try store.duplicate(id, title: String(localized: "\(original.title) 사본"))
+            // On top of a manually ordered folder, like any new note.
+            if let rank { copy = try store.update(copy.id) { $0.rank = rank } }
+            didSave(copy)
+        }
     }
 
     /// Moves a note to Recently Deleted.
@@ -524,30 +657,23 @@ final class Library {
 }
 
 enum LibrarySelection: Hashable {
-    case all, favorites
+    /// All Notes: the top level of the library, its folders and loose notes.
+    case all
+    /// Every note, last edited first.
+    case recents
+    case favorites
     case folder(UUID)
     case tag(String)
     case trash
 }
 
-enum NoteSort: String, CaseIterable, Identifiable {
-    case updated, created, title
-
-    var id: Self { self }
-
+extension LibrarySort {
     var label: String {
         switch self {
         case .updated: String(localized: "수정한 날짜")
         case .created: String(localized: "만든 날짜")
         case .title: String(localized: "이름")
-        }
-    }
-
-    func apply(to notes: [NoteMetadata]) -> [NoteMetadata] {
-        switch self {
-        case .updated: notes.sorted { $0.updatedAt > $1.updatedAt }
-        case .created: notes.sorted { $0.createdAt > $1.createdAt }
-        case .title: notes.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .manual: String(localized: "직접 정렬")
         }
     }
 }

@@ -217,6 +217,7 @@ enum DebugSelfTest {
         runToolbarLayout()
         runLibraryMove()
         runFolderStyle()
+        runLibraryRanks()
         runVectorInk()
         await runPDFPages()
     }
@@ -904,6 +905,58 @@ enum DebugSelfTest {
             print("[OpenInk] selftest folder style \(ok ? "PASS" : "FAIL"): old file read \(oldRead), re-saved byte-identical \(sameBytes), styled round trip \(styled), cleared \(cleared), stored shape \(shape), cleared back to old bytes \(backToOld)")
         } catch {
             print("[OpenInk] selftest folder style FAIL: \(error)")
+        }
+    }
+
+    /// Manual order (0030): `meta.json` and `folders.json` written before
+    /// ranks existed read and re-save byte for byte; arranging writes only
+    /// the item that moved (a note's `meta.json`, or `folders.json`), and
+    /// the order survives reopening the library.
+    private static func runLibraryRanks() {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-ranks-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let folder = Folder(name: "F", createdAt: Date(timeIntervalSince1970: 1_000_000))
+            try store.saveFolders([folder])
+            var ids: [UUID] = []
+            for index in 0..<3 {
+                let note = Note(title: "n\(index)", kind: .infinite, createdAt: Date(timeIntervalSince1970: 1_000_000 + Double(index + 1) * 10))
+                try store.save(note)
+                ids.append(note.id)
+            }
+            func meta(_ id: UUID) throws -> Data { try Data(contentsOf: store.folder(for: id).appending(path: "meta.json")) }
+            func body(_ id: UUID) throws -> Data { try Data(contentsOf: store.folder(for: id).appending(path: "note.json")) }
+            let foldersFile = dir.appending(path: "folders.json")
+            let oldMeta = try ids.map(meta), oldBody = try ids.map(body), oldFolders = try Data(contentsOf: foldersFile)
+
+            // Old files: no rank anywhere; re-saving changes nothing.
+            let library = Library(store: store)
+            let unranked = library.notes.allSatisfy { $0.rank == nil } && library.folders.allSatisfy { $0.rank == nil }
+            try store.saveFolders(library.folders)
+            try store.update(ids[0]) { _ in }
+            let sameBytes = try Data(contentsOf: foldersFile) == oldFolders && meta(ids[0]) == oldMeta[0] && body(ids[0]) == oldBody[0]
+
+            // Unranked, newest first: n2, n1, n0, F. Put F first, then n0 between n2 and n1.
+            let start = library.items(in: nil, by: .manual).map(\.name)
+            library.arrange(notes: [], folders: [folder.id], in: nil, beside: .note(ids[2]), after: false)
+            let afterFolder = try ids.map(meta)
+            let notesUntouched = afterFolder == oldMeta
+            // n0 after n2: n2 needs a rank too now (unranked items follow ranked ones).
+            library.arrange(notes: [ids[0]], folders: [], in: nil, beside: .note(ids[2]), after: true)
+            let afterNote = try ids.map(meta)
+            // n1 between F and n2, both ranked: only n1 is rewritten.
+            library.arrange(notes: [ids[1]], folders: [], in: nil, beside: .note(ids[2]), after: false)
+            let afterThird = try ids.map(meta)
+            let onlyMoved = notesUntouched && afterThird[0] == afterNote[0] && afterThird[2] == afterNote[2] && afterThird[1] != afterNote[1]
+            let reopened = Library(store: store)
+            let order = reopened.items(in: nil, by: .manual).map(\.name)
+            let texts = try [meta(ids[0]), body(ids[0]), Data(contentsOf: foldersFile)].map { String(decoding: $0, as: UTF8.self) }
+            let stored = texts.allSatisfy { $0.contains(#""rank":"#) }
+            let ok = unranked && sameBytes && start == ["n2", "n1", "n0", "F"] && order == ["F", "n1", "n2", "n0"] && onlyMoved && stored
+            print("[OpenInk] selftest library ranks \(ok ? "PASS" : "FAIL"): old files unranked \(unranked), re-saved byte-identical \(sameBytes), order \(start) → \(order), only moved item rewritten \(onlyMoved), stored \(stored)")
+        } catch {
+            print("[OpenInk] selftest library ranks FAIL: \(error)")
         }
     }
 

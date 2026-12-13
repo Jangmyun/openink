@@ -2,6 +2,66 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "최근": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recents"
+          }
+        }
+      }
+    },
+    "직접 정렬": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual"
+          }
+        }
+      }
+    },
+    "폴더 먼저 표시": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Folders on Top"
+          }
+        }
+      }
+    },
+    "이 폴더는 비어 있습니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Folder Is Empty"
+          }
+        }
+      }
+    },
+    "새 노트를 만들거나 노트와 폴더를 여기로 끌어 오세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a note, or drag notes and folders here."
+          }
+        }
+      }
+    },
+    "카드를 다른 카드의 가장자리로 끌어 순서를 바꾸세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag a card to the edge of another card to reorder."
+          }
+        }
+      }
+    },
     "폴더 꾸미기": {
       "localizations": {
         "en": {

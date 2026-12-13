@@ -202,7 +202,8 @@ struct LibraryView: View {
                     picking.notes.formIntersection(library.notes.map(\.id))
                     if !picking.notes.isEmpty { deletingSelection = true }
                 },
-                onDrop: drop
+                onDrop: drop,
+                onDropOnCard: { dropOnCard($0, target: $1, zone: $2) }
             )
         }
     }
@@ -256,6 +257,7 @@ struct LibraryView: View {
     private func runDebugLaunch() async {
         switch DebugLaunch.select {
         case "favorites": selection = .favorites
+        case "recents": selection = .recents
         case let name? where name.hasPrefix("#"): selection = .tag(String(name.dropFirst()))
         case "trash": selection = .trash
         case let name?: if let folder = library.folders.first(where: { $0.name == name }) { selection = .folder(folder.id) }
@@ -311,6 +313,28 @@ struct LibraryView: View {
             withAnimation { picking = GridSelection() }
         }
         return !plan.isEmpty
+    }
+
+    /// Notes and folders dropped on a grid card: into a folder (the middle
+    /// of a folder card), or just before or after the card in the open
+    /// place's manual order (its edges; decision 0030).
+    @discardableResult
+    private func dropOnCard(_ strings: [String], target: LibraryEntry.ID, zone: LibraryDropZone) -> Bool {
+        switch zone {
+        case .into:
+            guard case .folder(let id) = target else { return false }
+            return drop(strings, into: id)
+        case .before, .after:
+            let items = LibraryDrag.parse(strings)
+            let arranged = withAnimation(.snappy) {
+                library.arrange(notes: items.notes, folders: items.folders, in: currentFolder,
+                                beside: target, after: zone == .after)
+            }
+            if arranged, picking.isActive, picking.containsAny(notes: items.notes, folders: items.folders) {
+                withAnimation { picking = GridSelection() }
+            }
+            return arranged
+        }
     }
 
     private var currentFolder: UUID? {
@@ -432,6 +456,9 @@ private struct LibrarySidebar: View {
                 row(String(localized: "모든 노트"), systemImage: "note.text", count: library.notes.count)
                     .tag(LibrarySelection.all)
                     .dropDestination(for: String.self) { strings, _ in _ = onDrop(strings, nil) }
+                // Every note in one list, last edited first: the old All Notes view.
+                Label("최근", systemImage: "clock")
+                    .tag(LibrarySelection.recents)
                 row(String(localized: "즐겨찾기"), systemImage: "star", count: library.notes.count(where: \.isFavorite))
                     .tag(LibrarySelection.favorites)
             }
@@ -564,42 +591,59 @@ private struct NoteGrid: View {
     let onDeleteFolder: (Folder) -> Void
     let onDeleteSelection: () -> Void
     let onDrop: ([String], UUID?) -> Bool
+    /// Dragged items dropped on a card: into it (a folder's middle) or before
+    /// or after it in manual order (its edges).
+    let onDropOnCard: ([String], LibraryEntry.ID, LibraryDropZone) -> Bool
 
     private let columns = [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 28)]
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
 
     var body: some View {
-        let notes = library.notes(for: selection, search: search)
-        let subfolders = search.isEmpty ? folderChildren : []
+        // All Notes and folders show their folders and notes together
+        // (Finder-like); the other lists and searches show notes.
+        let items = library.items(for: selection, search: search)
+        let arranging = isPlace && search.isEmpty && library.sort == .manual
         Group {
-            if notes.isEmpty && subfolders.isEmpty {
+            if items.isEmpty {
                 emptyState
             } else {
                 ScrollView {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 32) {
-                        ForEach(subfolders) { folder in
-                            folderCell(folder)
-                        }
-                        ForEach(notes) { note in
-                            if selection == .trash {
-                                trashCard(note)
-                            } else {
-                                noteCell(note)
+                        ForEach(items) { item in
+                            switch item {
+                            case .folder(let folder):
+                                folderCell(folder, arranging: arranging)
+                            case .note(let note):
+                                if selection == .trash {
+                                    trashCard(note)
+                                } else {
+                                    noteCell(note, arranging: arranging)
+                                }
                             }
                         }
                     }
                     .padding(32)
+                    .animation(.snappy, value: items.map(\.id))
                 }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { breadcrumb }
         .navigationTitle(picking.isActive ? pickingTitle : title)
         .searchable(text: $search, placement: .toolbar, prompt: "제목·손글씨·PDF 검색")
-        .toolbar { toolbarContent(notes: notes, subfolders: subfolders) }
+        .toolbar { toolbarContent(items: items) }
     }
 
-    private func noteCell(_ note: NoteMetadata) -> some View {
+    /// All Notes or a folder: a place with folders and notes in it, rather
+    /// than a list of notes.
+    private var isPlace: Bool {
+        switch selection {
+        case .all, .folder: true
+        default: false
+        }
+    }
+
+    private func noteCell(_ note: NoteMetadata, arranging: Bool) -> some View {
         Button {
             if picking.isActive { picking.toggle(note: note.id) } else { onOpen(note.id) }
         } label: {
@@ -613,10 +657,11 @@ private struct NoteGrid: View {
                 .frame(width: 180)
                 .overlay(alignment: .topLeading) { dragCount(for: note.id, isFolder: false) }
         }
+        .modifier(CardDrop(isFolder: false, arranging: arranging) { onDropOnCard($0, .note(note.id), $1) })
         .contextMenu { menu(for: note) }
     }
 
-    private func folderCell(_ folder: Folder) -> some View {
+    private func folderCell(_ folder: Folder, arranging: Bool) -> some View {
         Button {
             if picking.isActive { picking.toggle(folder: folder.id) } else { onSelectFolder(folder.id) }
         } label: {
@@ -629,7 +674,7 @@ private struct NoteGrid: View {
                 .frame(width: 160)
                 .overlay(alignment: .topLeading) { dragCount(for: folder.id, isFolder: true) }
         }
-        .dropDestination(for: String.self) { strings, _ in _ = onDrop(strings, folder.id) }
+        .modifier(CardDrop(isFolder: true, arranging: arranging) { onDropOnCard($0, .folder(folder.id), $1) })
         .contextMenu { folderMenu(for: folder) }
     }
 
@@ -715,9 +760,11 @@ private struct NoteGrid: View {
     }
 
     @ToolbarContentBuilder
-    private func toolbarContent(notes: [NoteMetadata], subfolders: [Folder]) -> some ToolbarContent {
+    private func toolbarContent(items: [LibraryEntry]) -> some ToolbarContent {
         if picking.isActive {
             ToolbarItem(placement: .topBarLeading) {
+                let notes = items.compactMap { if case .note(let note) = $0 { note } else { nil } }
+                let subfolders = items.compactMap { if case .folder(let folder) = $0 { folder } else { nil } }
                 let allPicked = picking.notes.isSuperset(of: notes.map(\.id))
                     && picking.folders.isSuperset(of: subfolders.map(\.id)) && !picking.isEmpty
                 Button(allPicked ? String(localized: "선택 해제") : String(localized: "모두 선택")) {
@@ -753,7 +800,8 @@ private struct NoteGrid: View {
                 if selection != .trash {
                     Button("선택") { withAnimation { picking = .starting() } }
                 }
-                sortMenu
+                // Recents is always last edited first.
+                if selection != .recents { sortMenu }
                 newNoteMenu
             }
         }
@@ -793,15 +841,12 @@ private struct NoteGrid: View {
     private var title: String {
         switch selection {
         case .all: String(localized: "모든 노트")
+        case .recents: String(localized: "최근")
         case .favorites: String(localized: "즐겨찾기")
         case .folder(let id): library.folder(id)?.name ?? String(localized: "폴더")
         case .tag(let tag): "#\(tag)"
         case .trash: String(localized: "최근 삭제됨")
         }
-    }
-
-    private var folderChildren: [Folder] {
-        if case .folder(let id) = selection { library.subfolders(of: id) } else { [] }
     }
 
     private var currentFolder: UUID? {
@@ -820,6 +865,15 @@ private struct NoteGrid: View {
                 systemImage: "star",
                 description: Text("노트를 길게 눌러 즐겨찾기에 추가하세요.")
             )
+        } else if currentFolder != nil {
+            ContentUnavailableView {
+                Label("이 폴더는 비어 있습니다", systemImage: "folder")
+            } description: {
+                Text("새 노트를 만들거나 노트와 폴더를 여기로 끌어 오세요.")
+            } actions: {
+                Button("무한 노트 만들기") { onCreate(.infinite) }
+                    .buttonStyle(.borderedProminent)
+            }
         } else {
             ContentUnavailableView {
                 Label("노트가 없습니다", systemImage: "scribble.variable")
@@ -947,8 +1001,16 @@ private struct NoteGrid: View {
     private var sortMenu: some View {
         Menu {
             Picker("정렬", selection: Binding(get: { library.sort }, set: { library.sort = $0 })) {
-                ForEach(NoteSort.allCases) { sort in
+                ForEach(LibrarySort.allCases) { sort in
                     Text(sort.label).tag(sort)
+                }
+            }
+            if isPlace {
+                if library.sort == .manual {
+                    // Manual order mixes folders and notes freely.
+                    Text("카드를 다른 카드의 가장자리로 끌어 순서를 바꾸세요.")
+                } else {
+                    Toggle("폴더 먼저 표시", isOn: Binding(get: { library.foldersFirst }, set: { library.foldersFirst = $0 }))
                 }
             }
         } label: {
@@ -1013,6 +1075,112 @@ private struct FolderCard: View {
     }
 }
 
+/// Takes notes and folders dropped on a grid card and shows where they'll
+/// go while they hover: a bar in the gap before or after the card (manual
+/// order), or an outline around a folder they'll go into
+/// (`LibraryDropZone`, decision 0030). Cards that take no drop (a note
+/// outside manual order) are left alone.
+private struct CardDrop: ViewModifier {
+    let isFolder: Bool
+    let arranging: Bool
+    let perform: ([String], LibraryDropZone) -> Bool
+    @State private var width: CGFloat = 0
+    @State private var zone: LibraryDropZone?
+
+    func body(content: Content) -> some View {
+        if isFolder || arranging {
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                .overlay { indicator }
+                .onDrop(of: [.plainText], delegate: Delegate(width: width, isFolder: isFolder, arranging: arranging,
+                                                             zone: $zone, perform: perform))
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder
+    private var indicator: some View {
+        switch zone {
+        case .into:
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(Color.accentColor, lineWidth: 3)
+                .background(Color.accentColor.opacity(0.08), in: .rect(cornerRadius: 14))
+                .padding(-6)
+                .allowsHitTesting(false)
+        case .before, .after:
+            // In the middle of the 28 pt gap between columns.
+            Capsule()
+                .fill(Color.accentColor)
+                .frame(width: 4)
+                .padding(.vertical, -4)
+                .offset(x: zone == .before ? -16 : 16)
+                .frame(maxWidth: .infinity, alignment: zone == .before ? .leading : .trailing)
+                .allowsHitTesting(false)
+        case nil:
+            EmptyView()
+        }
+    }
+
+    struct Delegate: DropDelegate {
+        let width: CGFloat
+        let isFolder: Bool
+        let arranging: Bool
+        @Binding var zone: LibraryDropZone?
+        let perform: ([String], LibraryDropZone) -> Bool
+
+        private func zone(at info: DropInfo) -> LibraryDropZone? {
+            LibraryDropZone.zone(x: info.location.x, width: width, isFolder: isFolder, arranging: arranging)
+        }
+
+        func validateDrop(info: DropInfo) -> Bool {
+            info.hasItemsConforming(to: [.plainText])
+        }
+
+        func dropEntered(info: DropInfo) {
+            zone = zone(at: info)
+        }
+
+        func dropUpdated(info: DropInfo) -> DropProposal? {
+            let next = zone(at: info)
+            if next != zone { withAnimation(.easeOut(duration: 0.12)) { zone = next } }
+            return DropProposal(operation: next == nil ? .forbidden : .move)
+        }
+
+        func dropExited(info: DropInfo) {
+            zone = nil
+        }
+
+        func performDrop(info: DropInfo) -> Bool {
+            let landing = zone(at: info)
+            zone = nil
+            guard let landing else { return false }
+            let providers = info.itemProviders(for: [.plainText])
+            let perform = perform
+            Task { @MainActor in
+                let strings = await Self.strings(from: providers)
+                if !strings.isEmpty { _ = perform(strings, landing) }
+            }
+            return true
+        }
+
+        /// The text each dragged item carries (`LibraryDrag`).
+        @MainActor
+        private static func strings(from providers: [NSItemProvider]) async -> [String] {
+            var strings: [String] = []
+            for provider in providers {
+                let text: String? = await withCheckedContinuation { continuation in
+                    _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+                        continuation.resume(returning: (object as? NSString).map { String($0) })
+                    }
+                }
+                if let text { strings.append(text) }
+            }
+            return strings
+        }
+    }
+}
+
 // MARK: - Debug
 
 #if DEBUG
@@ -1021,15 +1189,17 @@ extension LibraryView {
     /// selection mode with a subfolder and two notes picked (and the folder
     /// picker open for them). `librarySelect`: checks selecting and moving.
     /// `folderStyle`: checks folder colors and icons; `folderStyleEditor`:
-    /// the Customize sheet for 수업.
+    /// the Customize sheet for 수업. `libraryOrder`: checks the Finder-like
+    /// grid, sorting and manual order.
     func runLibraryDebugUI() async {
-        guard ["librarySelect", "librarySelecting", "folderPicker", "folderStyle", "folderStyleEditor"].contains(DebugLaunch.ui) else { return }
+        guard ["librarySelect", "librarySelecting", "folderPicker", "folderStyle", "folderStyleEditor", "libraryOrder"].contains(DebugLaunch.ui) else { return }
         guard DebugLaunch.sampleLibrary else {
             print("[OpenInk] library FAIL: needs -sampleLibrary (the real library is never changed)")
             return
         }
         try? await Task.sleep(for: .milliseconds(600))
         if DebugLaunch.ui == "librarySelect" { return checkLibrarySelect() }
+        if DebugLaunch.ui == "libraryOrder" { return checkLibraryOrder() }
         if DebugLaunch.ui == "folderStyle" { return checkFolderStyle() }
         if DebugLaunch.ui == "folderStyleEditor" {
             guard let classes = library.folders.first(where: { $0.name == "수업" }) else { return }
@@ -1083,8 +1253,11 @@ extension LibraryView {
         func expect(_ ok: Bool, _ what: String) { if !ok { problems.append(what) } }
 
         // 1. Pick two notes (one at the top level, one in 수학) and move them
-        //    to 아이디어 as the folder picker's Move button does.
-        selection = .all
+        //    to 아이디어 as the folder picker's Move button does. Recents
+        //    lists both (All Notes shows only the top level).
+        selection = .recents
+        expect(library.items(for: .recents).contains { $0.id == .note(calculus.id) }
+               && !library.items(for: .all).contains { $0.id == .note(calculus.id) }, "recents/home")
         picking = .starting()
         picking.toggle(note: memo.id)
         picking.toggle(note: calculus.id)
@@ -1101,7 +1274,7 @@ extension LibraryView {
         commitPrompt()
         let exam = folder("중간고사")
         expect(exam?.parentID == classes.id, "new folder parent \(String(describing: exam?.parentID))")
-        expect(selection == .all, "new folder from the grid changed the selection")
+        expect(selection == .recents, "new folder from the grid changed the selection")
         if let exam { expectedParent[exam.id] = classes.id }
 
         // 3. Pick the 물리 folder and move it into 아이디어.
@@ -1208,6 +1381,154 @@ extension LibraryView {
             + LibraryIconCatalog.Category.allCases.map(\.label) + FolderColorPreset.allCases.map(\.label)
         print("[OpenInk] folder style strings: \(strings.joined(separator: " | "))")
         selection = .folder(classes.id)
+    }
+
+    /// The Finder-like grid (decision 0030): All Notes shows top-level
+    /// folders and loose notes (and a note whose folder is gone), a folder
+    /// its subfolders and notes; each criterion orders folders and notes,
+    /// with and without folders first; manual reorders made through the
+    /// card drop handler survive rereading the library from disk; a drop on
+    /// a folder's middle still moves into it; Recents lists every note.
+    /// The sort settings are put back afterwards.
+    private func checkLibraryOrder() {
+        let savedSort = library.sort, savedFoldersFirst = library.foldersFirst
+        defer {
+            library.sort = savedSort
+            library.foldersFirst = savedFoldersFirst
+        }
+        // A note whose folder was deleted on another device.
+        var orphan = Note(title: "길 잃은 노트", kind: .infinite, folderID: UUID())
+        orphan.updatedAt = .now.addingTimeInterval(-30 * 86_400)
+        try? library.store.save(orphan)
+        library.reload()
+        func folder(_ name: String) -> Folder? { library.folders.first { $0.name == name } }
+        func note(_ title: String) -> NoteMetadata? { library.notes.first { $0.title == title } }
+        guard let classes = folder("수업"), let math = folder("수학"), let physics = folder("물리"), let ideas = folder("아이디어"),
+              let memo = note("회의 메모"), let notice = note("수업 공지") else {
+            print("[OpenInk] library order FAIL: sample library is missing folders or notes")
+            return
+        }
+        var problems: [String] = []
+        func expect(_ ok: Bool, _ what: String) { if !ok { problems.append(what) } }
+        func ids(_ items: [LibraryEntry]) -> Set<LibraryEntry.ID> { Set(items.map(\.id)) }
+
+        // 1. Places: All Notes and a folder, folders and notes together.
+        let home = library.items(for: .all)
+        expect(ids(home) == [.folder(classes.id), .folder(ideas.id), .note(memo.id), .note(orphan.id)], "home \(home.map(\.name))")
+        let inClasses = library.items(for: .folder(classes.id))
+        let classNotes = library.notes.filter { $0.folderID == classes.id }
+        expect(ids(inClasses) == Set([LibraryEntry.ID.folder(math.id), .folder(physics.id)] + classNotes.map { .note($0.id) }),
+               "수업 \(inClasses.map(\.name))")
+        expect(library.items(for: .all, search: "미적분").map(\.name).contains("미적분 정리"), "search below home")
+
+        // 2. Each criterion, with and without folders first.
+        let dates = LibraryOrder.folderDates(notes: library.notes, folders: library.folders)
+        func edited(_ item: LibraryEntry) -> Date {
+            switch item {
+            case .folder(let folder):
+                let scope = library.folders.subtree(of: folder.id)
+                return library.notes.filter { $0.folderID.map(scope.contains) ?? false }.map(\.updatedAt).max() ?? folder.createdAt
+            case .note(let note): return note.updatedAt
+            }
+        }
+        func inOrder(_ a: LibraryEntry, _ b: LibraryEntry, _ sort: LibrarySort) -> Bool {
+            switch sort {
+            case .updated: edited(a) >= edited(b)
+            case .created: a.createdAt >= b.createdAt
+            case .title: a.name.localizedStandardCompare(b.name) != .orderedDescending
+            case .manual: true
+            }
+        }
+        var orders: [String] = []
+        for sort in [LibrarySort.updated, .created, .title] {
+            for foldersFirst in [true, false] {
+                library.sort = sort
+                library.foldersFirst = foldersFirst
+                for place in [LibrarySelection.all, .folder(classes.id)] {
+                    let items = library.items(for: place)
+                    let groups = foldersFirst ? [items.filter(\.isFolder), items.filter { !$0.isFolder }] : [items]
+                    if foldersFirst { expect(items == groups[0] + groups[1], "\(sort) folders not first") }
+                    for group in groups {
+                        expect(zip(group, group.dropFirst()).allSatisfy { inOrder($0, $1, sort) }, "\(sort) \(foldersFirst) \(group.map(\.name))")
+                    }
+                }
+                orders.append("\(sort.rawValue)\(foldersFirst ? "+f" : ""): \(library.items(for: .folder(classes.id)).map(\.name).joined(separator: ","))")
+            }
+        }
+        // Mixed when folders aren't first: by name, 물리 sits among the notes of 수업.
+        library.sort = .title
+        library.foldersFirst = false
+        let mixed = library.items(for: .folder(classes.id))
+        expect(mixed.filter(\.isFolder) + mixed.filter { !$0.isFolder } != mixed, "folders not mixed \(mixed.map(\.name))")
+        expect(dates[classes.id] == edited(.folder(classes)), "folder date")
+
+        // 3. Manual order through the card drop handler: the last item of
+        //    수업 before the first, then 물리 after 수업 공지, then two items at once.
+        library.sort = .manual
+        selection = .folder(classes.id)
+        let before = library.items(in: classes.id, by: .manual)
+        guard before.count >= 4, let first = before.first, let last = before.last else {
+            print("[OpenInk] library order FAIL: 수업 has too few items")
+            return
+        }
+        func payload(_ item: LibraryEntry) -> String {
+            switch item {
+            case .folder(let folder): LibraryDrag.payload(notes: [UUID](), folders: [folder.id])
+            case .note(let note): LibraryDrag.payload(notes: [note.id])
+            }
+        }
+        expect(dropOnCard([payload(last)], target: first.id, zone: .before), "reorder 1 refused")
+        var expected = [last] + before.dropLast()
+        expect(dropOnCard([payload(.folder(physics))], target: .note(notice.id), zone: .after), "reorder 2 refused")
+        expected.removeAll { $0.id == .folder(physics.id) }
+        expected.insert(.folder(physics), at: expected.firstIndex { $0.id == .note(notice.id) }! + 1)
+        // Two picked items (the 2nd and 4th) dragged together to the end.
+        let pair = [expected[1], expected[3]]
+        picking = .starting()
+        for item in pair {
+            switch item {
+            case .folder(let folder): picking.toggle(folder: folder.id)
+            case .note(let note): picking.toggle(note: note.id)
+            }
+        }
+        let pairPayload = LibraryDrag.payload(notes: picking.notes, folders: picking.folders)
+        expect(dropOnCard([pairPayload], target: expected.last!.id, zone: .after), "reorder 3 refused")
+        expect(!picking.isActive, "selection mode still on after reorder")
+        expected.removeAll { item in pair.contains { $0.id == item.id } }
+        expected += pair
+        let ranked = library.notes.filter { $0.rank != nil }.count + library.folders.filter { $0.rank != nil }.count
+        library.reload()
+        let after = library.items(in: classes.id, by: .manual).map(\.id)
+        expect(after == expected.map(\.id), "manual order after reload \(library.items(in: classes.id, by: .manual).map(\.name))")
+        // Switching criterion and back keeps the arrangement.
+        library.sort = .title
+        library.sort = .manual
+        expect(library.items(for: .folder(classes.id)).map(\.id) == after, "manual order lost")
+
+        // 4. A drop on the middle of a folder card still moves into it, and
+        //    a note new to 수업 goes on top of its manual order.
+        expect(dropOnCard([LibraryDrag.payload(notes: [memo.id])], target: .folder(math.id), zone: .into), "drop into refused")
+        library.reload()
+        expect(library.notes.first { $0.id == memo.id }?.folderID == math.id, "회의 메모 not moved into 수학")
+        expect(dropOnCard([LibraryDrag.payload(notes: [memo.id])], target: .folder(classes.id), zone: .into), "drop into 수업 refused")
+        library.reload()
+        expect(library.notes.first { $0.id == memo.id }?.folderID == classes.id, "회의 메모 not moved into 수업")
+        expect(library.items(in: classes.id, by: .manual).first?.id == .note(memo.id), "arrival not on top")
+        let created = library.create(.infinite, in: classes.id)
+        expect(created.map { library.items(in: classes.id, by: .manual).first?.id == .note($0) } ?? false, "new note not on top")
+
+        // 5. Recents: every note, last edited first.
+        let recents = library.notes(for: .recents)
+        expect(recents.count == library.notes.count && zip(recents, recents.dropFirst()).allSatisfy { $0.updatedAt >= $1.updatedAt }, "recents")
+        expect(library.items(for: .recents).allSatisfy { !$0.isFolder }, "recents shows folders")
+
+        print("[OpenInk] library order \(problems.isEmpty ? "PASS" : "FAIL"): home \(home.count) items, 수업 \(inClasses.count), ranked \(ranked) items, manual \(library.items(in: classes.id, by: .manual).map(\.name).joined(separator: ",")), recents \(recents.count)\(problems.isEmpty ? "" : "; " + problems.joined(separator: ", "))")
+        for line in orders { print("[OpenInk] library order \(line)") }
+        // The new strings in the running language (for -AppleLanguages checks).
+        let strings = LibrarySort.allCases.map(\.label) + [String(localized: "최근"), String(localized: "폴더 먼저 표시"),
+                       String(localized: "이 폴더는 비어 있습니다"), String(localized: "새 노트를 만들거나 노트와 폴더를 여기로 끌어 오세요."),
+                       String(localized: "카드를 다른 카드의 가장자리로 끌어 순서를 바꾸세요.")]
+        print("[OpenInk] library order strings: \(strings.joined(separator: " | "))")
     }
 }
 #endif
