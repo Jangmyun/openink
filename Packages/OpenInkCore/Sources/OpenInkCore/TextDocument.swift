@@ -180,9 +180,13 @@ extension Note {
         documentItems.compactMap { if case .sketch(let sketch) = $0.content { sketch } else { nil } }
     }
 
-    /// The document as plain text, one line per paragraph (for search and export).
-    public var documentPlainText: String {
+    /// The document as plain text, one line per paragraph (for search).
+    public var documentPlainText: String { documentPlainText(sketch: nil) }
+
+    /// The document as plain text; each sketch strip becomes the `sketch` line when given.
+    public func documentPlainText(sketch placeholder: String?) -> String {
         documentItems.compactMap { item -> String? in
+            if case .sketch = item.content { return placeholder }
             guard case .textBlock(let text) = item.content else { return nil }
             if text.style == .checklist { return (text.checked ? "☑ " : "☐ ") + text.text }
             if text.style == .bullet { return "• " + text.text }
@@ -190,12 +194,21 @@ extension Note {
         }.joined(separator: "\n")
     }
 
-    /// The document as Markdown.
-    public var documentMarkdown: String {
+    /// The document as Markdown, sketch strips left out.
+    public var documentMarkdown: String { documentMarkdown(sketch: { _ in nil }) }
+
+    /// The document as Markdown; `sketch` gives each strip's line (e.g. an image), nil leaves it out.
+    public func documentMarkdown(sketch: (SketchContent) -> String?) -> String {
         var lines: [String] = []
         var number = 0
         var inCode = false
         for item in documentItems {
+            if case .sketch(let strip) = item.content {
+                if inCode { lines.append("```"); inCode = false }
+                number = 0
+                if let line = sketch(strip) { lines.append(line) }
+                continue
+            }
             guard case .textBlock(let block) = item.content else { continue }
             if block.style == .code {
                 if !inCode { lines.append("```"); inCode = true }

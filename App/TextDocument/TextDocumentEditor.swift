@@ -388,7 +388,7 @@ struct DocumentTextView: UIViewRepresentable {
         }
 
         /// Saves a sketch's ink when it is drawn on.
-        private func watchSketches() {
+        func watchSketches() {
             guard let storage = textView?.textStorage else { return }
             storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
                 (value as? SketchAttachment)?.onChange = { [weak self] _ in self?.sync() }
@@ -470,6 +470,8 @@ struct DocumentTextView: UIViewRepresentable {
                     coordinator.textView?.selectedRange = selection
                     coordinator.registerUndo(restoring: now, selection: nowSelection, name: name)
                     coordinator.model.update(DocumentText.items(of: text, typing: coordinator.typingInfo, override: nil))
+                    coordinator.watchSketches()
+                    coordinator.layoutSketches()
                 }
             }
             if let name { undoManager.setActionName(name) }
@@ -538,6 +540,8 @@ struct DocumentTextView: UIViewRepresentable {
             perform(undoName: String(localized: "서식")) {
                 var runs: [(NSRange, ParagraphInfo, Set<TextMark>, String?)] = []
                 storage.enumerateAttributes(in: range) { attributes, range, _ in
+                    // A sketch strip takes no marks and keeps its attachment.
+                    guard attributes[.attachment] == nil else { return }
                     var marks = DocumentText.marks(in: attributes)
                     if all { marks.remove(mark) } else { marks.insert(mark) }
                     runs.append((range, attributes[.openInkParagraph] as? ParagraphInfo ?? ParagraphInfo(), marks,

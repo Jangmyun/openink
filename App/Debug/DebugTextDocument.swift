@@ -80,6 +80,56 @@ enum DebugTextDocument {
         var sketchOK = false
         if case .sketch(let sketch)? = sketchItem?.content { sketchOK = sketch.height == 200 && sketch.ink.strokes.count == 1 }
 
+        // Edits across the strip keep it: bold and a style over a range spanning it, an indent on it.
+        func sketches() -> [SketchContent] { model.note.documentSketches }
+        func stripLocation() -> Int? {
+            var found: Int?
+            textView.textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textView.textStorage.length)) { value, range, _ in
+                if value is SketchAttachment, found == nil { found = range.location }
+            }
+            return found
+        }
+        var spanLog: [String] = []
+        func note(_ step: String) { spanLog.append("\(step) \(sketches().count)/\(sketches().first?.ink.strokes.count ?? -1)") }
+        let text2 = textView.text as NSString
+        let spanStart = text2.range(of: "오늘").location, spanEnd = NSMaxRange(text2.range(of: "첫째"))
+        textView.selectedRange = NSRange(location: spanStart, length: spanEnd - spanStart)
+        coordinator.toggle(.bold); await pause(); note("bold")
+        textView.selectedRange = NSRange(location: spanStart, length: spanEnd - spanStart)
+        coordinator.setStyle(.quote); await pause(); note("style")
+        if let at = stripLocation() { textView.selectedRange = NSRange(location: at, length: 0) }
+        coordinator.indent(by: 1); await pause(); note("indent")
+        for _ in 0..<3 { textView.undoManager?.undo(); await pause() }
+        note("undone")
+        let spanOK = spanLog.allSatisfy { $0.hasSuffix(" 1/1") }
+        // Deleting the strip's placeholder removes it, and undo brings it back.
+        var deleteOK = false
+        if let at = stripLocation() {
+            textView.selectedRange = NSRange(location: at, length: 1)
+            textView.deleteBackward(); await pause()
+            let gone = sketches().isEmpty
+            textView.undoManager?.undo(); await pause()
+            deleteOK = gone && sketches().count == 1 && sketches().first?.ink.strokes.count == 1
+            spanLog.append("delete gone \(gone) back \(sketches().count)")
+        }
+        // Inserting a strip is one undo step.
+        coordinator.insertSketch(); await pause()
+        let added = sketches().count
+        textView.undoManager?.undo(); await pause()
+        let insertUndoOK = added == 2 && sketches().count == 1
+        // Pencil strokes on a canvas register with the text view's undo manager.
+        let inkUndoShared = strip?.canvas?.undoManager === textView.undoManager
+        // Exports don't cut off ink past the reference width.
+        var wide = PKDrawing()
+        wide.strokes = [PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points.map {
+            PKStrokePoint(location: CGPoint(x: $0.location.x + 1000, y: $0.location.y), timeOffset: $0.timeOffset, size: $0.size,
+                          opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }, creationDate: .now))]
+        let wideWidth = SketchAttachment(blockID: BlockID(), sketch: SketchContent(ink: InkContent(wide))).exportWidth
+        let stripsOK = spanOK && deleteOK && insertUndoOK && wideWidth > 1200
+        print("[OpenInk] text document strips \(stripsOK ? "PASS" : "FAIL"): \(spanLog.joined(separator: ", ")), insert undo \(insertUndoOK), "
+              + "ink undo shared \(inkUndoShared), wide export width \(Int(wideWidth))")
+
         let expected: [(TextStyle, String)] = [(.heading1, "회의록"), (.paragraph, "오늘 안건"), (.bullet, "첫째"), (.bullet, "둘째"),
                                                (.numbered, "하나"), (.checklist, "할 일"), (.quote, "인용"), (.code, "let x = 1")]
         let blocks = model.note.documentItems.compactMap { item -> TextBlockContent? in
@@ -105,7 +155,7 @@ enum DebugTextDocument {
         var refused = false
         do { _ = try older.load(id) } catch NoteError.newerFormat(let version) { refused = version == 9 } catch {}
 
-        let ok = stylesOK && sketchOK && canvasLoaded && checked && bolded == 1 && undone == 0 && redone == 1 && reloaded && format == 9
+        let ok = stylesOK && stripsOK && sketchOK && canvasLoaded && checked && bolded == 1 && undone == 0 && redone == 1 && reloaded && format == 9
             && meta?.formatVersion == 9 && searchable && refused
         print("[OpenInk] text document \(ok ? "PASS" : "FAIL"): styles \(got.map { "\($0.0.rawValue):\($0.1)" }), checked \(checked), "
               + "bold \(bolded)/undo \(undone)/redo \(redone), reloaded \(reloaded), format \(format) meta \(meta?.formatVersion ?? -1), "
@@ -121,10 +171,10 @@ enum DebugTextDocument {
                                                               text: "문단 \(i): " + String(repeating: "긴 문장을 채우는 글자 ", count: 6))))
         })
         let longPDF = DocumentRender.pdf(long)
-        let markdown = model.note.documentMarkdown, plain = model.note.documentPlainText
+        let markdown = DocumentRender.markdown(model.note), plain = DocumentRender.plainText(model.note)
         let exportOK = thumb != nil && pdf.pages >= 1 && pdfDocument?.numberOfPages == pdf.pages && pdf.data.starts(with: Data("%PDF".utf8))
             && longPDF.pages >= 4 && CGPDFDocument(CGDataProvider(data: longPDF.data as CFData)!)?.numberOfPages == longPDF.pages
-            && markdown.contains("- [x] 할 일") && plain.contains("☑ 할 일")
+            && markdown.contains("- [x] 할 일") && markdown.contains("](data:image/png;base64,") && plain.contains("☑ 할 일") && plain.contains(String(localized: "[스케치]"))
         print("[OpenInk] text document export \(exportOK ? "PASS" : "FAIL"): thumbnail \(thumb.map { "\($0.size.width)x\($0.size.height)" } ?? "none"), "
               + "pdf \(pdf.pages) page(s) \(pdf.data.count) B, long pdf \(longPDF.pages) pages \(longPDF.data.count) B, "
               + "markdown \(markdown.utf8.count) B, text \(plain.utf8.count) B")

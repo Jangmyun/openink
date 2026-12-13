@@ -25,8 +25,10 @@ final class SketchAttachment: NSTextAttachment {
         image = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
     }
 
+    /// Copy and paste archive attachments; a strip isn't rebuilt from an archive
+    /// (pasting text that held one leaves the strip out, the original stays).
     required init?(coder: NSCoder) {
-        fatalError("Sketch attachments are never archived")
+        return nil
     }
 
     override func attachmentBounds(for attributes: [NSAttributedString.Key: Any], location: NSTextLocation, textContainer: NSTextContainer?,
@@ -51,6 +53,13 @@ final class SketchAttachment: NSTextAttachment {
         canvasDelegate = delegate
         self.canvas = canvas
         return canvas
+    }
+
+    /// The width exports draw the strip at: the editor's reference width, or wider
+    /// when ink reaches past it, so nothing is cut off.
+    var exportWidth: CGFloat {
+        let inkEdge = sketch.ink.bounds.map { CGFloat($0.origin.x + $0.width) + 8 } ?? 0
+        return max(768, inkEdge)   // DocumentRender.sketchReferenceWidth
     }
 
     /// The strip drawn as an image `width` points wide (exports, thumbnails).

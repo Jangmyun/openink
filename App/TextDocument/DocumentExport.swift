@@ -46,8 +46,9 @@ enum DocumentRender {
             if let strip = value as? SketchAttachment { strips.append((range, strip)) }
         }
         for (range, strip) in strips {
-            let picture = NSTextAttachment(image: strip.image(width: sketchReferenceWidth))
-            picture.bounds = CGRect(x: 0, y: 0, width: column, height: strip.sketch.height * column / sketchReferenceWidth)
+            let width = strip.exportWidth
+            let picture = NSTextAttachment(image: strip.image(width: width))
+            picture.bounds = CGRect(x: 0, y: 0, width: column, height: strip.sketch.height * column / width)
             text.addAttribute(.attachment, value: picture, range: range)
         }
         return text
@@ -118,6 +119,24 @@ enum DocumentRender {
         return data
     }
 
+    /// The document as Markdown with each sketch strip embedded as a PNG data URI, so
+    /// the one shared file carries it (Obsidian, Typora, Bear and most previewers show these).
+    static func markdown(_ note: Note) -> String {
+        note.documentMarkdown { sketch in
+            let strip = SketchAttachment(blockID: BlockID(), sketch: sketch)
+            var data = Data()
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+                data = strip.image(width: strip.exportWidth).pngData() ?? Data()
+            }
+            return "![\(String(localized: "스케치"))](data:image/png;base64,\(data.base64EncodedString()))"
+        }
+    }
+
+    /// The document as plain text; sketch strips become a placeholder line.
+    static func plainText(_ note: Note) -> String {
+        note.documentPlainText(sketch: String(localized: "[스케치]"))
+    }
+
     /// A file name for `title` without path separators.
     static func fileName(_ title: String, _ ext: String) -> String {
         let clean = title.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
@@ -149,7 +168,7 @@ struct DocumentMarkdownExport: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: UTType("net.daringfireball.markdown") ?? .plainText) { export in
-            Data(await MainActor.run { export.note().documentMarkdown }.utf8)
+            Data(await MainActor.run { DocumentRender.markdown(export.note()) }.utf8)
         }
         .suggestedFileName { "\($0.title).md" }
     }
@@ -161,7 +180,7 @@ struct DocumentTextExport: Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .utf8PlainText) { export in
-            Data(await MainActor.run { export.note().documentPlainText }.utf8)
+            Data(await MainActor.run { DocumentRender.plainText(export.note()) }.utf8)
         }
         .suggestedFileName { "\($0.title).txt" }
     }

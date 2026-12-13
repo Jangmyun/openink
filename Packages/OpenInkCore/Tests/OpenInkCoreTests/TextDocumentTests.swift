@@ -185,6 +185,11 @@ import Testing
         #expect(SketchContent(height: 5).height == SketchContent.heightRange.lowerBound)
         let defaults = try JSONDecoder().decode(SketchContent.self, from: Data("{}".utf8))
         #expect(defaults.height == SketchContent.defaultHeight && defaults.ink.strokes.isEmpty)
+        let md = note.documentMarkdown(sketch: { "![sketch](data:image/png;base64,\(Int($0.height)))" })
+        #expect(md.contains("Plain **bold** and [site](https://example.com)\n![sketch](data:image/png;base64,300)\n- one"))
+        #expect(!note.documentMarkdown.contains("sketch"))
+        #expect(note.documentPlainText(sketch: "[Sketch]").contains("site\n[Sketch]\n• one"))
+        #expect(!note.documentPlainText.contains("[Sketch]"))
         // The editor dropping a sketch removes it.
         note.setDocument(note.documentItems.filter { $0.id != sketch.id })
         #expect(note[sketch.id] == nil)

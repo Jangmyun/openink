@@ -2,6 +2,16 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "[스케치]": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Sketch]"
+          }
+        }
+      }
+    },
     "스케치 추가": {
       "localizations": {
         "en": {
