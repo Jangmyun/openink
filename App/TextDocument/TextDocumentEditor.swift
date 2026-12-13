@@ -525,6 +525,8 @@ struct DocumentTextView: UIViewRepresentable {
                let textRange = textView.textRange(from: start, to: end) {
                 let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
                     .replacingOccurrences(of: "\r", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n")
+                // The text view doesn't ask again for its own `replace`: keep the attributes here.
+                keepAttributes(around: range, inserting: normalized)
                 textView.replace(textRange, withText: normalized)
                 return false
             }
@@ -537,18 +539,23 @@ struct DocumentTextView: UIViewRepresentable {
             // The text view's undo and redo put characters back without their paragraph style
             // and marks (and typing can restyle its whole paragraph): keep the attributes
             // around the edit (see `textDidChange`); while composing, before its first step only.
-            if textView.undoManager?.isUndoing == false, textView.undoManager?.isRedoing == false {
-                let inserted = (text as NSString).length
-                if !attributesAfterEdit || textView.markedTextRange == nil {
-                    registerUndo(restoring: AttributeSnapshot(of: textView.textStorage, range: DocumentText.window(in: textView.textStorage, around: range)),
-                                 selection: textView.selectedRange, override: emptyOverride, name: nil)
-                    editedRange = NSRange(location: range.location, length: inserted)
-                } else {
-                    editedRange = NSUnionRange(editedRange, NSRange(location: range.location, length: inserted))
-                }
-                attributesAfterEdit = true
-            }
+            keepAttributes(around: range, inserting: text)
             return true
+        }
+
+        /// Before the text view changes `range` to `text`: keeps the attributes around it for
+        /// undo, and marks the edit so the attributes after it are kept too.
+        private func keepAttributes(around range: NSRange, inserting text: String) {
+            guard let textView, textView.undoManager?.isUndoing == false, textView.undoManager?.isRedoing == false else { return }
+            let inserted = (text as NSString).length
+            if !attributesAfterEdit || textView.markedTextRange == nil {
+                registerUndo(restoring: AttributeSnapshot(of: textView.textStorage, range: DocumentText.window(in: textView.textStorage, around: range)),
+                             selection: textView.selectedRange, override: emptyOverride, name: nil)
+                editedRange = NSRange(location: range.location, length: inserted)
+            } else {
+                editedRange = NSUnionRange(editedRange, NSRange(location: range.location, length: inserted))
+            }
+            attributesAfterEdit = true
         }
 
         /// Set when the text view is about to edit the text, the attributes before it
