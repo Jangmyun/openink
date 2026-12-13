@@ -862,6 +862,11 @@ struct DocumentTextView: UIViewRepresentable {
                 strip.enumerateAttributes(in: NSRange(location: 0, length: strip.length)) { attributes, range, _ in
                     storage.setAttributes(attributes, range: NSRange(location: end + range.location, length: range.length))
                 }
+                // Otherwise the paragraph's line break now ends the strip's paragraph: it takes
+                // the strip's id here, in this undo step (later, outside it, undo would miss it).
+                if !atEnd, end + strip.length < storage.length {
+                    storage.setAttributes(DocumentText.attributes(info, marks: [], link: nil), range: NSRange(location: end + strip.length, length: 1))
+                }
                 if atEnd { emptyOverride = (end + strip.length, ParagraphInfo()) }
                 textView.selectedRange = NSRange(location: min(end + strip.length + (atEnd ? 0 : 1), storage.length), length: 0)
             }
