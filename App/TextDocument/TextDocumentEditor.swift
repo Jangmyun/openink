@@ -888,6 +888,14 @@ struct DocumentTextView: UIViewRepresentable {
             sync()
         }
 
+        #if DEBUG
+        /// The view's paragraphs as the model should hold them (debug fuzz check).
+        func debugItems() -> [DocumentItem] {
+            guard let textView else { return [] }
+            return DocumentText.items(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
+        }
+        #endif
+
         /// Types `text` at the cursor as the keyboard would (debug check).
         func type(_ text: String) {
             guard let textView else { return }

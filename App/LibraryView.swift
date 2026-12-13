@@ -215,6 +215,11 @@ struct LibraryView: View {
            let note = library.notes.first(where: { $0.title == title }) {
             try? await Task.sleep(for: .milliseconds(800))
             openWindow(id: "note", value: note.id)
+        } else if DebugLaunch.fuzzDocument != nil, DebugLaunch.sampleLibrary {
+            #if DEBUG
+            try? await Task.sleep(for: .milliseconds(800))
+            await DebugFuzzDocument.run()
+            #endif
         } else if DebugLaunch.ui == "textDocument", DebugLaunch.sampleLibrary {
             // A new text document (0033 spike); the editor runs the check.
             try? await Task.sleep(for: .milliseconds(800))
