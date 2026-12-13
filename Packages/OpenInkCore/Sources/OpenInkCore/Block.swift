@@ -61,7 +61,9 @@ public enum BlockContent: Codable, Hashable, Sendable {
     /// A named region on an infinite canvas; children are the blocks inside.
     case frame(title: String, size: Rect)
     /// A picture stored as a file in the note's folder, shown at `size`.
-    case image(file: String, size: Size)
+    /// `edits` (crop, opacity, turn, border, corners) are format 7 (decision
+    /// 0028) and written only when something is edited.
+    case image(file: String, size: Size, edits: ImageEdits = ImageEdits())
     /// Typed text in a box `width` points wide that grows downward. `style`
     /// is absent in notes written before styles existed (plain text).
     case textBox(text: String, width: Double, fontSize: Double, style: TextBoxStyle? = nil)
@@ -93,7 +95,7 @@ public enum BlockContent: Codable, Hashable, Sendable {
     }
 
     private enum Fields: String, CodingKey {
-        case _0, title, size, file, text, width, fontSize, style
+        case _0, title, size, file, text, width, fontSize, style, edits
     }
 
     public init(from decoder: Decoder) throws {
@@ -111,7 +113,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
             self = .frame(title: try c.decode(String.self, forKey: .title), size: try c.decode(Rect.self, forKey: .size))
         case "image":
             let c = try outer.nestedContainer(keyedBy: Fields.self, forKey: key)
-            self = .image(file: try c.decode(String.self, forKey: .file), size: try c.decode(Size.self, forKey: .size))
+            self = .image(file: try c.decode(String.self, forKey: .file), size: try c.decode(Size.self, forKey: .size),
+                          edits: try c.decodeIfPresent(ImageEdits.self, forKey: .edits) ?? ImageEdits())
         case "table":
             self = .table(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(TableContent.self, forKey: ._0))
         case "math":
@@ -151,10 +154,11 @@ public enum BlockContent: Codable, Hashable, Sendable {
             var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("frame"))
             try c.encode(title, forKey: .title)
             try c.encode(size, forKey: .size)
-        case .image(let file, let size):
+        case .image(let file, let size, let edits):
             var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("image"))
             try c.encode(file, forKey: .file)
             try c.encode(size, forKey: .size)
+            if !edits.isDefault { try c.encode(edits, forKey: .edits) }
         case .textBox(let text, let width, let fontSize, let style):
             var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("textBox"))
             try c.encode(text, forKey: .text)

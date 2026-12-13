@@ -171,7 +171,8 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     /// 3: table blocks, which 0.1.0 can't read. Versions after that keep
     /// block kinds they don't know (`BlockContent.unknown`), so new kinds
     /// no longer need a bump.
-    public static let currentFormatVersion = 6
+    /// 6: stamps (0024). 7: edited pictures (0028).
+    public static let currentFormatVersion = 7
 
     public var formatVersion: Int
     public let id: UUID
@@ -236,14 +237,16 @@ extension Note {
 }
 
 extension Note {
-    /// The oldest format that can read this note: 6 with a stamp (0024), 5 with
+    /// The oldest format that can read this note: 7 with an edited picture
+    /// (crop, opacity, turn, border or corners; 0028), 6 with a stamp (0024), 5 with
     /// a graph, chart, diagram, sticky note or tape (0022, 0023), 4 with a
     /// formula, 3 with a table, else 2.
     public var formatVersion: Int {
         var version = 2
         for block in blocks.values {
             switch block.content {
-            case .stamp: return 6
+            case .image(_, _, let edits) where !edits.isDefault: return 7
+            case .stamp: version = max(version, 6)
             case .graph, .chart, .diagram, .sticky, .tape: version = max(version, 5)
             case .math: version = max(version, 4)
             case .table: version = max(version, 3)
@@ -258,7 +261,7 @@ extension Note {
     /// Files of every image block.
     public var imageFiles: [String] {
         blocks.values.compactMap { block in
-            if case .image(let file, _) = block.content { file } else { nil }
+            if case .image(let file, _, _) = block.content { file } else { nil }
         }
     }
 }

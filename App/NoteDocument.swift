@@ -1116,7 +1116,7 @@ final class NoteDocument {
     private static func loadImages(from note: Note) -> [CanvasImage] {
         let layout = note.kind == .page ? note.pageLayout : nil
         return note.blocks.values.compactMap { block -> CanvasImage? in
-            guard case .image(let file, let size) = block.content else { return nil }
+            guard case .image(let file, let size, _) = block.content else { return nil }
             let origin: CGPoint
             switch block.placement {
             case .canvas(let point):

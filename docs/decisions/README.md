@@ -49,6 +49,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0024](0024-stamps.md) | Stamps as a new block kind (format 6); board sections are frames; voting moves to collaboration | accepted |
 | [0027](0027-copyleft-license.md) | AGPL-3.0-or-later with an App Store additional permission; DCO sign-off | accepted |
 | [0026](0026-margin-ruled-paper.md) | Ruled pages with a margin line: ruled paper plus an optional flag, readable by older versions | accepted |
+| [0028](0028-image-editing.md) | Picture editing: non-destructive crop, opacity, turn, border, corners stored on the image block (format 7) | accepted |
 | [0025](0025-collaboration.md) | Collaboration through CloudKit sharing and SharePlay, no server of our own | proposed |
 
 ## Open questions (need a decision)

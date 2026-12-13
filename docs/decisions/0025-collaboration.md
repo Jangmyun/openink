@@ -70,8 +70,9 @@ Two layers, both on Apple's infrastructure. Neither changes the note format.
 ### 3. Voting (board collaboration)
 
 - Sticky notes get votes: each participant can add one vote per note, shown as a count with dots.
-  Stored as an optional list of voter ids on `StickyContent`. **Format 7** for notes with votes
-  (0.3.x would refuse them instead of losing the votes silently).
+  Stored as an optional list of voter ids on `StickyContent`. **Format 8** for notes with votes
+  (older apps would refuse them instead of losing the votes silently; format 7 went to picture
+  editing, [0028](0028-image-editing.md)).
 - Built last, after layers 1 and 2 work.
 
 ### Order
@@ -90,7 +91,7 @@ Each step is one or more verified commits; two Apple IDs on two devices are need
    with a CloudKit copy (two copies to keep in step)?
 3. **Live sessions only for shared notes** (proposed), or also an ad hoc session that sends a whole
    unshared note over SharePlay (no setup, but large notes and attachments are a problem)?
-4. **Voting in this record** (format 7, as above) or a record of its own later?
+4. **Voting in this record** (format 8, as above) or a record of its own later?
 
 ## Consequences if accepted
 
