@@ -1,7 +1,7 @@
 ---
 id: "0033"
 title: Text documents — a document note kind with typed blocks and inline sketches
-status: proposed
+status: accepted
 date: 2026-12-13
 deciders: [Jangmyun]
 supersedes: []
@@ -11,7 +11,9 @@ supersedes: []
 
 ## Status
 
-proposed
+accepted (maintainer, 2026-12-14) — the recommendation, with **tables in the first version** (math
+later) and **Apple's Writing Tools on**. The open questions are settled as recommended: one TextKit 2
+text view, rich text as runs, full-width sketch strips of fixed height, format 9 (audio, 0031, takes 8).
 
 ## Context
 
@@ -102,7 +104,7 @@ files.
   copy, as text boxes do now.
 - Plain-text and Markdown conversion of a document in Core, so search and export share it.
 
-### First version (one feature commit each)
+### First version (one feature commit each; as accepted)
 
 1. Core: `TextBlockContent`, `SketchContent`, ordered merge, Markdown and plain-text conversion,
    format 9 — with tests.
@@ -113,14 +115,21 @@ files.
 4. Sketch strips: insert below the cursor; only the strip being written in is a live `PKCanvasView`,
    the others are drawn as images; drag the bottom edge to change height. Same pens and tool bar.
 5. Images inline (insert, paste, drag in), resized to fit the column.
+5a. **Tables** inline (accepted 2026-12-14): the table block of [0022](0022-structured-blocks.md) as
+   an element of the flow, drawn by the canvas table renderer and scaled down to the column, edited
+   (tap, or Format › Edit Table) in the existing table editor; exported as a picture in the PDF, a pipe
+   table in Markdown and tab-separated lines in plain text; its cell text is searchable.
 6. Undo through the text view's `UndoManager` for the whole document, sketches included
    ([0010](0010-shared-undo.md)); search over the text and recognized sketch ink; find in note.
-7. Export: PDF (A4/Letter, paginated by TextKit), Markdown (images and sketches as PNG files next to
-   it), plain text.
+7. Export: PDF (A4/Letter, paginated by TextKit), Markdown (sketches embedded as PNG data URIs, so the
+   one shared file carries them), plain text.
+8. **Writing Tools** on (`writingToolsBehavior = .complete`, plain-text results). Strips and tables are
+   excluded from what it reads; edits it makes are taken in when the session ends (nothing is saved
+   halfway), and a strip or table a rewrite dropped anyway is put back.
 
 ### Later
 
-- Math, tables and the [0022](0022-structured-blocks.md) blocks inline in the flow.
+- Math and the other [0022](0022-structured-blocks.md) blocks inline in the flow.
 - Import `.md` and `.txt` as document notes instead of PDF pages (changes [0020](0020-import-scope.md)
   for those two types).
 - Collapsible headings, an outline sidebar, links between notes, block drag handles.
@@ -130,9 +139,8 @@ files.
 
 A note of kind `document` is **format 9**, whatever it contains. Older apps then say it needs a newer
 version instead of opening it as an empty canvas and saving it back. Format 7 is picture editing
-([0028](0028-image-editing.md)); 8 is proposed for audio recordings (0031, on its own branch); if
-0031 isn't accepted first, this takes 8. Collaboration votes ([0025](0025-collaboration.md)) move
-again, to 10. Format numbers go to records in the order they are accepted.
+([0028](0028-image-editing.md)); **8 is audio recordings (0031)**, as the maintainer decided;
+collaboration votes ([0025](0025-collaboration.md)) move again, to 10.
 
 **Conflict with 0031 to settle at merge time:** the 0031 branch (audio) and this record's spike
 branch both raise `NoteMetadata.currentFormatVersion` (to 8 and 9). Whichever is accepted first
@@ -155,7 +163,7 @@ test builds that raise the number stay off real libraries until the numbers are 
   `UITextView` on iPadOS 26. The spike's strip is an attachment that reserves the area, and the
   editor lays a `PKCanvasView` over it after each layout; ink is stored relative to the strip.
 
-## Consequences if accepted
+## Consequences
 
 - A third editor next to the canvas; `NoteDocument` branches on `kind == .document` rather than
   growing the canvas code.
@@ -163,7 +171,12 @@ test builds that raise the number stay off real libraries until the numbers are 
   sketch strip is active.
 - Search needs no handwriting recognition for typed text; `meta.json` stores the plain text for the
   library search, as `pdfText` does for PDFs.
-- The system's Writing Tools appear in `UITextView` by default — see question 5.
+- **Writing Tools and [0001](0001-license-and-scope.md):** 0001 rules out generative-AI features of
+  the app's own. Writing Tools is a system feature of iPadOS that the text view offers, as in every
+  text field of the system; the app adds no AI feature, model, account or service of its own and pays
+  for nothing. Apple runs it on the device (Apple Intelligence); text leaves the device only if the
+  user chooses Apple's ChatGPT integration, under Apple's and OpenAI's terms. On iPads or systems
+  without Apple Intelligence nothing appears and nothing changes.
 
 ## Alternatives considered
 
@@ -177,13 +190,11 @@ test builds that raise the number stay off real libraries until the numbers are 
   would see an `ink` block with no usable position; a new kind is kept as `.unknown` and the format
   bump stops them anyway.
 
-## Questions for the maintainer
+## Questions (settled 2026-12-14)
 
-1. **Editor**: one TextKit 2 text view for the whole document (proposed), or one text view per block?
-2. **Rich text storage**: runs (proposed), a Markdown string per block, or ranges over plain text?
-3. **Sketch strips**: full column width with a fixed height (proposed), or free-size drawings that
-   can sit beside text?
-4. **First-version scope**: are math and tables needed inline from the start, or later (proposed)?
-5. **Writing Tools**: leave Apple's system Writing Tools on in document text, or turn them off
-   (`writingToolsBehavior = .none`) to stay clear of generative AI ([0001](0001-license-and-scope.md))?
-6. **Format number**: 9 after audio (proposed), or whichever of the two is accepted first takes 8?
+1. **Editor**: one TextKit 2 text view for the whole document.
+2. **Rich text storage**: runs.
+3. **Sketch strips**: full column width, fixed height.
+4. **First-version scope**: tables in the first version; math later.
+5. **Writing Tools**: on.
+6. **Format number**: 9; audio (0031) takes 8.
