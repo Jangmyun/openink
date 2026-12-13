@@ -136,6 +136,28 @@ final class NoteDocument {
         selectedImage = nil
     }
 
+    /// Adds a text box holding pasted `string`, centered at `center` (canvas points),
+    /// as one undo step. As wide as the text, up to a new box's width.
+    @discardableResult
+    func pasteText(_ string: String, at center: CGPoint) -> BlockID? {
+        let value = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return nil }
+        if let editingText { endText(editingText) }
+        var text = CanvasText(id: BlockID(), text: value, origin: .zero,
+                              width: CanvasText.defaultWidth, fontSize: CanvasText.defaultFontSize)
+        let natural = (value as NSString).boundingRect(
+            with: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin], attributes: [.font: text.font()], context: nil).width
+        text.width = min(max(ceil(natural) + 8, 60), CanvasText.defaultWidth)
+        let size = text.frame.size
+        text.origin = CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2)
+        texts.append(text)
+        selectedImage = nil
+        textsChanged()
+        registerUndo(String(localized: "붙여넣기")) { $0.setText(text.id, to: nil, redo: text) }
+        return text.id
+    }
+
     func editText(_ id: BlockID?) {
         if let editingText, editingText != id { endText(editingText) }
         if id != editingText { textBeforeEditing = texts.first { $0.id == id } }

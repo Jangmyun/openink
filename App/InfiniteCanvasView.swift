@@ -81,6 +81,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
     /// The lasso moved or deleted pictures, text boxes and tables.
     var onTransformObjects: ((LassoObjects, CGAffineTransform) -> Void)? = nil
     var onDeleteObjects: ((LassoObjects) -> Void)? = nil
+    /// Paste a picture or text at a point (canvas points); true when it was added.
+    var onPaste: ((CanvasPasteContent, CGPoint) -> Bool)? = nil
     var onChange: (PKDrawing) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -113,6 +115,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         context.coordinator.installImageSelection(on: container)
         context.coordinator.installLasso(on: container)
         context.coordinator.installTape(on: container)
+        context.coordinator.installPaste(on: container)
         #if DEBUG
         if DebugLaunch.ui == "lasso" {
             tools.select(.lasso)
@@ -143,6 +146,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
         if DebugLaunch.ui == "lassoStyle" {
             tools.select(.lasso)
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugRunStyle() }
+        }
+        if DebugLaunch.ui == "pasteClipboard" {
+            tools.select(.pen)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { context.coordinator.debugPaste() }
         }
         if DebugLaunch.ui == "lassoObjects" {
             tools.select(.lasso)
@@ -249,6 +256,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         context.coordinator.onItemMoved = onItemMoved
         context.coordinator.onTransformObjects = onTransformObjects
         context.coordinator.onDeleteObjects = onDeleteObjects
+        context.coordinator.onPaste = onPaste
         context.coordinator.lasso.objectsChanged()
         context.coordinator.onOpenTable = onOpenTable
         context.coordinator.onMoveTable = onMoveTable
@@ -322,6 +330,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
         var onStamp: ((CGPoint) -> Void)?
         var onTransformObjects: ((LassoObjects, CGAffineTransform) -> Void)?
         var onDeleteObjects: ((LassoObjects) -> Void)?
+        var onPaste: ((CanvasPasteContent, CGPoint) -> Bool)?
+        /// A finger held on an empty spot: where it went down (in the container).
+        private var pastePress: CGPoint?
         /// The table being dragged: its id, where it started, and where the finger started (canvas points).
         private var tableDrag: (id: BlockID, origin: CGPoint, start: CGPoint)?
 
@@ -381,6 +392,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
                     UISelectionFeedbackGenerator().selectionChanged()
                 } else if let hit = image(at: recognizer.location(in: container), in: container) {
                     onSelectImage?(hit.id)
+                } else if offersPasteMenu(at: recognizer.location(in: container), location: location, in: container) {
+                    pastePress = recognizer.location(in: container)
                 }
             case .changed:
                 if let drag = itemDrag {
@@ -395,6 +408,17 @@ struct InfiniteCanvasView: UIViewRepresentable {
                 onMoveTable?(drag.id, CGPoint(x: drag.origin.x + location.x - drag.start.x, y: drag.origin.y + location.y - drag.start.y))
             case .ended, .cancelled:
                 container.canvas.panGestureRecognizer.isEnabled = true
+                if let start = pastePress {
+                    pastePress = nil
+                    // Shown when the finger lifts where it was held (not after scrolling).
+                    let end = recognizer.location(in: container)
+                    if recognizer.state == .ended, hypot(end.x - start.x, end.y - start.y) < 12 {
+                        if container.textEditor.editing != nil { container.textEditor.endEditing() }
+                        container.pasteView.showMenu(at: container.convert(end, to: container.pasteView),
+                                                     canvasPoint: canvasLocation(end, in: container))
+                    }
+                    return
+                }
                 if let drag = itemDrag {
                     itemDrag = nil
                     onItemMoved?(drag.id, drag.origin)
@@ -413,6 +437,55 @@ struct InfiniteCanvasView: UIViewRepresentable {
             }
         }
 
+        // MARK: Paste
+
+        /// Whether a finger held at `point` (in the container; `location` in canvas
+        /// points) is on an empty spot where the paste menu may open: not on a
+        /// picture, text box, tape or other object, not on the lasso box or a
+        /// handle, and not where a finger draws (finger drawing, the lasso or tape
+        /// with a finger) or a tap places a stamp.
+        func offersPasteMenu(at point: CGPoint, location: CGPoint, in container: CanvasContainerView) -> Bool {
+            guard container.canvas.drawingPolicy != .anyInput, !fingerTools,
+                  tools.current != .stamp,
+                  container.pasteView.canPaste,
+                  let hit = container.hitTest(point, with: nil), hit.isDescendant(of: container.canvas) else { return false }
+            if texts.contains(where: { $0.frame.insetBy(dx: -8, dy: -8).contains(location) })
+                || tapes.contains(where: { $0.contains(location) }) {
+                return false
+            }
+            return true
+        }
+
+        /// Pastes what `pasteboard` holds centered on `point` (canvas points; the
+        /// middle of the screen when nil): ink copied in OpenInk, else a picture,
+        /// else text (or a link) as a text box. Each is one undo step.
+        @discardableResult
+        func paste(from pasteboard: UIPasteboard, at point: CGPoint?) -> Bool {
+            guard let canvas = container?.canvas else { return false }
+            let target = point ?? canvas.visibleCenter
+            if LassoController.canPaste(from: pasteboard) {
+                return lasso.paste(at: target, from: pasteboard)
+            }
+            if pasteboard.hasImages, let image = pasteboard.image {
+                return onPaste?(.image(image), target) ?? false
+            }
+            if pasteboard.hasStrings, let string = pasteboard.string,
+               !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return onPaste?(.text(string), target) ?? false
+            }
+            if pasteboard.hasURLs, let url = pasteboard.url {
+                return onPaste?(.text(url.absoluteString), target) ?? false
+            }
+            return false
+        }
+
+        func installPaste(on container: CanvasContainerView) {
+            container.pasteView.onPaste = { [weak self, weak container] point in
+                guard let self, let container else { return }
+                self.paste(from: container.pasteView.pasteboard, at: point)
+            }
+        }
+
         @objc private func tapOutside(_ recognizer: UITapGestureRecognizer) {
             guard let container else { return }
             let point = recognizer.location(in: container)
@@ -422,7 +495,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
             }
             // A tap ends text editing, or starts editing the text box under it.
             if container.textEditor.editing != nil {
-                if !container.textEditor.contains(screenPoint: point) { container.textEditor.endEditing() }
+                if !container.textEditor.contains(screenPoint: point) {
+                    container.textEditor.endEditing()
+                    container.pasteView.becomeFirstResponder()   // for ⌘V
+                }
                 return
             }
             let canvas = container.canvas
@@ -745,6 +821,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
             }
             lassoRecognizer.isEnabled = lassoActive
             tapeRecognizer.isEnabled = tape
+            fingerTools = active && finger
             // PencilKit's repeated-tap menu (Select All, Insert Space) would open
             // over stamps and tapes being tapped.
             if pencilKitTapMenu != !tape {
@@ -755,6 +832,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
 
         private var pencilKitTapMenu = true
+        /// A finger draws the lasso or tape (no touch-and-hold paste then).
+        private var fingerTools = false
 
         private func setPencilKitTapMenu(enabled: Bool, in view: UIView) {
             for recognizer in view.gestureRecognizers ?? [] where recognizer.name == "com.apple.PencilKit.progressiveTaps" {
@@ -1129,10 +1208,12 @@ final class CanvasContainerView: UIView {
     let lassoView = LassoView()
     let selectionView = ImageSelectionView()
     let textEditor = TextEditingView()
+    /// Paste's edit menu and ⌘V (takes no touches).
+    let pasteView = CanvasPasteView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, pdfView, imageView, tableLayer, itemLayer, mathLayer, textLayer, canvas, tapeLayer, frameLayer, shapeEditor, lassoView, selectionView, textEditor] as [UIView] {
+        for view in [paperView, pdfView, imageView, tableLayer, itemLayer, mathLayer, textLayer, canvas, tapeLayer, frameLayer, shapeEditor, lassoView, selectionView, textEditor, pasteView] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)

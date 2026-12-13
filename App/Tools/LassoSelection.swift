@@ -479,13 +479,17 @@ final class LassoController {
     /// Pasteboard type of copied ink.
     static let inkType = "io.github.jangmyun.openink.ink"
 
-    static var canPaste: Bool { UIPasteboard.general.contains(pasteboardTypes: [inkType]) }
+    static var canPaste: Bool { canPaste(from: .general) }
+
+    /// Whether `pasteboard` holds ink copied in OpenInk (doesn't read it).
+    static func canPaste(from pasteboard: UIPasteboard) -> Bool { pasteboard.contains(pasteboardTypes: [inkType]) }
 
     /// Pastes copied ink centered on `point` (canvas points; the middle of the
     /// screen when nil), as one undo step, and selects it.
-    func paste(at point: CGPoint? = nil) {
-        guard let canvas, let data = UIPasteboard.general.data(forPasteboardType: Self.inkType),
-              let pasted = try? PKDrawing(data: data), !pasted.strokes.isEmpty else { return }
+    @discardableResult
+    func paste(at point: CGPoint? = nil, from pasteboard: UIPasteboard = .general) -> Bool {
+        guard let canvas, let data = pasteboard.data(forPasteboardType: Self.inkType),
+              let pasted = try? PKDrawing(data: data), !pasted.strokes.isEmpty else { return false }
         let target = point ?? CGPoint(x: (canvas.contentOffset.x + canvas.bounds.midX) / canvas.zoomScale,
                                       y: (canvas.contentOffset.y + canvas.bounds.midY) / canvas.zoomScale)
         let bounds = pasted.bounds
@@ -497,6 +501,7 @@ final class LassoController {
         selection = Array(before.strokes.count..<after.strokes.count)
         objects = LassoObjects()
         showBox()
+        return true
     }
 
     // MARK: Style

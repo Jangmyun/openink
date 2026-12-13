@@ -68,9 +68,9 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Images/CanvasItems.swift`, `Images/GraphEditorView.swift`, `Images/ChartBlock.swift`, `Images/DiagramBlock.swift`, `Images/StickyBlock.swift` | Drawn blocks of 0022 (`ItemContent`: graph, …), `ItemRenderer` (vector picture per item), `ItemLayerView`; the graph editor |
 | `Images/CanvasMath.swift`, `Images/MathEditorView.swift` | Math blocks: `CanvasMath`, `MathRenderer` (SwiftMath → cached one-page vector PDF drawn by the canvas, exports and thumbnails), the formula layer and editor |
 | `NoteWorkspace.swift` | Open notes: the tab strip and the one or two editor panes |
-| `InfiniteCanvasView.swift` | Canvas layers, gestures (finger taps, shape snapping, long-press on photos), keyboard avoidance |
+| `InfiniteCanvasView.swift` | Canvas layers, gestures (finger taps, shape snapping, long-press on photos, touch-and-hold paste), keyboard avoidance |
 | `InkBridge.swift` | `PKDrawing` ⇄ `InkContent` |
-| `Tools/` | The tool bar (`ToolBarView`, `EditorToolbarHost`), tool state (`ToolController`, `ToolSettings`), color editing, favorite pens, shape snapping |
+| `Tools/` | The tool bar (`ToolBarView`, `EditorToolbarHost`), tool state (`ToolController`, `ToolSettings`), color editing, favorite pens, shape snapping, paste on the canvas (`CanvasPaste`: edit menu and ⌘V) |
 | `Paper/` | Paper rendering (Metal `PaperMetalView` and `PaperShader`, CPU `PaperRenderer`), PDF page tiles, PDF outline, paper settings |
 | `Sync/` | iCloud library location and first-run move (`CloudStorage`), download and conflict handling (`CloudSync`) |
 | `Images/` | Photo layer and selection (`CanvasImages`), text boxes (`CanvasTexts`), frames (`CanvasFrames`), excerpt and frame overlay |

@@ -611,7 +611,17 @@ private struct NoteEditorContent: View {
                     focus: { focus(frame: $0) }
                 ),
                 onTransformObjects: { document.transformObjects($0, by: $1) },
-                onDeleteObjects: { document.deleteObjects($0) }
+                onDeleteObjects: { document.deleteObjects($0) },
+                onPaste: { content, point in
+                    switch content {
+                    case .image(let image):
+                        let count = document.images.count
+                        document.addImage(image, at: point)
+                        return document.images.count > count
+                    case .text(let text):
+                        return document.pasteText(text, at: point) != nil
+                    }
+                }
             ) { drawing in
                 document.drawingChanged(drawing)
             }
