@@ -79,7 +79,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Sync/` | iCloud library location and first-run move (`CloudStorage`), download and conflict handling (`CloudSync`) |
 | `Images/` | Photo layer, selection with the rotation handle and export drawing (`CanvasImages`), photo editor (`ImageEditorView`, crop/opacity/border/corners, 0028), text boxes (`CanvasTexts`), frames (`CanvasFrames`), excerpt and frame overlay |
 | `Export/` | PDF and PNG export, region images (`NoteSnapshot`) |
-| `Search/` | Vision handwriting recognition for search, in the same languages as Convert to Text; `HandwritingIndexState` keeps the language set each library's index was built with (user defaults) and the notes to read again after it changes |
+| `Search/` | Vision handwriting recognition for search, in the same languages as Convert to Text; `HandwritingIndexState` keeps which languages each note of a library's index was read in (Core `IndexLanguages`, user defaults); `Library.indexHandwriting` re-reads stale notes off the main thread |
 | `Settings/` | App settings, backup export and restore |
 | `PageOverviewView`, `FindInNoteView`, `Minimap`, `ZoomWindow`, `NewPageNoteView` | Page overview, find in note, minimap, zoom window, new page note sheet |
 | `Thumbnail.swift` | Library thumbnails |

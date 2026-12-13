@@ -15,10 +15,13 @@ enum HandwritingRecognizer {
         InkTextRecognizer.resolution(choice: UserDefaults.standard.string(forKey: "textRecognitionLanguage") ?? "").languages
     }
 
-    /// `languages`: nil reads in `languages()`. `retries`: also read with
-    /// each other language first (see `attempts`) and keep every reading's lines.
+    /// `languages`: nil reads in `languages()`. `retries` (the background
+    /// indexer, with more than one non-English language): also read with
+    /// each other language first (see `attempts`) and keep every reading's
+    /// lines. Open notes read once, in the resolved order. Stops early when
+    /// the task is cancelled.
     nonisolated static func recognize(_ drawing: PKDrawing, pages: PaperPages?, languages: [String]? = nil,
-                                      retries: Bool = true) -> String {
+                                      retries: Bool = false) -> String {
         guard !drawing.strokes.isEmpty else { return "" }
         let languages = languages ?? Self.languages()
         if let pages {
@@ -26,18 +29,18 @@ enum HandwritingRecognizer {
                 .filter { !$0.isEmpty }.joined(separator: "\n")
         }
         return tiles(covering: drawing)
-            .map { recognize(drawing, in: $0, languages: languages, retries: retries) }
+            .map { Task.isCancelled ? "" : recognize(drawing, in: $0, languages: languages, retries: retries) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
     }
 
     /// The handwriting on each page of a page note, "" for a page without ink.
     nonisolated static func recognizePages(_ drawing: PKDrawing, pages: PaperPages, languages: [String]? = nil,
-                                           retries: Bool = true) -> [String] {
+                                           retries: Bool = false) -> [String] {
         let languages = languages ?? Self.languages()
         return (0..<pages.count).map { index in
             let page = CGRect(pages.layout.frame(ofPage: index))
-            guard drawing.strokes.contains(where: { $0.renderBounds.intersects(page) }) else { return "" }
+            guard !Task.isCancelled, drawing.strokes.contains(where: { $0.renderBounds.intersects(page) }) else { return "" }
             return recognize(drawing, in: page, languages: languages, retries: retries)
         }
     }
@@ -83,12 +86,14 @@ enum HandwritingRecognizer {
             context.fill(CGRect(origin: .zero, size: size))
             ink.draw(in: CGRect(origin: .zero, size: size))
         }
-        guard let cgImage = image.cgImage else { return "" }
+        guard let cgImage = image.cgImage, !Task.isCancelled else { return "" }
 
-        let orders = retries ? Array(RecognitionLanguages.attempts(languages).prefix(maxReadings)) : [languages]
-        let readings = orders.map { order in
+        let several = retries && RecognitionLanguages.needsSeveralReadings(languages)
+        let orders = several ? Array(RecognitionLanguages.attempts(languages).prefix(maxReadings)) : [languages]
+        let readings = orders.map { order -> [String] in
+            if Task.isCancelled { return [] }
             // Top to bottom, then left to right (Vision's y axis points up).
-            read(cgImage, languages: order)
+            return read(cgImage, languages: order)
                 .sorted { a, b in
                     abs(a.boundingBox.midY - b.boundingBox.midY) > 0.01
                         ? a.boundingBox.midY > b.boundingBox.midY
@@ -99,7 +104,8 @@ enum HandwritingRecognizer {
         return RecognitionLanguages.mergeReadings(readings).joined(separator: "\n")
     }
 
-    /// Readings per region at most (each costs one Vision pass).
+    /// Readings per region at most (each costs one Vision pass): the
+    /// resolved order and two more.
     private static let maxReadings = 3
 
     private static func read(_ cgImage: CGImage, languages: [String]) -> [VNRecognizedTextObservation] {
