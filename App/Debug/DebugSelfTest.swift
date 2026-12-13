@@ -219,6 +219,7 @@ enum DebugSelfTest {
         runFolderStyle()
         runVectorInk()
         await runPDFPages()
+        await runTextDocument()
     }
 
     /// An infinite note saved in one ink block (before 0015) is split into
@@ -1032,6 +1033,59 @@ enum DebugSelfTest {
             print("[OpenInk] selftest images \(ok ? "PASS" : "FAIL"): page \(onPage), frame \(frame) → \(back), file \(fileExists), after page delete y \(afterDelete)")
         } catch {
             print("[OpenInk] selftest images FAIL: \(error)")
+        }
+    }
+
+    /// Text document (0033 spike): styled paragraphs survive the editor's
+    /// attributed text and a save through `TextDocumentModel`, the note is format 9
+    /// with a thumbnail, and an older note in the same store is left byte-identical.
+    private static func runTextDocument() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-textdoc-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            var old = Note(title: "old page", kind: .page)
+            try old.insert(Block(placement: .page(index: 0, origin: Point(x: 10, y: 10)),
+                                 content: .textBox(text: "kept", width: 200, fontSize: 17)))
+            try store.save(old)
+            let oldFolder = store.folder(for: old.id)
+            let oldBytes = try Data(contentsOf: oldFolder.appending(path: "note.json"))
+            let oldMeta = try Data(contentsOf: oldFolder.appending(path: "meta.json"))
+
+            var note = Note.textDocument(title: "self test document")
+            let first = note.documentItems[0].id
+            let items = [
+                DocumentItem(id: first, content: .textBlock(TextBlockContent(.heading1, text: "제목"))),
+                DocumentItem(content: .textBlock(TextBlockContent(.paragraph, runs: [TextRun("plain "), TextRun("bold", marks: [.bold]),
+                                                                                    TextRun(" under", marks: [.underline, .italic])]))),
+                DocumentItem(content: .textBlock(TextBlockContent(.bullet, text: "nested", indent: 2))),
+                DocumentItem(content: .textBlock(TextBlockContent(.checklist, text: "done", checked: true))),
+                DocumentItem(content: .textBlock(TextBlockContent(.code, text: "x = 1"))),
+            ]
+            note.setDocument(items)
+            try store.save(note)
+            // Through the editor's attributed text and back.
+            let mapped = DocumentText.items(of: DocumentText.attributedText(items), typing: nil)
+            let mappedOK = mapped == items
+
+            var saved: [NoteMetadata] = []
+            let model = TextDocumentModel(note: note, store: store) { saved.append($0) }
+            var edited = mapped
+            edited.append(DocumentItem(content: .textBlock(TextBlockContent(.quote, text: "added"))))
+            model.update(edited)
+            model.saveNow()
+            await model.waitForWrites()
+            let loaded = try store.load(note.id)
+            let reloaded = loaded.documentItems == edited
+            let thumbnail = FileManager.default.fileExists(atPath: store.thumbnailURL(for: note.id).path(percentEncoded: false))
+            let oldSame = try Data(contentsOf: oldFolder.appending(path: "note.json")) == oldBytes
+                && Data(contentsOf: oldFolder.appending(path: "meta.json")) == oldMeta
+                && store.load(old.id) == old && old.formatVersion == 2
+            let ok = mappedOK && reloaded && loaded.formatVersion == 9 && saved.last?.formatVersion == 9 && thumbnail && oldSame
+            print("[OpenInk] selftest text document \(ok ? "PASS" : "FAIL"): editor mapping \(mappedOK), reloaded \(reloaded) "
+                  + "(\(loaded.documentItems.count) blocks), format \(loaded.formatVersion), thumbnail \(thumbnail), old note unchanged \(oldSame)")
+        } catch {
+            print("[OpenInk] selftest text document FAIL: \(error)")
         }
     }
 

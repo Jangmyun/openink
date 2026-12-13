@@ -134,6 +134,12 @@ version instead of opening it as an empty canvas and saving it back. Format 7 is
 0031 isn't accepted first, this takes 8. Collaboration votes ([0025](0025-collaboration.md)) move
 again, to 10. Format numbers go to records in the order they are accepted.
 
+**Conflict with 0031 to settle at merge time:** the 0031 branch (audio) and this record's spike
+branch both raise `NoteMetadata.currentFormatVersion` (to 8 and 9). Whichever is accepted first
+takes 8, the other 9. The spike reads every format up to 9, so on its own it would open an audio
+note (format 8) without knowing its recordings; when the branches meet, `formatVersion` must
+return the highest rule of both and the reader must know both features before reading 9.
+
 ## Consequences if accepted
 
 - A third editor next to the canvas; `NoteDocument` branches on `kind == .document` rather than

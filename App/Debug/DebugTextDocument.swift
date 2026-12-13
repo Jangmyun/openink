@@ -73,6 +73,24 @@ enum DebugTextDocument {
         print("[OpenInk] text document \(ok ? "PASS" : "FAIL"): styles \(got.map { "\($0.0.rawValue):\($0.1)" }), checked \(checked), "
               + "bold \(bolded)/undo \(undone)/redo \(redone), reloaded \(reloaded), format \(format) meta \(meta?.formatVersion ?? -1), "
               + "searchable \(searchable), refused by format-7 reader \(refused)")
+        // Thumbnail and exports.
+        let thumbURL = store.thumbnailURL(for: id)
+        let thumb = (try? Data(contentsOf: thumbURL)).flatMap(UIImage.init(data:))
+        let pdf = DocumentRender.pdf(model.note)
+        let pdfDocument = CGPDFDocument(CGDataProvider(data: pdf.data as CFData)!)
+        var long = model.note
+        long.setDocument(model.note.documentItems + (1...150).map { i in
+            DocumentItem(content: .textBlock(TextBlockContent(i % 10 == 0 ? .heading2 : .paragraph,
+                                                              text: "문단 \(i): " + String(repeating: "긴 문장을 채우는 글자 ", count: 6))))
+        })
+        let longPDF = DocumentRender.pdf(long)
+        let markdown = model.note.documentMarkdown, plain = model.note.documentPlainText
+        let exportOK = thumb != nil && pdf.pages == 1 && pdfDocument?.numberOfPages == 1 && pdf.data.starts(with: Data("%PDF".utf8))
+            && longPDF.pages >= 4 && CGPDFDocument(CGDataProvider(data: longPDF.data as CFData)!)?.numberOfPages == longPDF.pages
+            && markdown.contains("- [x] 할 일") && plain.contains("☑ 할 일")
+        print("[OpenInk] text document export \(exportOK ? "PASS" : "FAIL"): thumbnail \(thumb.map { "\($0.size.width)x\($0.size.height)" } ?? "none"), "
+              + "pdf \(pdf.pages) page(s) \(pdf.data.count) B, long pdf \(longPDF.pages) pages \(longPDF.data.count) B, "
+              + "markdown \(markdown.utf8.count) B, text \(plain.utf8.count) B")
         print("[OpenInk] text document markdown: \(model.note.documentMarkdown.replacingOccurrences(of: "\n", with: "⏎"))")
     }
 }

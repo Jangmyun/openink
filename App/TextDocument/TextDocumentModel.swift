@@ -61,6 +61,7 @@ final class TextDocumentModel {
         // Typed text is searchable as it is; no handwriting recognition needed.
         note.recognizedText = note.documentPlainText
         let snapshot = note
+        let thumbnail = DocumentRender.thumbnail(note)
         let store = store
         let previous = lastWrite
         let diskBase = diskBase, diskDate = diskDate
@@ -74,7 +75,7 @@ final class TextDocumentModel {
                     saved = NoteMerge.merge(base: diskBase, local: saved, remote: disk).note
                     merged = true
                 }
-                try store.save(saved)
+                try store.save(saved, thumbnail: .replace(thumbnail))
                 return (saved, store.modificationDate(of: saved.id), merged)
             }.result
             if case .success(let saved) = result {

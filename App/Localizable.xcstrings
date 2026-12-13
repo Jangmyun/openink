@@ -2,6 +2,26 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "Markdown으로 내보내기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as Markdown"
+          }
+        }
+      }
+    },
+    "텍스트로 내보내기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as Text"
+          }
+        }
+      }
+    },
     "새 문서": {
       "localizations": {
         "en": {

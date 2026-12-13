@@ -341,7 +341,7 @@ final class Library {
             ? Note.textDocument(title: defaultTitle(), folderID: folderID)   // 0033 (proposed spike)
             : Note(title: defaultTitle(), kind: kind, paper: defaultPaper, folderID: folderID)
         return perform {
-            try store.save(note)
+            try store.save(note, thumbnail: kind == .document ? .replace(DocumentRender.thumbnail(note)) : .keep)
             didSave(note.metadata)
             return note.id
         }

@@ -518,6 +518,26 @@ struct TextDocumentEditorView: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Menu {
+                    let note: @MainActor @Sendable () -> Note = { [model] in
+                        model.saveNow()
+                        return model.note
+                    }
+                    ShareLink(item: DocumentPDFExport(title: model.title, note: note),
+                              preview: SharePreview(model.title, image: Image(systemName: "doc.richtext"))) {
+                        Label("PDF로 내보내기", systemImage: "doc.richtext")
+                    }
+                    ShareLink(item: DocumentMarkdownExport(title: model.title, note: note),
+                              preview: SharePreview(model.title, image: Image(systemName: "number"))) {
+                        Label("Markdown으로 내보내기", systemImage: "number")
+                    }
+                    ShareLink(item: DocumentTextExport(title: model.title, note: note),
+                              preview: SharePreview(model.title, image: Image(systemName: "doc.plaintext"))) {
+                        Label("텍스트로 내보내기", systemImage: "doc.plaintext")
+                    }
+                } label: {
+                    Label("내보내기", systemImage: "square.and.arrow.up")
+                }
+                Menu {
                     Section("문단") {
                         styleButton("본문", .paragraph, "text.alignleft")
                         styleButton("제목 1", .heading1, "textformat.size.larger")
