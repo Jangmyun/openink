@@ -1,7 +1,7 @@
 ---
 id: "0032"
 title: Mac app
-status: proposed
+status: accepted
 date: 2026-12-13
 deciders: [Jangmyun]
 supersedes: []
@@ -11,7 +11,18 @@ supersedes: []
 
 ## Status
 
-proposed
+accepted (maintainer, 2026-12-14):
+
+- **Mac Catalyst** from the same app target, **same bundle id** (`io.github.jangmyun.openink`) and
+  one App Store record, so a universal purchase.
+- **Scaled iPad idiom** (`TARGETED_DEVICE_FAMILY: "2"`) for now: it is the configuration everything
+  in the spike was checked in (menus, windows, settings, self-test). The Mac idiom (`"2,6"`) builds
+  and launches but its tool bar, popovers and sheets haven't been reviewed; switching is a later,
+  separately verified change.
+- **Shortcuts on Mac and iPad:** New Infinite Note ⌥⌘N and Close Tab ⇧⌘W (⌘N and ⌘W stay with the
+  system's New Window and Close), plus the menu commands listed in the second pass below.
+- iCloud signing for the Mac is **not decided yet**: Mac builds are signed ad hoc without iCloud
+  and keep notes in the app's sandbox container until it is.
 
 ## Context
 
@@ -213,9 +224,43 @@ Checks: `-debugSelfTest` on the Mac, 23 PASS and no FAIL (`selftest-mac2.log`); 
 (`build-test.sh`) has no warnings, and the iPad test app on the device passes `-debugSelfTest` too
 (23 PASS, no FAIL, `selftest-ipad.log`).
 
-Still open on the Mac: pinch zoom and wheel/trackpad scrolling need a hand test; dragging notes onto
+Trackpad scrolling and pinch zoom: the canvas is a `PKCanvasView`, a `UIScrollView` with minimum
+and maximum zoom scales (0.1–8 on infinite notes, 0.3–6/8 on page notes), and Catalyst turns
+two-finger scrolling and trackpad pinches into that scroll view's pan and zoom; the lasso and tape
+tools only change the pan gesture's *touch* types, not its scroll types. Scroll events posted from
+a script never reached the app (nor the library's scroll view), so this is a **hand test** before
+release.
+
+Still open on the Mac: the hand test above; dragging notes onto
 folders isn't possible (by design above); a menu item's checkmark for the current tool; the
 optimized-for-Mac idiom.
+
+## Mac App Store submission checklist
+
+What the maintainer prepares for the Mac version in the existing App Store Connect record:
+
+- **Platform:** add macOS to the same app record (App Store Connect › the app › Add Platform ›
+  macOS). The Catalyst build uses the same bundle id, so it becomes a universal purchase with the
+  iPad app; no new record or price.
+- **Build:** archive with `-destination 'generic/platform=macOS,variant=Mac Catalyst'` and upload
+  as for iOS. Automatic signing needs the App ID's Mac Catalyst capability and a Mac App Store
+  profile, created when the maintainer first archives with the team (not done in the spike).
+- **Entitlements review:** `App/OpenInk-Mac.entitlements` has App Sandbox (required on the Mac App
+  Store), user-selected files read-write (import, export, backup), network client (iCloud), and the
+  same iCloud container keys as the iPad app. Apple asks no extra questions for these; any
+  temporary-exception entitlement would need a justification (none are used).
+- **Screenshots:** Mac screenshots at 16:10 — one of 1280×800, 1440×900, 2560×1600 or 2880×1800
+  pixels; 1 to 10 images. They can be taken from a window at that size with `screencapture -l`.
+- **Category:** the same primary category as iOS (Productivity, from
+  `INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity`).
+- **Export compliance:** same as iOS (`ITSAppUsesNonExemptEncryption: NO` is in the Info.plist).
+- **Privacy:** the privacy label and `PRIVACY.md` are the same (no data collected); the Mac adds no
+  tracking or data collection.
+- **Age rating, description, keywords, support URL:** shared with the iOS version; mention the Mac
+  in the description (mouse and trackpad drawing, menu shortcuts).
+- **Minimum macOS:** `LSMinimumSystemVersion` 26.0, from the iOS 26 deployment target.
+- **Review notes:** say that the Mac draws with the mouse or trackpad and that iCloud sync uses the
+  same container as the iPad app (once iCloud signing is decided).
 
 ## Alternatives considered
 
@@ -223,6 +268,8 @@ optimized-for-Mac idiom.
 - C, native macOS target: no `PKCanvasView` on macOS, so the editor would be rewritten.
 
 ## What the maintainer must decide
+
+Decided on 2026-12-14 (see Status): 1, 2 and 3. Item 4 (iCloud signing for the Mac) is still open.
 
 1. Whether to widen [0005](0005-platform-and-tooling.md) to include the Mac (and through which option).
 2. Scaled iPad idiom now and the Mac idiom later, or the Mac idiom from the start.

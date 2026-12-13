@@ -4,7 +4,7 @@
 
 # OpenInk
 
-An open-source handwriting note app for iPad, where handwriting becomes blocks.
+An open-source handwriting note app for iPad (and the Mac), where handwriting becomes blocks.
 
 **[Download on the App Store](https://apps.apple.com/app/id6843277494)** (free, iPadOS 26 or later)
 
@@ -62,7 +62,7 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 ## Project layout
 
 ```
-App/                      SwiftUI app (iPadOS 26+)
+App/                      SwiftUI app (iPadOS 26+, Mac Catalyst on macOS 26+)
 Packages/OpenInkCore/     Block model and storage, platform-independent and unit-tested
 docs/                     Architecture, development guide, decision records, roadmap and todo
 project.yml               XcodeGen spec (the .xcodeproj is generated, not committed)

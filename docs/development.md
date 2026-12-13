@@ -54,6 +54,33 @@ build without iCloud by clearing the entitlements; the app then keeps notes on t
 xcodebuild … DEVELOPMENT_TEAM=<team ID> CODE_SIGN_ENTITLEMENTS= build
 ```
 
+### The Mac app (Mac Catalyst)
+
+The same target builds for the Mac ([0032](decisions/0032-mac-app.md)). Until iCloud signing for
+the Mac is set up, sign it ad hoc with only the App Sandbox, so it keeps its notes in its own
+container (`~/Library/Containers/io.github.jangmyun.openink`) and never touches iCloud. Use a plist
+with `com.apple.security.app-sandbox` and `com.apple.security.files.user-selected.read-write`
+(both `true`) outside the repository:
+
+```sh
+xcodebuild -project OpenInk.xcodeproj -scheme OpenInk \
+  -destination 'platform=macOS,variant=Mac Catalyst' \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+  CODE_SIGN_ENTITLEMENTS=/path/to/sandbox-only.entitlements build
+```
+
+Run the binary directly to pass debug launch arguments and see the log
+(`NSUnbufferedIO=YES` keeps `print` output unbuffered):
+
+```sh
+NSUnbufferedIO=YES build/Build/Products/Debug-maccatalyst/OpenInk.app/Contents/MacOS/OpenInk \
+  -sampleLibrary -debugOpen "회의 메모"
+```
+
+`-debugSelfTest` works the same way. Mac-only behavior goes behind
+`#if targetEnvironment(macCatalyst)`; changes to `App/` also build for the Mac with no warnings.
+On the Mac the mouse or trackpad draws, two-finger scrolling moves the page and pinching zooms.
+
 ## Checking screens with debug launch arguments
 
 Debug builds open screens straight from launch arguments, so the same screen can be reproduced and

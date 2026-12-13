@@ -27,7 +27,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0002](0002-block-tree.md) | Everything in a note is one block tree (content separate from placement) | accepted |
 | [0003](0003-local-first-storage.md) | One folder per note, stored locally; older formats always readable | accepted |
 | [0004](0004-pencilkit.md) | PencilKit for ink input and rendering for now; ink saved in Core's format | accepted |
-| [0005](0005-platform-and-tooling.md) | iPadOS 26+, Swift 6, XcodeGen, no third-party dependencies | accepted |
+| [0005](0005-platform-and-tooling.md) | iPadOS 26+, Swift 6, XcodeGen, no third-party dependencies | accepted, platforms superseded in part by 0032 |
 | [0006](0006-core-package.md) | Platform-independent logic lives in OpenInkCore, with tests | accepted |
 | [0007](0007-paper-rendering.md) | Paper drawn by a run-time-compiled Metal shader, CPU fallback | accepted |
 | [0008](0008-localization.md) | Korean UI source strings, English via String Catalog | accepted |
@@ -52,12 +52,12 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0028](0028-image-editing.md) | Picture editing: non-destructive crop, opacity, turn, border, corners stored on the image block (format 7) | accepted |
 | [0029](0029-folder-colors-and-icons.md) | Folder colors (12 presets + custom) and icons (SF Symbols or emoji) in `folders.json`; no note icons | accepted |
 | [0025](0025-collaboration.md) | Collaboration through CloudKit sharing and SharePlay, no server of our own | proposed |
-| [0032](0032-mac-app.md) | Mac app through Mac Catalyst from the same target and bundle id (scaled iPad idiom first) | proposed |
+| [0032](0032-mac-app.md) | Mac app through Mac Catalyst from the same target and bundle id (scaled iPad idiom first) | accepted |
 
 ## Open questions (need a decision)
 
 - [0025](0025-collaboration.md): collaboration without a server (four questions).
-- [0032](0032-mac-app.md): a Mac app — Designed for iPad, Mac Catalyst or a native target (four questions).
+- [0032](0032-mac-app.md): iCloud signing for the Mac build (the rest is accepted).
 
 New questions get a `proposed` record with options and a recommendation; the
 maintainer accepts, changes or rejects it.
