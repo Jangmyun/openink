@@ -179,4 +179,4 @@ Headlines must stay true for the screen they're on.
 | 2026-12-12 | 0.3.0 (5) | Stamps, lasso Style, margin-ruled pages, eraser preview over tapes, bottom tool bar fix; build uploaded |
 | 2026-12-12 | 0.3.0 (6) | Plus: tool bar buttons take taps anywhere on their square (thin width slots needed a tap on the dot); submitted for review with build 6 (Korean and English notes) |
 | 2026-12-13 | 0.3.0 (6) | Approved and released before it could be withdrawn; build 7 as 0.3.0 was refused ("train 0.3.0 is closed") |
-| 2026-12-13 | 0.3.1 (7) | The tool bar scrolls on smaller iPads (a tester couldn't reach the third width slot); license now AGPL-3.0; stroke eraser widths and "Back to Previous Tool"; submitted for review |
+| 2026-12-13 | 0.3.1 (7) | The tool bar scrolls on smaller iPads (a tester couldn't reach the third width slot); license now AGPL-3.0; stroke eraser widths and "Back to Previous Tool"; store description now says AGPL-3.0 (Korean and English); submitted for review |
