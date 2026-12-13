@@ -75,6 +75,23 @@ import Testing
         #expect(NoteMetadata.currentFormatVersion == 9)
     }
 
+    @Test func tablesInDocumentsExportAndRoundTrip() throws {
+        var note = sample()
+        var table = TableContent.empty(rows: 3, columns: 2)
+        table.rows = [["Name", "Score"], ["Kim", "9"], ["Lee|Park", "7"]]
+        let item = DocumentItem(content: .table(table))
+        note.setDocument(Array(note.documentItems.prefix(1)) + [item] + note.documentItems.dropFirst())
+        let decoded = try JSONDecoder().decode(Note.self, from: JSONEncoder().encode(note))
+        #expect(decoded == note && decoded.documentItems[1].id == item.id)
+        #expect(note.documentMarkdown.contains("# Meeting\n| Name | Score |\n| --- | --- |\n| Kim | 9 |\n| Lee\\|Park | 7 |\nPlain"))
+        #expect(note.documentPlainText.contains("Meeting\nName\tScore\nKim\t9\nLee|Park\t7\nPlain"))
+        var plain = table
+        plain.hasHeader = false
+        #expect(plain.markdown.hasPrefix("|  |  |\n| --- | --- |\n| Name | Score |"))
+        note.setDocument(note.documentItems.filter { $0.id != item.id })
+        #expect(note[item.id] == nil)
+    }
+
     @Test func formatIsTheHighestOfAllFeatures() throws {
         var page = Note(title: "p", kind: .page)
         try page.insert(Block(placement: .page(index: 0, origin: Point(x: 0, y: 0)),

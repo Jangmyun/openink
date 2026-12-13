@@ -51,6 +51,18 @@ enum DocumentRender {
             picture.bounds = CGRect(x: 0, y: 0, width: column, height: strip.sketch.height * column / width)
             text.addAttribute(.attachment, value: picture, range: range)
         }
+        // Tables as pictures with black lines, scaled down to the column when wider.
+        var tables: [(NSRange, TableAttachment)] = []
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            if let table = value as? TableAttachment { tables.append((range, table)) }
+        }
+        for (range, table) in tables {
+            let size = TableAttachment.naturalSize(table.table)
+            let picture = NSTextAttachment(image: TableAttachment.picture(table.table, color: .black))
+            let width = min(size.width, column)
+            picture.bounds = CGRect(x: 0, y: 0, width: width, height: size.height * width / max(size.width, 1))
+            text.addAttribute(.attachment, value: picture, range: range)
+        }
         return text
     }
 

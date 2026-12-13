@@ -159,7 +159,7 @@ extension Note {
         for child in root.children {
             guard let block = blocks[child], !wanted.contains(child) else { continue }
             switch block.content {
-            case .textBlock, .sketch: try? remove(child)
+            case .textBlock, .sketch, .table: try? remove(child)
             default: break
             }
         }
@@ -187,6 +187,7 @@ extension Note {
     public func documentPlainText(sketch placeholder: String?) -> String {
         documentItems.compactMap { item -> String? in
             if case .sketch = item.content { return placeholder }
+            if case .table(let table) = item.content { return table.tabSeparated }
             guard case .textBlock(let text) = item.content else { return nil }
             if text.style == .checklist { return (text.checked ? "☑ " : "☐ ") + text.text }
             if text.style == .bullet { return "• " + text.text }
@@ -203,6 +204,12 @@ extension Note {
         var number = 0
         var inCode = false
         for item in documentItems {
+            if case .table(let table) = item.content {
+                if inCode { lines.append("```"); inCode = false }
+                number = 0
+                lines.append(table.markdown)
+                continue
+            }
             if case .sketch(let strip) = item.content {
                 if inCode { lines.append("```"); inCode = false }
                 number = 0
@@ -242,5 +249,34 @@ extension Note {
         if run.marks.contains(.strike) { text = "~~" + text + "~~" }
         if let link = run.link { text = "[" + text + "](" + link + ")" }
         return text
+    }
+}
+
+extension TableContent {
+    /// The rows as tab-separated lines (plain text export, search).
+    public var tabSeparated: String {
+        rows.indices.map { rows[$0].map { $0.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ") }
+            .joined(separator: "\t") }.joined(separator: "\n")
+    }
+
+    /// The table as a Markdown pipe table; without a header row, an empty one is added
+    /// (Markdown tables need one).
+    public var markdown: String {
+        func line(_ cells: [String]) -> String {
+            "| " + (0..<columnCount).map { c in
+                (c < cells.count ? cells[c] : "").replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\n", with: " ")
+            }.joined(separator: " | ") + " |"
+        }
+        var shown = Array(rows.indices)   // every row: exports and search never hide filtered rows
+        var lines: [String] = []
+        if hasHeader, let first = shown.first, first == 0 {
+            lines.append(line(rows[0]))
+            shown.removeFirst()
+        } else {
+            lines.append(line(Array(repeating: "", count: columnCount)))
+        }
+        lines.append("|" + String(repeating: " --- |", count: columnCount))
+        lines += shown.map { line(rows[$0]) }
+        return lines.joined(separator: "\n")
     }
 }

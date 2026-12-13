@@ -145,7 +145,7 @@ enum DocumentText {
         let text = NSMutableAttributedString()
         let blocks = items.filter {
             switch $0.content {
-            case .textBlock, .sketch: true
+            case .textBlock, .sketch, .table: true
             default: false
             }
         }
@@ -157,9 +157,16 @@ enum DocumentText {
                 for run in block.runs {
                     text.append(NSAttributedString(string: run.text, attributes: attributes(info, marks: run.marks, link: run.link)))
                 }
-            case .sketch(let sketch):
+            case .sketch, .table:
                 info = ParagraphInfo(id: item.id)
-                let strip = NSMutableAttributedString(attachment: SketchAttachment(blockID: item.id, sketch: sketch))
+                let attachment: NSTextAttachment = if case .sketch(let sketch) = item.content {
+                    SketchAttachment(blockID: item.id, sketch: sketch)
+                } else if case .table(let table) = item.content {
+                    TableAttachment(blockID: item.id, table: table)
+                } else {
+                    NSTextAttachment()
+                }
+                let strip = NSMutableAttributedString(attachment: attachment)
                 strip.addAttributes(attributes(info, marks: [], link: nil), range: NSRange(location: 0, length: strip.length))
                 text.append(strip)
             default:
@@ -219,8 +226,8 @@ enum DocumentText {
             var runs: [TextRun] = []
             if paragraph.range.length > 0 {
                 text.enumerateAttributes(in: paragraph.range) { attributes, range, _ in
-                    if let strip = attributes[.attachment] as? SketchAttachment {
-                        sketches.append(DocumentItem(id: strip.blockID, content: .sketch(strip.sketch)))
+                    if let block = attributes[.attachment] as? DocumentBlockAttachment {
+                        sketches.append(DocumentItem(id: block.blockID, content: block.blockContent))
                         return
                     }
                     let link = (attributes[.link] as? URL)?.absoluteString ?? attributes[.link] as? String
@@ -255,6 +262,11 @@ struct DocumentTextView: UIViewRepresentable {
         view.textContainerInset = UIEdgeInsets(top: 24, left: 32, bottom: 200, right: 32)
         view.allowsEditingTextAttributes = false
         view.adjustsFontForContentSizeCategory = true
+        // Apple's Writing Tools (0033): a system feature, on-device; absent where Apple
+        // Intelligence isn't available, where this setting does nothing. Plain-text results
+        // only, so a rewrite can't bring fonts the document model doesn't have.
+        view.writingToolsBehavior = .complete
+        view.allowedWritingToolsResultOptions = [.plainText]
         view.textLayoutManager?.delegate = context.coordinator.markerLayout
         context.coordinator.textView = view
         context.coordinator.load()
@@ -331,6 +343,13 @@ struct DocumentTextView: UIViewRepresentable {
             return true
         }
 
+        func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+            if case .textAttachment(let attachment) = textItem.content, let table = attachment as? TableAttachment {
+                return UIAction { [weak self] _ in self?.onEditTable?(table.blockID, table.table) }
+            }
+            return defaultAction
+        }
+
         func textViewDidEndEditing(_ textView: UITextView) {
             flush()
         }
@@ -342,13 +361,68 @@ struct DocumentTextView: UIViewRepresentable {
             textDidChange()
         }
 
+        // MARK: Writing Tools
+
+        /// True while a Writing Tools session edits the text: its edits are taken in at the end,
+        /// like composed text, and nothing is saved halfway.
+        private(set) var writingToolsActive = false
+        private var itemsBeforeWritingTools: [DocumentItem] = []
+
+        func textViewWritingToolsWillBegin(_ textView: UITextView) {
+            textDidChange()
+            writingToolsActive = true
+            itemsBeforeWritingTools = model.note.documentItems
+        }
+
+        func textViewWritingToolsDidEnd(_ textView: UITextView) {
+            writingToolsActive = false
+            finishWritingTools()
+        }
+
+        /// Sketch strips and tables are left out of what Writing Tools reads and rewrites.
+        func textView(_ textView: UITextView, writingToolsIgnoredRangesInEnclosingRange enclosingRange: NSRange) -> [NSValue] {
+            var ranges: [NSValue] = []
+            textView.textStorage.enumerateAttribute(.attachment, in: enclosingRange) { value, range, _ in
+                if value is DocumentBlockAttachment { ranges.append(NSValue(range: range)) }
+            }
+            return ranges
+        }
+
+        /// Takes in the rewritten text; a strip or table the rewrite dropped anyway is put
+        /// back after the block it followed, and the text view is rebuilt from the model.
+        private func finishWritingTools() {
+            guard let textView else { return }
+            let before = itemsBeforeWritingTools
+            itemsBeforeWritingTools = []
+            var items = DocumentText.items(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
+            var restored = false
+            for (index, item) in before.enumerated() {
+                switch item.content {
+                case .sketch, .table: break
+                default: continue
+                }
+                guard !items.contains(where: { $0.id == item.id }) else { continue }
+                let anchor = before[..<index].reversed().first { previous in items.contains { $0.id == previous.id } }
+                let at = anchor.flatMap { previous in items.firstIndex { $0.id == previous.id } }.map { $0 + 1 } ?? 0
+                items.insert(item, at: at)
+                restored = true
+            }
+            if restored {
+                model.update(items)
+                load()
+            } else {
+                textDidChange()
+            }
+            model.saveNow()
+        }
+
         func textViewDidChange(_ textView: UITextView) {
             textDidChange()
         }
 
         /// After an edit: typed shortcuts, consistent paragraph attributes, the model updated.
         func textDidChange() {
-            guard let textView, textView.markedTextRange == nil else { return }
+            guard let textView, textView.markedTextRange == nil, !writingToolsActive else { return }
             let storage = textView.textStorage
             var paragraphs = DocumentText.paragraphs(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
             let cursor = textView.selectedRange.location
@@ -417,13 +491,76 @@ struct DocumentTextView: UIViewRepresentable {
         /// Inserts an empty sketch strip after the paragraph holding the cursor, with an
         /// empty paragraph after it when it ends the document.
         func insertSketch(height: Double = SketchContent.defaultHeight) {
+            let attachment = SketchAttachment(blockID: BlockID(), sketch: SketchContent(height: height))
+            attachment.onChange = { [weak self] _ in self?.sync() }
+            insertBlock(attachment, undoName: String(localized: "스케치"))
+        }
+
+        /// Inserts an empty 3 × 3 table with a header row after the paragraph holding the cursor.
+        func insertTable() {
+            var table = TableContent.empty(rows: 3, columns: 3, columnWidth: 160)
+            table.hasHeader = true
+            insertBlock(TableAttachment(blockID: BlockID(), table: table), undoName: String(localized: "표 삽입"))
+        }
+
+        /// Opens the table editor for the table at or next to the cursor.
+        var onEditTable: ((BlockID, TableContent) -> Void)?
+
+        func tableAtCursor() -> TableAttachment? {
+            guard let textView else { return nil }
+            let storage = textView.textStorage
+            let selection = textView.selectedRange
+            for index in [selection.location, selection.location - 1] where index >= 0 && index < storage.length {
+                if let table = storage.attribute(.attachment, at: index, effectiveRange: nil) as? TableAttachment { return table }
+            }
+            var found: TableAttachment?
+            if selection.length > 0 {
+                storage.enumerateAttribute(.attachment, in: selection) { value, _, stop in
+                    if let table = value as? TableAttachment { found = table; stop.pointee = true }
+                }
+            }
+            return found
+        }
+
+        func editTable() {
+            if let table = tableAtCursor() { onEditTable?(table.blockID, table.table) }
+        }
+
+        /// Puts the edited table in place of the old one (nil deletes it), as one undo step.
+        func setTable(_ id: BlockID, _ table: TableContent?) {
+            guard let textView else { return }
+            let storage = textView.textStorage
+            var found: NSRange?
+            storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+                if (value as? TableAttachment)?.blockID == id { found = range; stop.pointee = true }
+            }
+            guard let range = found else { return }
+            perform(undoName: String(localized: table == nil ? "표 삭제" : "표 편집")) {
+                if let table {
+                    storage.addAttribute(.attachment, value: TableAttachment(blockID: id, table: table), range: range)
+                } else {
+                    let string = storage.string as NSString
+                    var remove = range
+                    if NSMaxRange(range) < string.length, string.character(at: NSMaxRange(range)) == 10 {
+                        remove.length += 1
+                    } else if range.location > 0, string.character(at: range.location - 1) == 10 {
+                        remove.location -= 1
+                        remove.length += 1
+                    }
+                    storage.replaceCharacters(in: remove, with: "")
+                    textView.selectedRange = NSRange(location: min(remove.location, storage.length), length: 0)
+                }
+            }
+            sync()
+        }
+
+        /// Puts a block attachment in a paragraph of its own after the cursor's paragraph,
+        /// with an empty paragraph after it when it ends the document. One undo step.
+        private func insertBlock(_ attachment: NSTextAttachment & DocumentBlockAttachment, undoName: String) {
             guard let textView, let paragraph = currentParagraph() else { return }
             let storage = textView.textStorage
-            let id = BlockID()
-            let info = ParagraphInfo(id: id)
+            let info = ParagraphInfo(id: attachment.blockID)
             let strip = NSMutableAttributedString(string: "\n", attributes: DocumentText.attributes(paragraph.info, marks: [], link: nil))
-            let attachment = SketchAttachment(blockID: id, sketch: SketchContent(height: height))
-            attachment.onChange = { [weak self] _ in self?.sync() }
             let picture = NSMutableAttributedString(attachment: attachment)
             picture.addAttributes(DocumentText.attributes(info, marks: [], link: nil), range: NSRange(location: 0, length: picture.length))
             strip.append(picture)
@@ -434,7 +571,7 @@ struct DocumentTextView: UIViewRepresentable {
                 strip.append(NSAttributedString(string: "\n", attributes: DocumentText.attributes(info, marks: [], link: nil)))
                 emptyOverride = (end + strip.length, after)
             }
-            perform(undoName: String(localized: "스케치")) {
+            perform(undoName: undoName) {
                 storage.insert(strip, at: end)
                 textView.selectedRange = NSRange(location: min(end + strip.length + (atEnd ? 0 : 1), storage.length), length: 0)
             }
@@ -597,12 +734,23 @@ struct TextDocumentEditorView: View {
     let library: Library
     @Environment(\.scenePhase) private var scenePhase
     @State private var coordinator: DocumentTextView.Coordinator?
+    @State private var tableEdit: TableEdit?
 
     var body: some View {
         DocumentTextView(model: model) { coordinator in
-            Task { @MainActor in self.coordinator = coordinator }
+            Task { @MainActor in
+                self.coordinator = coordinator
+                coordinator.onEditTable = { id, table in tableEdit = TableEdit(id: id, table: table) }
+            }
         }
         .ignoresSafeArea(.container, edges: .bottom)
+        .sheet(item: $tableEdit) { edit in
+            TableEditorView(table: edit.table) { table in
+                coordinator?.setTable(edit.id, table)
+            } onDelete: {
+                coordinator?.setTable(edit.id, nil)
+            }
+        }
         .navigationTitle($model.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -647,6 +795,8 @@ struct TextDocumentEditorView: View {
                     }
                     Section {
                         Button("스케치 추가", systemImage: "scribble") { coordinator?.insertSketch() }
+                        Button("표 삽입", systemImage: "tablecells") { coordinator?.insertTable() }
+                        Button("표 편집", systemImage: "tablecells.badge.ellipsis") { coordinator?.editTable() }
                         Button("체크 표시", systemImage: "checkmark.square") { coordinator?.toggleChecked() }
                         Button("들여쓰기", systemImage: "increase.indent") { coordinator?.indent(by: 1) }
                         Button("내어쓰기", systemImage: "decrease.indent") { coordinator?.indent(by: -1) }
@@ -689,7 +839,7 @@ final class ListMarkerLayout: NSObject, NSTextLayoutManagerDelegate {
                            in textElement: NSTextElement) -> NSTextLayoutFragment {
         // A sketch strip's paragraph keeps the plain fragment, which hosts attachment views.
         if let paragraph = textElement as? NSTextParagraph, paragraph.attributedString.length > 0,
-           paragraph.attributedString.attribute(.attachment, at: 0, effectiveRange: nil) is SketchAttachment {
+           paragraph.attributedString.attribute(.attachment, at: 0, effectiveRange: nil) is DocumentBlockAttachment {
             return NSTextLayoutFragment(textElement: textElement, range: textElement.elementRange)
         }
         return ListMarkerFragment(textElement: textElement, range: textElement.elementRange)
@@ -731,7 +881,7 @@ final class DocumentUITextView: UITextView {
         guard range.length > 0 else { return false }
         var found = false
         textStorage.enumerateAttribute(.attachment, in: range) { value, _, stop in
-            if value is SketchAttachment { found = true; stop.pointee = true }
+            if value is DocumentBlockAttachment { found = true; stop.pointee = true }
         }
         return found
     }
@@ -745,4 +895,10 @@ final class DocumentUITextView: UITextView {
         guard !selectionHoldsSketch else { return }
         super.cut(sender)
     }
+}
+
+/// The table whose editor sheet is open.
+struct TableEdit: Identifiable {
+    let id: BlockID
+    let table: TableContent
 }

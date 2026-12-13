@@ -2,6 +2,16 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "표 삽입": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert Table"
+          }
+        }
+      }
+    },
     "[스케치]": {
       "localizations": {
         "en": {
