@@ -41,6 +41,8 @@ Gate: writing latency validated in a beta
 
 ### Photos and text
 - ✅ Photos (move, resize from any corner, delete, undo)
+- ✅ Photo editing: crop, opacity, border, rounded corners, free rotation ([0028](decisions/0028-image-editing.md))
+- ✅ Touch and hold to paste pictures, text and ink (Universal Clipboard)
 - ✅ Text boxes (font sizes, undo, kept above the keyboard)
 - ✅ Area excerpt (copy as an image → paste)
 
