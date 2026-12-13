@@ -86,6 +86,7 @@ Gate: App Store release
 - ✅ Table and database blocks — tables: insert, tap to edit cells/rows/columns/header, touch and hold to move, in exports; database view: column types (text, number, date, checkbox, choice), sort and filter ([0022](decisions/0022-structured-blocks.md))
 - ✅ Math (LaTeX) and code blocks — code: text boxes in a code style (monospaced, tinted, no autocorrect); math: typed LaTeX typeset with SwiftMath ([0021](decisions/0021-math-blocks.md)), vector on the canvas and in PDFs
 - ✅ FigJam-style board elements — sticky notes ([0022](decisions/0022-structured-blocks.md)), stamps; sections are frames ([0024](decisions/0024-stamps.md)); voting moves to board collaboration
+- ⬜ Copy handwriting as text — lasso ink → "Copy as Text" (and Share), recognized on the device with Vision. The app ships in every App Store country except mainland China, so it isn't limited to the Korean and English that search uses today: recognition languages follow the user's preferred languages among those Vision reads (Latin-script European languages, Korean, Japanese, Chinese, Thai, Vietnamese, Russian, Ukrainian, Arabic, Turkish, Indonesian, …), with a language choice in Settings; scripts Vision can't read (e.g. Hindi) say so instead of copying garbage. Line breaks follow the written lines; the recognized text is shown for a quick fix before copying
 - ⬜ Audio recording synced with ink, dictation
 - ⬜ Text document format
 
