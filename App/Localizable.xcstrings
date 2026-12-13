@@ -4366,12 +4366,32 @@
         }
       }
     },
+    "페이지 이동": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Page"
+          }
+        }
+      }
+    },
     "페이지 오른쪽 위의 리본을 누르면 북마크됩니다.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Tap the ribbon at a page's top right to bookmark it."
+          }
+        }
+      }
+    },
+    "페이지 추가": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Page"
           }
         }
       }

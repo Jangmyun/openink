@@ -624,7 +624,7 @@ final class NoteDocument {
                     tapes: tapes)
     }
 
-    private func apply(_ state: CanvasState, undoName: String) {
+    private func apply(_ state: CanvasState, undoName: String, registersUndo: Bool = true) {
         let before = canvasState
         if state.drawing != drawing {
             drawing = state.drawing
@@ -644,7 +644,38 @@ final class NoteDocument {
         if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         thumbnailIsStale = true
         scheduleSave()
-        registerUndo(undoName) { $0.apply(before, undoName: undoName) }
+        if registersUndo { registerUndo(undoName) { $0.apply(before, undoName: undoName) } }
+    }
+
+    /// Everything a page edit changes, so undo puts the pages back exactly (decision 0010).
+    private struct PageState {
+        var canvas: CanvasState
+        var pageCount: Int
+        var pdfPages: [Int?]?
+        var bookmarks: [Int]
+        var recognizedPages: [String]?
+    }
+
+    private var pageState: PageState {
+        PageState(canvas: canvasState, pageCount: pageCount, pdfPages: pdfPages, bookmarks: bookmarks,
+                  recognizedPages: note.recognizedPages)
+    }
+
+    private func registerPageUndo(from before: PageState, name: String) {
+        registerUndo(name) { $0.restorePages(before, undoName: name) }
+    }
+
+    private func restorePages(_ state: PageState, undoName: String) {
+        let current = pageState
+        pageCount = state.pageCount
+        pdfPages = state.pdfPages
+        note.pdfPages = state.pdfPages
+        bookmarks = state.bookmarks
+        note.bookmarks = state.bookmarks
+        note.recognizedPages = state.recognizedPages
+        visiblePage = min(visiblePage, pageCount - 1)
+        apply(state.canvas, undoName: undoName, registersUndo: false)
+        registerPageUndo(from: current, name: undoName)
     }
 
     /// The page in the middle of the screen (page notes).
@@ -664,6 +695,7 @@ final class NoteDocument {
     /// Moves a page to a new position, carrying its ink.
     func movePage(_ page: Int, to target: Int) {
         guard page != target, (0..<pageCount).contains(page), (0..<pageCount).contains(target) else { return }
+        let before = pageState
         editPDFPages { $0.insert($0.remove(at: page), at: target) }
         var order = Array(0..<pageCount)
         order.insert(order.remove(at: page), at: target)
@@ -671,6 +703,7 @@ final class NoteDocument {
         var newIndex = [Int](repeating: 0, count: pageCount)
         for (new, old) in order.enumerated() { newIndex[old] = new }
         rearrangePages { newIndex[$0] }
+        registerPageUndo(from: before, name: String(localized: "페이지 이동"))
     }
 
     /// The current state for rendering page thumbnails and exports.
@@ -693,19 +726,23 @@ final class NoteDocument {
     /// Inserts a blank page after `page`, moving later ink down.
     func insertPage(after page: Int) {
         guard pageLayout != nil else { return }
+        let before = pageState
         editPDFPages { $0.insert(nil, at: min(page + 1, $0.endIndex)) }
         rearrangePages { index in index > page ? index + 1 : index }
         pageCount += 1
+        registerPageUndo(from: before, name: String(localized: "페이지 추가"))
     }
 
     /// Deletes `page` and its ink, moving later ink up. One page always remains.
     /// A PDF page is only hidden; the PDF file is left as imported.
     func deletePage(_ page: Int) {
         guard pageCount > 1 else { return }
+        let before = pageState
         editPDFPages { $0.remove(at: page) }
         rearrangePages { index in index == page ? nil : (index > page ? index - 1 : index) }
         pageCount -= 1
         visiblePage = min(visiblePage, pageCount - 1)
+        registerPageUndo(from: before, name: String(localized: "페이지 삭제"))
     }
 
     /// PDF notes: which PDF page is behind each page.
@@ -755,7 +792,8 @@ final class NoteDocument {
         for var image in images {
             let page = pageLayout.pageIndex(atY: image.frame.midY, pageCount: pageCount)
             guard let target = newIndex(page) else {
-                store.removeAttachment(image.file, of: note.id)
+                // Kept until the note closes, so undo can bring the page back.
+                removedImageFiles.insert(image.file)
                 continue
             }
             image.frame.origin.y += CGFloat(Double(target - page) * pageLayout.stride)
@@ -856,6 +894,10 @@ final class NoteDocument {
     @ObservationIgnored private let store: NoteStore
     @ObservationIgnored private let onSaved: @MainActor (NoteMetadata) -> Void
     @ObservationIgnored private var drawing: PKDrawing
+    #if DEBUG
+    /// The current ink, for debug checks (`-debugFuzz`).
+    var debugDrawing: PKDrawing { drawing }
+    #endif
     @ObservationIgnored private var isDirty = false
     @ObservationIgnored private var thumbnailIsStale = false
     @ObservationIgnored private var pendingSave: Task<Void, Never>?

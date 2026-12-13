@@ -211,6 +211,7 @@ enum DebugSelfTest {
         runPencilTexture()
         await runPages()
         await runImages()
+        await runPageUndo()
         await runImageEdits()
         runUndo()
         runResize()
@@ -1171,6 +1172,64 @@ enum DebugSelfTest {
             print("[OpenInk] selftest images \(ok ? "PASS" : "FAIL"): page \(onPage), frame \(frame) → \(back), file \(fileExists), after page delete y \(afterDelete)")
         } catch {
             print("[OpenInk] selftest images FAIL: \(error)")
+        }
+    }
+
+    /// Inserting, deleting and moving pages are undo steps (decision 0010):
+    /// undo puts ink, pictures, bookmarks and the page count back exactly,
+    /// a deleted page's picture file stays until the note closes, and redo
+    /// repeats the edit. Before, page edits weren't undoable and the next
+    /// undo restored ink from before the edit onto the rearranged pages.
+    static func runPageUndo() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-pageundo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func stroke(_ y: CGFloat) -> PKStroke {
+            let points = (0..<10).map { j in
+                PKStrokePoint(location: CGPoint(x: 100 + CGFloat(j) * 4, y: y), timeOffset: Double(j) * 0.01,
+                              size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        }
+        do {
+            let store = try NoteStore(directory: dir)
+            var note = Note(title: "page undo", kind: .page)
+            let layout = note.pageLayout
+            try note.setPages([[], [], []], size: PageLayout.a4)
+            try store.save(note)
+            let undo = UndoManager()
+            undo.groupsByEvent = false
+            let document = NoteDocument(note: note, store: store) { _ in }
+            document.undoManager = { undo }
+            func step(_ action: () -> Void) { undo.beginUndoGrouping(); action(); undo.endUndoGrouping() }
+            let ys = (0..<3).map { layout.frame(ofPage: $0).minY + 200 }
+            document.drawingChanged(PKDrawing(strokes: ys.map { stroke(CGFloat($0)) }))
+            let picture = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100)).image { context in
+                UIColor.red.setFill(); context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+            }
+            step { document.addImage(picture, at: CGPoint(x: 300, y: ys[1] + 300)) }
+            document.toggleBookmark(2)
+            func look() -> String {
+                "\(document.pageCount)|\(document.debugDrawing.strokes.map { Int($0.renderBounds.midY) }.sorted())|\(document.images.map { Int($0.frame.midY) })|\(document.bookmarks)"
+            }
+            let start = look()
+            var results: [String] = []
+            for (name, edit) in [("delete", { document.deletePage(1) }), ("move", { document.movePage(2, to: 0) }),
+                                 ("insert", { document.insertPage(after: 0) })] as [(String, () -> Void)] {
+                step(edit)
+                let changed = look()
+                undo.undo()
+                let undone = look()
+                let file = document.images.first.map { FileManager.default.fileExists(atPath: document.imageURL($0.file).path(percentEncoded: false)) } ?? false
+                undo.redo()
+                let redone = look()
+                undo.undo()
+                let ok = changed != start && undone == start && redone == changed && look() == start && file
+                results.append("\(name) \(ok ? "ok" : "FAILED: \(start) → \(changed) → undo \(undone) → redo \(redone), file \(file)")")
+            }
+            let ok = results.allSatisfy { $0.hasSuffix(" ok") }
+            print("[OpenInk] selftest page undo \(ok ? "PASS" : "FAIL"): \(results.joined(separator: ", "))")
+        } catch {
+            print("[OpenInk] selftest page undo FAIL: \(error)")
         }
     }
 
