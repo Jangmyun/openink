@@ -137,7 +137,7 @@ private final class DocumentFuzz {
             noteID = note.id
             try store.save(note)
             try await open(note)
-            startSegment()
+            await startSegment()
             for s in 1...steps {
                 step = s
                 op = pickOp()
@@ -157,9 +157,9 @@ private final class DocumentFuzz {
                           + "items \(model.note.documentItems.map { describe($0) }.joined(separator: " ¦ "))")
                 }
                 try check(before: before, effects: effects, op: op)
-                if Self.breakers.contains(op) { startSegment() } else {
+                if Self.breakers.contains(op) { await startSegment() } else {
                     segmentOps += 1
-                    if segmentOps >= segmentLength { try await finishSegment(); startSegment() }
+                    if segmentOps >= segmentLength { try await finishSegment(); await startSegment() }
                 }
                 if s % 25 == 0 { try await saveCheck() }
             }
@@ -586,7 +586,9 @@ private final class DocumentFuzz {
             let text = String(repeating: word + (Bool.random(using: &rng) ? " " : ""), count: Int.random(in: 50...250, using: &rng))
             note("@\(at) \(text.count) chars")
             textView.selectedRange = NSRange(location: at, length: 0)
-            textView.insertText(text)
+            if textView.delegate?.textView?(textView, shouldChangeTextIn: textView.selectedRange, replacementText: text) != false {
+                textView.insertText(text)
+            }
             coordinator.textViewDidChange(textView)
         default:
             break
@@ -689,7 +691,10 @@ private final class DocumentFuzz {
         _ = op
     }
 
-    func startSegment() {
+    func startSegment() async {
+        // The text view registers its typing step lazily: let it, then clear again.
+        textView.undoManager?.removeAllActions()
+        await settle()
         textView.undoManager?.removeAllActions()
         segmentStart = model.note.documentItems
         if verbose { print("[OpenInk] fuzz segment start") }
@@ -779,13 +784,25 @@ private final class DocumentFuzz {
         guard pdf.pages >= 1, pdf.data.starts(with: Data("%PDF".utf8)), let document = PDFDocument(data: pdf.data) else {
             throw FuzzFailure(message: "pdf export failed")
         }
-        // Every paragraph of plain Latin letters is in the PDF's text.
-        let pdfText = (0..<document.pageCount).compactMap { document.page(at: $0)?.string }.joined().filter { !$0.isWhitespace }
+        // Every paragraph of plain Latin letters is in the PDF's text. Only its Latin letters are
+        // compared: PDFKit may give emoji from another line in the middle of a paragraph.
+        let pdfText = (0..<document.pageCount).compactMap { document.page(at: $0)?.string }.joined().filter { $0.isASCII && $0.isLetter }
         for item in note.documentItems {
             guard case .textBlock(let block) = item.content else { continue }
             let latin = block.text.filter { !$0.isWhitespace }
             guard latin.count >= 3, latin.allSatisfy({ $0.isASCII && $0.isLetter }) else { continue }
-            if !pdfText.contains(latin) { throw FuzzFailure(message: "pdf misses \(latin.prefix(40)) (\(pdf.pages) pages)") }
+            if !pdfText.contains(latin) {
+                // Where the PDF's text parts from the paragraph.
+                var common = 0
+                if let start = pdfText.range(of: latin.prefix(20)) {
+                    let found = pdfText[start.lowerBound...]
+                    common = zip(found, latin).prefix { $0 == $1 }.count
+                    let from = found.index(found.startIndex, offsetBy: max(0, common - 10))
+                    throw FuzzFailure(message: "pdf misses \(latin.prefix(40)) (\(pdf.pages) pages, \(latin.count) letters): "
+                                      + "same for \(common), then pdf \(String(found[from...].prefix(30)).debugDescription)")
+                }
+                throw FuzzFailure(message: "pdf misses \(latin.prefix(40)) (\(pdf.pages) pages)")
+            }
         }
     }
 }
