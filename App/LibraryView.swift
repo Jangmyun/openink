@@ -610,15 +610,18 @@ private struct NoteGrid: View {
             } else {
                 ScrollView {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 32) {
-                        ForEach(items) { item in
+                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                            // In manual order: the cards before and after, for Move Earlier/Later.
+                            let neighbors = arranging ? Neighbors(earlier: index > 0 ? items[index - 1].id : nil,
+                                                                  later: index + 1 < items.count ? items[index + 1].id : nil) : nil
                             switch item {
                             case .folder(let folder):
-                                folderCell(folder, arranging: arranging)
+                                folderCell(folder, arranging: arranging, neighbors: neighbors)
                             case .note(let note):
                                 if selection == .trash {
                                     trashCard(note)
                                 } else {
-                                    noteCell(note, arranging: arranging)
+                                    noteCell(note, arranging: arranging, neighbors: neighbors)
                                 }
                             }
                         }
@@ -643,7 +646,68 @@ private struct NoteGrid: View {
         }
     }
 
-    private func noteCell(_ note: NoteMetadata, arranging: Bool) -> some View {
+    /// The cards on either side of one in manual order.
+    struct Neighbors {
+        var earlier: LibraryEntry.ID?
+        var later: LibraryEntry.ID?
+    }
+
+    /// Move Earlier / Move Later: the same placement as dropping the card on
+    /// the edge of its neighbor, for people who can't drag (menu and VoiceOver).
+    private func nudge(_ id: LibraryEntry.ID, _ neighbors: Neighbors, earlier: Bool) {
+        guard let target = earlier ? neighbors.earlier : neighbors.later else { return }
+        let payload = switch id {
+        case .note(let note): LibraryDrag.payload(notes: [note])
+        case .folder(let folder): LibraryDrag.payload(notes: [UUID](), folders: [folder])
+        }
+        _ = onDropOnCard([payload], target, earlier ? .before : .after)
+    }
+
+    @ViewBuilder
+    private func reorderButtons(_ id: LibraryEntry.ID, _ neighbors: Neighbors?) -> some View {
+        if let neighbors {
+            Button { nudge(id, neighbors, earlier: true) } label: {
+                Label("앞으로 이동", systemImage: "arrow.backward")
+            }
+            .disabled(neighbors.earlier == nil)
+            Button { nudge(id, neighbors, earlier: false) } label: {
+                Label("뒤로 이동", systemImage: "arrow.forward")
+            }
+            .disabled(neighbors.later == nil)
+            Divider()
+        }
+    }
+
+    /// VoiceOver: what the card is, whether it's picked, and Move
+    /// Earlier/Later in manual order.
+    private func cardAccessibility(_ view: some View, id: LibraryEntry.ID, label: String, value: [String],
+                                   picked: Bool?, neighbors: Neighbors?) -> some View {
+        let state = picked.map { $0 ? String(localized: "선택됨") : String(localized: "선택 안 됨") }
+        return view
+            .accessibilityLabel(Text(verbatim: label))
+            .accessibilityValue(Text(verbatim: (value + [state].compactMap { $0 }).joined(separator: ", ")))
+            .accessibilityAddTraits(picked == true ? .isSelected : [])
+            .accessibilityActions {
+                if let neighbors {
+                    if neighbors.earlier != nil {
+                        Button("앞으로 이동") { nudge(id, neighbors, earlier: true) }
+                    }
+                    if neighbors.later != nil {
+                        Button("뒤로 이동") { nudge(id, neighbors, earlier: false) }
+                    }
+                }
+            }
+    }
+
+    private func noteCell(_ note: NoteMetadata, arranging: Bool, neighbors: Neighbors?) -> some View {
+        let picked = picking.isActive ? picking.notes.contains(note.id) : nil
+        let value = [note.updatedAt.formatted(date: .abbreviated, time: .shortened)]
+            + (note.isFavorite ? [String(localized: "즐겨찾기")] : [])
+        return cardAccessibility(noteButton(note, arranging: arranging, neighbors: neighbors), id: .note(note.id),
+                                 label: note.title, value: value, picked: picked, neighbors: neighbors)
+    }
+
+    private func noteButton(_ note: NoteMetadata, arranging: Bool, neighbors: Neighbors?) -> some View {
         Button {
             if picking.isActive { picking.toggle(note: note.id) } else { onOpen(note.id) }
         } label: {
@@ -658,10 +722,21 @@ private struct NoteGrid: View {
                 .overlay(alignment: .topLeading) { dragCount(for: note.id, isFolder: false) }
         }
         .modifier(CardDrop(isFolder: false, arranging: arranging) { onDropOnCard($0, .note(note.id), $1) })
-        .contextMenu { menu(for: note) }
+        .contextMenu {
+            reorderButtons(.note(note.id), neighbors)
+            menu(for: note)
+        }
     }
 
-    private func folderCell(_ folder: Folder, arranging: Bool) -> some View {
+    private func folderCell(_ folder: Folder, arranging: Bool, neighbors: Neighbors?) -> some View {
+        let picked = picking.isActive ? picking.folders.contains(folder.id) : nil
+        let count = library.noteCount(in: folder.id)
+        return cardAccessibility(folderButton(folder, arranging: arranging, neighbors: neighbors), id: .folder(folder.id),
+                                 label: String(localized: "폴더") + ", " + folder.name,
+                                 value: [String(localized: "노트 \(count)개")], picked: picked, neighbors: neighbors)
+    }
+
+    private func folderButton(_ folder: Folder, arranging: Bool, neighbors: Neighbors?) -> some View {
         Button {
             if picking.isActive { picking.toggle(folder: folder.id) } else { onSelectFolder(folder.id) }
         } label: {
@@ -675,7 +750,10 @@ private struct NoteGrid: View {
                 .overlay(alignment: .topLeading) { dragCount(for: folder.id, isFolder: true) }
         }
         .modifier(CardDrop(isFolder: true, arranging: arranging) { onDropOnCard($0, .folder(folder.id), $1) })
-        .contextMenu { folderMenu(for: folder) }
+        .contextMenu {
+            reorderButtons(.folder(folder.id), neighbors)
+            folderMenu(for: folder)
+        }
     }
 
     /// A picked card drags everything picked; any other card drags itself.
@@ -1517,7 +1595,51 @@ extension LibraryView {
         let created = library.create(.infinite, in: classes.id)
         expect(created.map { library.items(in: classes.id, by: .manual).first?.id == .note($0) } ?? false, "new note not on top")
 
-        // 5. Recents: every note, last edited first.
+        // 5. Move Earlier / Move Later (menu and VoiceOver): the card goes
+        //    to its neighbor's leading or trailing edge, as the grid's nudge does.
+        var current = library.items(in: classes.id, by: .manual)
+        let nudged = current[2]
+        expect(dropOnCard([payload(nudged)], target: current[1].id, zone: .before), "move earlier refused")
+        current = library.items(in: classes.id, by: .manual)
+        expect(current[1].id == nudged.id, "move earlier")
+        expect(dropOnCard([payload(current[1])], target: current[2].id, zone: .after), "move later refused")
+        library.reload()
+        expect(library.items(in: classes.id, by: .manual)[2].id == nudged.id, "move later")
+
+        // 6. Deleting 수학 (with a subfolder made for it) moves its notes
+        //    and subfolder up into 수업, on top of its manual order in their
+        //    old order; nothing else changes.
+        let drill = library.createFolder(named: "연습", in: math.id)
+        let inner = library.items(in: math.id, by: .manual).map(\.id)
+        let outerBefore = library.items(in: classes.id, by: .manual).map(\.id).filter { $0 != .folder(math.id) }
+        let notesBefore = library.notes, foldersBefore = library.folders
+        library.deleteFolder(math.id)
+        library.reload()
+        let outerAfter = library.items(in: classes.id, by: .manual).map(\.id)
+        expect(drill != nil && inner.count >= 3, "수학 contents \(inner.count)")
+        expect(outerAfter == inner + outerBefore, "after delete \(library.items(in: classes.id, by: .manual).map(\.name))")
+        expect(library.folder(math.id) == nil && library.folders.count == foldersBefore.count - 1, "folder not deleted")
+        let movedUp = Set(inner)
+        for old in notesBefore {
+            guard let now = library.notes.first(where: { $0.id == old.id }) else { problems.append("lost \(old.title)"); continue }
+            if movedUp.contains(.note(old.id)) {
+                expect(now.folderID == classes.id && now.title == old.title && now.updatedAt == old.updatedAt, "\(old.title) moved up")
+            } else {
+                // (Recognized text may arrive meanwhile from the background indexer.)
+                expect(now.folderID == old.folderID && now.rank == old.rank && now.title == old.title
+                       && now.updatedAt == old.updatedAt && now.isFavorite == old.isFavorite && now.tags == old.tags, "\(old.title) changed")
+            }
+        }
+        for old in foldersBefore where old.id != math.id {
+            let now = library.folder(old.id)
+            if movedUp.contains(.folder(old.id)) {
+                expect(now?.parentID == classes.id && now?.name == old.name, "\(old.name) moved up")
+            } else {
+                expect(now == old, "\(old.name) changed")
+            }
+        }
+
+        // 7. Recents: every note, last edited first.
         let recents = library.notes(for: .recents)
         expect(recents.count == library.notes.count && zip(recents, recents.dropFirst()).allSatisfy { $0.updatedAt >= $1.updatedAt }, "recents")
         expect(library.items(for: .recents).allSatisfy { !$0.isFolder }, "recents shows folders")
@@ -1527,8 +1649,17 @@ extension LibraryView {
         // The new strings in the running language (for -AppleLanguages checks).
         let strings = LibrarySort.allCases.map(\.label) + [String(localized: "최근"), String(localized: "폴더 먼저 표시"),
                        String(localized: "이 폴더는 비어 있습니다"), String(localized: "새 노트를 만들거나 노트와 폴더를 여기로 끌어 오세요."),
-                       String(localized: "카드를 다른 카드의 가장자리로 끌어 순서를 바꾸세요.")]
+                       String(localized: "카드를 다른 카드의 가장자리로 끌어 순서를 바꾸세요."),
+                       String(localized: "앞으로 이동"), String(localized: "뒤로 이동")]
         print("[OpenInk] library order strings: \(strings.joined(separator: " | "))")
+        // Counts in the running language, singular and plural.
+        for n in [1, 2] {
+            let counts = [String(localized: "노트 \(n)개"), String(localized: "폴더 \(n)개"), GridSelection.summary(notes: n, folders: n),
+                          String(localized: "노트 \(n)개를 삭제할까요?"), String(localized: "\(n)개 선택됨"),
+                          String(localized: "노트 \(n)개를 복원했습니다."), String(localized: "\(n)일 후 영구 삭제"),
+                          String(localized: "최근 삭제됨에 \(n)일 동안 보관된 뒤 영구 삭제됩니다.")]
+            print("[OpenInk] library order counts \(n): \(counts.joined(separator: " | "))")
+        }
     }
 }
 #endif
