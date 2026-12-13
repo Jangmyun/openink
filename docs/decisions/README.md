@@ -52,10 +52,12 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0028](0028-image-editing.md) | Picture editing: non-destructive crop, opacity, turn, border, corners stored on the image block (format 7) | accepted |
 | [0029](0029-folder-colors-and-icons.md) | Folder colors (12 presets + custom) and icons (SF Symbols or emoji) in `folders.json`; no note icons | accepted |
 | [0025](0025-collaboration.md) | Collaboration through CloudKit sharing and SharePlay, no server of our own | proposed |
+| [0033](0033-text-documents.md) | Text documents: a `document` note of ordered typed blocks and sketch strips in one TextKit 2 view (format 9) | proposed |
 
 ## Open questions (need a decision)
 
 - [0025](0025-collaboration.md): collaboration without a server (four questions).
+- [0033](0033-text-documents.md): text documents — editor, rich-text storage, sketch strips, scope, Writing Tools, format number (six questions).
 
 New questions get a `proposed` record with options and a recommendation; the
 maintainer accepts, changes or rejects it.
