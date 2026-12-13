@@ -11,11 +11,14 @@ struct NoteEditorView: View {
     var onMissing: (() -> Void)? = nil
 
     @State private var document: NoteDocument?
+    @State private var textDocument: TextDocumentModel?
     @State private var loadError: String?
 
     var body: some View {
         Group {
-            if let document {
+            if let textDocument {
+                TextDocumentEditorView(model: textDocument, library: library)
+            } else if let document {
                 NoteEditorContent(document: document, library: library)
             } else if let loadError {
                 ContentUnavailableView("노트를 열 수 없습니다", systemImage: "exclamationmark.triangle", description: Text(loadError))
@@ -24,7 +27,7 @@ struct NoteEditorView: View {
             }
         }
         .task(id: id) {
-            guard document == nil else { return }
+            guard document == nil, textDocument == nil else { return }
             // Two editors on one note would overwrite each other's saves. An editor
             // just closed on it (a tab switch, a split) is let go after its last save.
             for _ in 0..<60 where library.openNotes.contains(id) {
@@ -54,6 +57,12 @@ struct NoteEditorView: View {
                 #if DEBUG
                 if DebugLaunch.stress != nil { DebugStress.log("decode note.json", since: started) }
                 #endif
+                if note.kind == .document {
+                    textDocument = TextDocumentModel(note: note, store: library.store) { [library] meta in
+                        library.didSave(meta)
+                    }
+                    return
+                }
                 document = NoteDocument(note: note, store: library.store) { [library] meta in
                     library.didSave(meta)
                 }

@@ -1,0 +1,608 @@
+import OpenInkCore
+import SwiftUI
+import UIKit
+
+/// What a paragraph of the text view is: its block id and style. Stored as an
+/// attribute over the whole paragraph, its line break included.
+final class ParagraphInfo: NSObject {
+    let id: BlockID
+    let style: TextStyle
+    let indent: Int
+    let checked: Bool
+
+    init(id: BlockID = BlockID(), style: TextStyle = .paragraph, indent: Int = 0, checked: Bool = false) {
+        self.id = id
+        self.style = style
+        self.indent = indent
+        self.checked = checked
+    }
+
+    func with(id: BlockID? = nil, style: TextStyle? = nil, indent: Int? = nil, checked: Bool? = nil) -> ParagraphInfo {
+        ParagraphInfo(id: id ?? self.id, style: style ?? self.style, indent: indent ?? self.indent, checked: checked ?? self.checked)
+    }
+
+    override func isEqual(_ object: Any?) -> Bool {
+        guard let other = object as? ParagraphInfo else { return false }
+        return id == other.id && style == other.style && indent == other.indent && checked == other.checked
+    }
+
+    override var hash: Int { id.hashValue }
+}
+
+extension NSAttributedString.Key {
+    static let openInkParagraph = NSAttributedString.Key("OpenInkParagraph")
+    /// The run's marks, as a sorted, comma-separated list of `TextMark` names.
+    static let openInkMarks = NSAttributedString.Key("OpenInkMarks")
+    /// A list item's marker ("•", "2.", "☐"), drawn by `ListMarkerFragment`, not part of the text.
+    static let openInkMarker = NSAttributedString.Key("OpenInkMarker")
+}
+
+/// Converts between a document's text blocks and the text view's attributed text.
+@MainActor
+enum DocumentText {
+    static func baseFont(_ style: TextStyle) -> UIFont {
+        func bold(_ textStyle: UIFont.TextStyle) -> UIFont {
+            let font = UIFont.preferredFont(forTextStyle: textStyle)
+            return UIFont(descriptor: font.fontDescriptor.withSymbolicTraits(.traitBold) ?? font.fontDescriptor, size: 0)
+        }
+        switch style {
+        case .heading1: return bold(.title1)
+        case .heading2: return bold(.title2)
+        case .heading3: return bold(.title3)
+        case .code: return UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedSystemFont(ofSize: 15, weight: .regular))
+        default: return UIFont.preferredFont(forTextStyle: .body)
+        }
+    }
+
+    static func font(_ style: TextStyle, marks: Set<TextMark>) -> UIFont {
+        var font = baseFont(style)
+        if marks.contains(.code) {
+            font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedSystemFont(ofSize: font.pointSize * 0.9, weight: .regular))
+        }
+        var traits = font.fontDescriptor.symbolicTraits
+        if marks.contains(.bold) { traits.insert(.traitBold) }
+        if marks.contains(.italic) || style == .quote { traits.insert(.traitItalic) }
+        if let descriptor = font.fontDescriptor.withSymbolicTraits(traits) { font = UIFont(descriptor: descriptor, size: 0) }
+        return font
+    }
+
+    /// The marker drawn before each list item ("•", "3.", "☐"), counted per level; nil for other paragraphs.
+    /// UIKit's `NSTextList` isn't used: on Return it inserts marker text into the paragraph.
+    static func markers(_ infos: [ParagraphInfo]) -> [String?] {
+        var counters: [Int: Int] = [:]
+        return infos.map { info in
+            guard info.style.isListItem else { counters = [:]; return nil }
+            counters = counters.filter { $0.key <= info.indent }
+            switch info.style {
+            case .bullet: counters[info.indent] = nil; return info.indent % 2 == 0 ? "•" : "◦"
+            case .checklist: counters[info.indent] = nil; return info.checked ? "☑" : "☐"
+            case .numbered:
+                let number = (counters[info.indent] ?? 0) + 1
+                counters[info.indent] = number
+                return "\(number)."
+            default: return nil
+            }
+        }
+    }
+
+    /// Puts each list item's marker on its paragraph (line break included), changing only what differs.
+    static func stampMarkers(_ text: NSMutableAttributedString, _ paragraphs: [(range: NSRange, info: ParagraphInfo, fresh: Bool)]) {
+        for (paragraph, marker) in zip(paragraphs, markers(paragraphs.map(\.info))) {
+            let full = NSRange(location: paragraph.range.location,
+                               length: min(paragraph.range.length + 1, text.length - paragraph.range.location))
+            guard full.length > 0 else { continue }
+            var effective = NSRange()
+            let current = text.attribute(.openInkMarker, at: full.location, effectiveRange: &effective) as? String
+            if current == marker, NSLocationInRange(NSMaxRange(full) - 1, effective) { continue }
+            if let marker { text.addAttribute(.openInkMarker, value: marker, range: full) }
+            else { text.removeAttribute(.openInkMarker, range: full) }
+        }
+    }
+
+    static func paragraphStyle(_ info: ParagraphInfo) -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        let indent = CGFloat(info.indent) * 24
+        if info.style.isListItem {
+            style.headIndent = indent + 28
+            style.firstLineHeadIndent = indent + 28
+        } else if info.style == .quote {
+            style.headIndent = 20
+            style.firstLineHeadIndent = 20
+        }
+        switch info.style {
+        case .heading1, .heading2, .heading3: style.paragraphSpacingBefore = 10; style.paragraphSpacing = 4
+        default: style.paragraphSpacing = 6
+        }
+        return style
+    }
+
+    static func attributes(_ info: ParagraphInfo, marks: Set<TextMark>, link: String?) -> [NSAttributedString.Key: Any] {
+        var attributes: [NSAttributedString.Key: Any] = [
+            .openInkParagraph: info,
+            .font: font(info.style, marks: marks),
+            .paragraphStyle: paragraphStyle(info),
+            .foregroundColor: info.style == .quote ? UIColor.secondaryLabel
+                : (info.style == .checklist && info.checked ? UIColor.secondaryLabel : UIColor.label),
+        ]
+        if !marks.isEmpty { attributes[.openInkMarks] = marks.map(\.rawValue).sorted().joined(separator: ",") }
+        if marks.contains(.underline) { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        if marks.contains(.strike) || (info.style == .checklist && info.checked) {
+            attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+        }
+        if marks.contains(.highlight) { attributes[.backgroundColor] = UIColor.systemYellow.withAlphaComponent(0.35) }
+        if info.style == .code || marks.contains(.code) { attributes[.backgroundColor] = UIColor.secondarySystemFill }
+        if let link, let url = URL(string: link) { attributes[.link] = url }
+        return attributes
+    }
+
+    static func marks(in attributes: [NSAttributedString.Key: Any]) -> Set<TextMark> {
+        guard let names = attributes[.openInkMarks] as? String else { return [] }
+        return Set(names.split(separator: ",").compactMap { TextMark(rawValue: String($0)) })
+    }
+
+    /// The text blocks as attributed text, one paragraph per block.
+    static func attributedText(_ items: [DocumentItem]) -> NSAttributedString {
+        let text = NSMutableAttributedString()
+        let blocks = items.compactMap { item -> (BlockID, TextBlockContent)? in
+            if case .textBlock(let block) = item.content { (item.id, block) } else { nil }
+        }
+        for (index, (id, block)) in blocks.enumerated() {
+            let info = ParagraphInfo(id: id, style: block.style, indent: block.indent, checked: block.checked)
+            for run in block.runs {
+                text.append(NSAttributedString(string: run.text, attributes: attributes(info, marks: run.marks, link: run.link)))
+            }
+            if index < blocks.count - 1 {
+                text.append(NSAttributedString(string: "\n", attributes: attributes(info, marks: [], link: nil)))
+            }
+        }
+        return text
+    }
+
+    /// The paragraphs of `text`: range (without the line break) and info. A paragraph
+    /// with no info, or one repeating an earlier paragraph's id (split by Return), gets a new id.
+    static func paragraphs(of text: NSAttributedString, typing: ParagraphInfo?,
+                           override: (location: Int, info: ParagraphInfo)? = nil) -> [(range: NSRange, info: ParagraphInfo, fresh: Bool)] {
+        let string = text.string as NSString
+        var result: [(NSRange, ParagraphInfo, Bool)] = []
+        var seen: Set<BlockID> = []
+        var location = 0
+        let length = string.length
+        while location <= length {
+            // The text ends in a paragraph only when it is empty or ends with a line break.
+            if location == length, length > 0, string.character(at: length - 1) != 10 { break }
+            let full = location < length ? string.paragraphRange(for: NSRange(location: location, length: 0))
+                                         : NSRange(location: length, length: 0)
+            var range = full
+            if range.length > 0, string.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
+            // Characters typed at the start of a paragraph (or none yet) may carry no info:
+            // then the paragraph continues the one before it (its line break holds that info).
+            func info(at index: Int) -> ParagraphInfo? {
+                index >= 0 && index < text.length ? text.attribute(.openInkParagraph, at: index, effectiveRange: nil) as? ParagraphInfo : nil
+            }
+            var info = info(at: full.location) ?? info(at: full.location - 1) ?? typing ?? ParagraphInfo()
+            if let override, override.location == full.location { info = override.info }
+            var fresh = false
+            if seen.contains(info.id) {
+                // The second half of a split: a new block; after a heading, a plain paragraph.
+                let style: TextStyle = [.heading1, .heading2, .heading3].contains(info.style) ? .paragraph : info.style
+                info = info.with(id: BlockID(), style: style, checked: false)
+                fresh = true
+            }
+            seen.insert(info.id)
+            result.append((range, info, fresh))
+            if full.length == 0 { break }
+            location = NSMaxRange(full)
+        }
+        return result
+    }
+
+    /// The text view's content as document items.
+    static func items(of text: NSAttributedString, typing: ParagraphInfo?,
+                      override: (location: Int, info: ParagraphInfo)? = nil) -> [DocumentItem] {
+        paragraphs(of: text, typing: typing, override: override).map { paragraph in
+            var runs: [TextRun] = []
+            if paragraph.range.length > 0 {
+                text.enumerateAttributes(in: paragraph.range) { attributes, range, _ in
+                    let link = (attributes[.link] as? URL)?.absoluteString ?? attributes[.link] as? String
+                    runs.append(TextRun(text.attributedSubstring(from: range).string, marks: marks(in: attributes), link: link))
+                }
+            }
+            let info = paragraph.info
+            return DocumentItem(id: info.id, content: .textBlock(TextBlockContent(info.style, runs: runs, indent: info.indent, checked: info.checked)))
+        }
+    }
+}
+
+/// The text view of a document (TextKit 2), bridged to SwiftUI.
+struct DocumentTextView: UIViewRepresentable {
+    let model: TextDocumentModel
+    /// Gives the debug check and the format menu the coordinator.
+    var onReady: (DocumentTextView.Coordinator) -> Void = { _ in }
+
+    func makeCoordinator() -> Coordinator { Coordinator(model: model) }
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView(usingTextLayoutManager: true)
+        view.delegate = context.coordinator
+        view.backgroundColor = .systemBackground
+        view.alwaysBounceVertical = true
+        view.keyboardDismissMode = .interactive
+        view.textContainerInset = UIEdgeInsets(top: 24, left: 32, bottom: 200, right: 32)
+        view.allowsEditingTextAttributes = false
+        view.adjustsFontForContentSizeCategory = true
+        view.textLayoutManager?.delegate = context.coordinator.markerLayout
+        context.coordinator.textView = view
+        context.coordinator.load()
+        onReady(context.coordinator)
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        if context.coordinator.loadedRevision != model.revision { context.coordinator.load() }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UITextViewDelegate {
+        let model: TextDocumentModel
+        weak var textView: UITextView?
+        let markerLayout = ListMarkerLayout()
+        var loadedRevision = -1
+
+        init(model: TextDocumentModel) {
+            self.model = model
+        }
+
+        func load() {
+            guard let textView else { return }
+            loadedRevision = model.revision
+            let items = model.note.documentItems
+            let text = NSMutableAttributedString(attributedString: DocumentText.attributedText(items))
+            DocumentText.stampMarkers(text, DocumentText.paragraphs(of: text, typing: nil))
+            textView.attributedText = text
+            let lastInfo = items.last.map { item -> ParagraphInfo in
+                if case .textBlock(let block) = item.content {
+                    return ParagraphInfo(id: item.id, style: block.style, indent: block.indent, checked: block.checked)
+                }
+                return ParagraphInfo()
+            } ?? ParagraphInfo()
+            textView.typingAttributes = DocumentText.attributes(lastInfo, marks: [], link: nil)
+        }
+
+        /// The style given to an empty paragraph (it has no characters to hold it yet),
+        /// by where it starts. The text view gives the next typed characters the previous
+        /// paragraph's attributes, so this wins until the paragraph has text.
+        private var emptyOverride: (location: Int, info: ParagraphInfo)?
+
+        private var typingInfo: ParagraphInfo? { textView?.typingAttributes[.openInkParagraph] as? ParagraphInfo }
+
+        /// The paragraph holding the cursor.
+        private func currentParagraph() -> (range: NSRange, info: ParagraphInfo, fresh: Bool)? {
+            guard let textView else { return nil }
+            let cursor = textView.selectedRange.location
+            return DocumentText.paragraphs(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
+                .last { $0.range.location <= cursor }
+        }
+
+        // MARK: Typing
+
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            // Return on an empty list item or quote ends the list.
+            if text == "\n", range.length == 0, let paragraph = currentParagraph(), paragraph.range.length == 0,
+               paragraph.info.style.isListItem || paragraph.info.style == .quote {
+                apply(paragraph.info.with(style: .paragraph, indent: 0, checked: false), to: paragraph.range, undoName: nil)
+                return false
+            }
+            return true
+        }
+
+        func textViewDidChange(_ textView: UITextView) {
+            textDidChange()
+        }
+
+        /// After an edit: typed shortcuts, consistent paragraph attributes, the model updated.
+        func textDidChange() {
+            guard let textView, textView.markedTextRange == nil else { return }
+            let storage = textView.textStorage
+            var paragraphs = DocumentText.paragraphs(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
+            let cursor = textView.selectedRange.location
+            // An empty paragraph has no characters to hold its id and style: keep them here.
+            if let empty = paragraphs.last(where: { $0.range.location <= cursor }), empty.range.length == 0,
+               emptyOverride?.location != empty.range.location || empty.fresh {
+                emptyOverride = (empty.range.location, empty.info)
+                paragraphs = DocumentText.paragraphs(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
+            }
+            if let current = paragraphs.last(where: { $0.range.location <= cursor }), current.info.style == .paragraph {
+                let text = (textView.text as NSString).substring(with: current.range)
+                if let shortcut = TextBlockContent.shortcut(in: text),
+                   cursor - current.range.location == text.utf16.count - shortcut.rest.utf16.count {
+                    let prefix = NSRange(location: current.range.location, length: text.utf16.count - shortcut.rest.utf16.count)
+                    let info = current.info.with(style: shortcut.style, checked: shortcut.checked)
+                    perform(undoName: String(localized: "스타일")) {
+                        storage.replaceCharacters(in: prefix, with: "")
+                        let range = NSRange(location: current.range.location, length: current.range.length - prefix.length)
+                        restyle(range, info: info)
+                        textView.selectedRange = NSRange(location: current.range.location, length: 0)
+                        textView.typingAttributes = DocumentText.attributes(info, marks: [], link: nil)
+                    }
+                    if current.range.length == prefix.length { emptyOverride = (current.range.location, info) }
+                    sync()
+                    return
+                }
+            }
+            // Paragraphs split by Return or joined by Backspace take one id and style each.
+            storage.beginEditing()
+            for paragraph in paragraphs {
+                let full = NSRange(location: paragraph.range.location,
+                                   length: min(paragraph.range.length + 1, storage.length - paragraph.range.location))
+                guard full.length > 0 else { continue }
+                var consistent = !paragraph.fresh
+                if consistent {
+                    storage.enumerateAttribute(.openInkParagraph, in: full) { value, _, stop in
+                        if (value as? ParagraphInfo) !== paragraph.info { consistent = false; stop.pointee = true }
+                    }
+                }
+                if !consistent { restyle(full, info: paragraph.info) }
+            }
+            storage.endEditing()
+            if let override = emptyOverride, override.location > storage.length
+                || paragraphs.contains(where: { $0.range.location == override.location && $0.range.length > 0 }) {
+                emptyOverride = nil
+            }
+            if let current = paragraphs.last(where: { $0.range.location <= cursor }) {
+                var typing = textView.typingAttributes
+                for (key, value) in DocumentText.attributes(current.info, marks: DocumentText.marks(in: typing), link: nil) where key != .link {
+                    typing[key] = value
+                }
+                typing[.openInkParagraph] = current.info
+                textView.typingAttributes = typing
+            }
+            sync()
+        }
+
+        /// Refreshes list markers and hands the paragraphs to the model.
+        private func sync() {
+            guard let textView else { return }
+            let storage = textView.textStorage
+            storage.beginEditing()
+            DocumentText.stampMarkers(storage, DocumentText.paragraphs(of: storage, typing: typingInfo, override: emptyOverride))
+            storage.endEditing()
+            model.update(DocumentText.items(of: textView.attributedText, typing: typingInfo, override: emptyOverride))
+        }
+
+        /// Sets a paragraph's info and its attributes, keeping each run's marks.
+        private func restyle(_ range: NSRange, info: ParagraphInfo) {
+            guard let storage = textView?.textStorage, range.length > 0 else { return }
+            var runs: [(NSRange, Set<TextMark>, String?)] = []
+            storage.enumerateAttributes(in: range) { attributes, range, _ in
+                let link = (attributes[.link] as? URL)?.absoluteString
+                runs.append((range, DocumentText.marks(in: attributes), link))
+            }
+            for (range, marks, link) in runs {
+                storage.setAttributes(DocumentText.attributes(info, marks: marks, link: link), range: range)
+            }
+        }
+
+        // MARK: Commands (format menu, debug check)
+
+        /// Runs a change to the text storage as one undo step that puts the whole text back.
+        private func perform(undoName: String?, _ change: () -> Void) {
+            guard let textView else { return }
+            let before = NSAttributedString(attributedString: textView.attributedText)
+            let selection = textView.selectedRange
+            change()
+            registerUndo(restoring: before, selection: selection, name: undoName)
+        }
+
+        private func registerUndo(restoring text: NSAttributedString, selection: NSRange, name: String?) {
+            guard let textView, let undoManager = textView.undoManager else { return }
+            let now = NSAttributedString(attributedString: textView.attributedText)
+            let nowSelection = textView.selectedRange
+            undoManager.registerUndo(withTarget: self) { coordinator in
+                MainActor.assumeIsolated {
+                    coordinator.textView?.attributedText = text
+                    coordinator.textView?.selectedRange = selection
+                    coordinator.registerUndo(restoring: now, selection: nowSelection, name: name)
+                    coordinator.model.update(DocumentText.items(of: text, typing: coordinator.typingInfo, override: nil))
+                }
+            }
+            if let name { undoManager.setActionName(name) }
+        }
+
+        private func apply(_ info: ParagraphInfo, to range: NSRange, undoName: String?) {
+            guard let textView else { return }
+            perform(undoName: undoName) {
+                let full = NSRange(location: range.location, length: min(range.length + 1, textView.textStorage.length - range.location))
+                if full.length > 0 { restyle(full, info: info) }
+                textView.typingAttributes = DocumentText.attributes(info, marks: [], link: nil)
+            }
+            sync()
+            // An empty paragraph exists only as typing attributes, which the text view
+            // resets after a refused edit (Return on an empty list item): set them again.
+            if range.length == 0 {
+                emptyOverride = (range.location, info)
+                sync()
+                Task { @MainActor [weak textView] in
+                    textView?.typingAttributes = DocumentText.attributes(info, marks: [], link: nil)
+                }
+            }
+        }
+
+        /// Gives the paragraphs touched by the selection a style.
+        func setStyle(_ style: TextStyle) {
+            guard let textView else { return }
+            let selection = textView.selectedRange
+            let paragraphs = DocumentText.paragraphs(of: textView.attributedText, typing: typingInfo, override: emptyOverride).filter {
+                NSMaxRange($0.range) >= selection.location && $0.range.location <= NSMaxRange(selection)
+            }
+            perform(undoName: String(localized: "스타일")) {
+                for paragraph in paragraphs {
+                    let info = paragraph.info.with(style: style, checked: style == .checklist ? paragraph.info.checked : false)
+                    let full = NSRange(location: paragraph.range.location,
+                                       length: min(paragraph.range.length + 1, textView.textStorage.length - paragraph.range.location))
+                    if full.length > 0 { restyle(full, info: info) }
+                    if paragraph.range.location <= selection.location { textView.typingAttributes = DocumentText.attributes(info, marks: [], link: nil) }
+                }
+            }
+            sync()
+        }
+
+        /// Ticks or unticks the checklist item at the cursor.
+        func toggleChecked() {
+            guard let paragraph = currentParagraph(), paragraph.info.style == .checklist else { return }
+            apply(paragraph.info.with(checked: !paragraph.info.checked), to: paragraph.range, undoName: String(localized: "체크"))
+        }
+
+        /// Indents or outdents the list item at the cursor.
+        func indent(by delta: Int) {
+            guard let paragraph = currentParagraph() else { return }
+            let indent = min(max(paragraph.info.indent + delta, 0), TextBlockContent.maxIndent)
+            apply(paragraph.info.with(indent: indent), to: paragraph.range, undoName: String(localized: "들여쓰기"))
+        }
+
+        /// Turns a mark on or off over the selection.
+        func toggle(_ mark: TextMark) {
+            guard let textView, textView.selectedRange.length > 0 else { return }
+            let range = textView.selectedRange
+            let storage = textView.textStorage
+            var all = true
+            storage.enumerateAttribute(.openInkMarks, in: range) { value, _, _ in
+                if !DocumentText.marks(in: [.openInkMarks: value as Any]).contains(mark) { all = false }
+            }
+            perform(undoName: String(localized: "서식")) {
+                var runs: [(NSRange, ParagraphInfo, Set<TextMark>, String?)] = []
+                storage.enumerateAttributes(in: range) { attributes, range, _ in
+                    var marks = DocumentText.marks(in: attributes)
+                    if all { marks.remove(mark) } else { marks.insert(mark) }
+                    runs.append((range, attributes[.openInkParagraph] as? ParagraphInfo ?? ParagraphInfo(), marks,
+                                 (attributes[.link] as? URL)?.absoluteString))
+                }
+                storage.beginEditing()
+                for (range, info, marks, link) in runs {
+                    storage.setAttributes(DocumentText.attributes(info, marks: marks, link: link), range: range)
+                }
+                storage.endEditing()
+                textView.selectedRange = range
+            }
+            sync()
+        }
+
+        /// Types `text` at the cursor as the keyboard would (debug check).
+        func type(_ text: String) {
+            guard let textView else { return }
+            for character in text {
+                let piece = String(character)
+                if textView.delegate?.textView?(textView, shouldChangeTextIn: textView.selectedRange, replacementText: piece) == false {
+                    continue
+                }
+                textView.insertText(piece)
+                textDidChange()
+            }
+        }
+    }
+}
+
+/// The editor of a text document: title, the text and a format menu.
+struct TextDocumentEditorView: View {
+    @Bindable var model: TextDocumentModel
+    let library: Library
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var coordinator: DocumentTextView.Coordinator?
+
+    var body: some View {
+        DocumentTextView(model: model) { coordinator in
+            Task { @MainActor in self.coordinator = coordinator }
+        }
+        .ignoresSafeArea(.container, edges: .bottom)
+        .navigationTitle($model.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Menu {
+                    Section("문단") {
+                        styleButton("본문", .paragraph, "text.alignleft")
+                        styleButton("제목 1", .heading1, "textformat.size.larger")
+                        styleButton("제목 2", .heading2, "textformat.size")
+                        styleButton("제목 3", .heading3, "textformat.size.smaller")
+                        styleButton("글머리 기호 목록", .bullet, "list.bullet")
+                        styleButton("번호 목록", .numbered, "list.number")
+                        styleButton("체크리스트", .checklist, "checklist")
+                        styleButton("인용", .quote, "text.quote")
+                        styleButton("코드", .code, "chevron.left.forwardslash.chevron.right")
+                    }
+                    Section("서식") {
+                        Button("굵게", systemImage: "bold") { coordinator?.toggle(.bold) }
+                        Button("기울임꼴", systemImage: "italic") { coordinator?.toggle(.italic) }
+                        Button("밑줄", systemImage: "underline") { coordinator?.toggle(.underline) }
+                        Button("취소선", systemImage: "strikethrough") { coordinator?.toggle(.strike) }
+                    }
+                    Section {
+                        Button("체크 표시", systemImage: "checkmark.square") { coordinator?.toggleChecked() }
+                        Button("들여쓰기", systemImage: "increase.indent") { coordinator?.indent(by: 1) }
+                        Button("내어쓰기", systemImage: "decrease.indent") { coordinator?.indent(by: -1) }
+                    }
+                } label: {
+                    Label("서식", systemImage: "textformat")
+                }
+            }
+        }
+        .task {
+            #if DEBUG
+            if DebugLaunch.ui == "textDocument" {
+                try? await Task.sleep(for: .milliseconds(800))
+                if let coordinator { await DebugTextDocument.run(model: model, coordinator: coordinator, library: library) }
+            }
+            #endif
+        }
+        .onAppear { library.didOpen(model.note.id) }
+        .onDisappear {
+            model.saveNow()
+            let id = model.note.id
+            Task { [model, library] in
+                await model.waitForWrites()
+                library.didClose(id)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { model.saveNow() }
+        }
+    }
+
+    private func styleButton(_ title: LocalizedStringKey, _ style: TextStyle, _ symbol: String) -> some View {
+        Button(title, systemImage: symbol) { coordinator?.setStyle(style) }
+    }
+}
+
+/// Lays out paragraphs with `ListMarkerFragment`, which draws list markers.
+final class ListMarkerLayout: NSObject, NSTextLayoutManagerDelegate {
+    func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation,
+                           in textElement: NSTextElement) -> NSTextLayoutFragment {
+        ListMarkerFragment(textElement: textElement, range: textElement.elementRange)
+    }
+}
+
+/// A paragraph's layout that also draws its list marker in the indent before the first line.
+final class ListMarkerFragment: NSTextLayoutFragment {
+    override var renderingSurfaceBounds: CGRect {
+        super.renderingSurfaceBounds.union(CGRect(x: -48, y: 0, width: 48, height: layoutFragmentFrame.height))
+    }
+
+    override func draw(at point: CGPoint, in context: CGContext) {
+        super.draw(at: point, in: context)
+        guard let paragraph = textElement as? NSTextParagraph else { return }
+        let text = paragraph.attributedString
+        guard text.length > 0, let marker = text.attribute(.openInkMarker, at: 0, effectiveRange: nil) as? String,
+              let line = textLineFragments.first else { return }
+        let source = text.attributes(at: 0, effectiveRange: nil)
+        let indent = (source[.paragraphStyle] as? NSParagraphStyle)?.firstLineHeadIndent ?? 28
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: source[.font] as? UIFont ?? UIFont.preferredFont(forTextStyle: .body),
+            .foregroundColor: UIColor.secondaryLabel,
+        ]
+        let size = (marker as NSString).size(withAttributes: attributes)
+        let bounds = line.typographicBounds
+        let origin = CGPoint(x: point.x + indent - 8 - size.width, y: point.y + bounds.minY + (bounds.height - size.height) / 2)
+        UIGraphicsPushContext(context)
+        (marker as NSString).draw(at: origin, withAttributes: attributes)
+        UIGraphicsPopContext()
+    }
+}

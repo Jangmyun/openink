@@ -337,7 +337,9 @@ final class Library {
     }
 
     func create(_ kind: NoteKind, in folderID: UUID? = nil) -> UUID? {
-        let note = Note(title: defaultTitle(), kind: kind, paper: defaultPaper, folderID: folderID)
+        let note = kind == .document
+            ? Note.textDocument(title: defaultTitle(), folderID: folderID)   // 0033 (proposed spike)
+            : Note(title: defaultTitle(), kind: kind, paper: defaultPaper, folderID: folderID)
         return perform {
             try store.save(note)
             didSave(note.metadata)
