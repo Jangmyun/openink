@@ -773,7 +773,7 @@ struct DebugFuzz {
                 return fail("after undoing all, image \(image.file) has no file")
             }
             if let baseline, bottom != baseline {
-                return fail("undo all (\(undone) steps) doesn't return to the start: \(bottom.summary()) vs \(baseline.summary())")
+                return fail("undo all (\(undone) steps) doesn't return to the start: \(bottom.summary()) vs \(baseline.summary()); ink equal \(bottom.drawing == baseline.drawing), images \(bottom.images == baseline.images), texts \(bottom.texts == baseline.texts), items \(bottom.items == baseline.items), tapes \(bottom.tapes == baseline.tapes), frames \(bottom.frames == baseline.frames), tables \(bottom.tables == baseline.tables), maths \(bottom.maths == baseline.maths)\(bottom.items == baseline.items ? "" : " items \(bottom.items.map { "\($0.content)@\(Int($0.origin.x)),\(Int($0.origin.y))" }) vs \(baseline.items.map { "\($0.content)@\(Int($0.origin.x)),\(Int($0.origin.y))" })")")
             }
             var redone = 0
             while undo.canRedo, redone < undone { undo.redo(); redone += 1 }
