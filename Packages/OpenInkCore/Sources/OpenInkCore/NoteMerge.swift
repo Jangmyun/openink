@@ -43,7 +43,9 @@ public enum NoteMerge {
         note.bookmarks = Array(Set(local.bookmarks).union(remote.bookmarks)).sorted()
         note.tags = Tags.normalize(local.tags + remote.tags)
         note.recordings = mergeRecordings(base: base?.recordings, local: local.recordings, remote: remote.recordings)
-        note.transcriptText = pick(\.transcriptText)
+        // Recordings are a union, so their searchable text is too (one line
+        // per recording); an editor rebuilds it from the transcripts on open.
+        note.transcriptText = mergeLines(local.transcriptText, remote.transcriptText)
         // Recognized text is recomputed from the merged ink.
         note.recognizedText = local.recognizedText == remote.recognizedText ? local.recognizedText : nil
         note.recognizedPages = local.recognizedPages == remote.recognizedPages ? local.recognizedPages : nil
@@ -157,6 +159,13 @@ extension NoteMerge {
     /// no longer has was deleted there and stays deleted. A recording both
     /// sides changed (a transcript added on one) takes the local version,
     /// unless only the remote one has a transcript.
+    static func mergeLines(_ a: String?, _ b: String?) -> String? {
+        guard a != b else { return a }
+        var seen: Set<Substring> = []
+        let lines = ((a ?? "") + "\n" + (b ?? "")).split(separator: "\n").filter { !$0.isEmpty && seen.insert($0).inserted }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
     static func mergeRecordings(base: [Recording]?, local: [Recording], remote: [Recording]) -> [Recording] {
         let baseIDs = Set(base?.map(\.id) ?? [])
         let localIDs = Set(local.map(\.id)), remoteIDs = Set(remote.map(\.id))

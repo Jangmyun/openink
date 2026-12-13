@@ -901,6 +901,12 @@ final class NoteDocument {
         items = Self.loadItems(from: note)
         tapes = Self.loadTapes(from: note)
         frames = note.kind == .infinite ? note.canvasFrames : []
+        // A merge may have left the searchable transcript text behind the recordings.
+        if !note.recordings.isEmpty || note.transcriptText != nil {
+            let stored = note.transcriptText
+            updateTranscriptText()
+            if note.transcriptText != stored { isDirty = true }
+        }
     }
 
     /// Bumped whenever the ink changes (for caches of it, like audio sync's).
@@ -962,6 +968,18 @@ final class NoteDocument {
         updateTranscriptText()
         scheduleSave()
         saveNow()
+    }
+
+    #if DEBUG
+    /// Makes this many next saves fail (debug checks).
+    @ObservationIgnored var debugFailSaves = 0
+    #endif
+
+    /// Waits for the saves started so far, then whether the note on disk lists recording `id`.
+    func savedNoteLists(_ id: UUID) async -> Bool {
+        await waitForWrites()
+        let store = store, noteID = note.id
+        return await Task.detached { (try? store.load(noteID))?.recordings.contains { $0.id == id } ?? false }.value
     }
 
     /// Removes a recording from the note; its files go when the note closes.
@@ -1087,6 +1105,14 @@ final class NoteDocument {
         let renderThumbnail = thumbnailIsStale
         thumbnailIsStale = false
         let paper = paper
+        var failThis = false
+        #if DEBUG
+        if debugFailSaves > 0 {
+            debugFailSaves -= 1
+            failThis = true
+        }
+        #endif
+        let fail = failThis
 
         let store = store
         let onSaved = onSaved
@@ -1112,6 +1138,7 @@ final class NoteDocument {
             let diskBase = self.diskBase
             let diskDate = self.diskDate
             let result = await Task.detached(priority: .utility) { [base] () throws -> (note: Note, date: Date?, merged: Bool) in
+                if fail { throw CocoaError(.fileWriteUnknown) }
                 var snapshot = base
                 if let pages {
                     let strokes = InkContent(drawing).strokes
@@ -1153,6 +1180,10 @@ final class NoteDocument {
                     self.note.adoptBlocks(of: saved.note)
                 }
                 onSaved(saved.note.metadata)
+            } else {
+                // Not on disk: the next save (at the latest on close) tries again.
+                self.isDirty = true
+                if renderThumbnail { self.thumbnailIsStale = true }
             }
         }
     }
@@ -1212,6 +1243,7 @@ final class NoteDocument {
         tapes = Self.loadTapes(from: newNote)
         frames = newNote.kind == .infinite ? newNote.canvasFrames : []
         transcripts = [:]
+        updateTranscriptText()
         if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         undoManager()?.removeAllActions()
         onUndoChange()

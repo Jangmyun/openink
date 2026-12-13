@@ -51,6 +51,9 @@ enum Dictation {
         // The handler may be called more than once (an error after the final
         // result); only the first call resumes.
         let resumed = OSAllocatedUnfairLock(initialState: false)
+        // The recognizer and its task must live until the result arrives.
+        var task: SFSpeechRecognitionTask?
+        defer { withExtendedLifetime((recognizer, task)) {} }
         return await withCheckedContinuation { continuation in
             func finish(_ result: Result<Transcript, Failure>) {
                 let first = resumed.withLock { done in
@@ -59,7 +62,7 @@ enum Dictation {
                 }
                 if first { continuation.resume(returning: result) }
             }
-            recognizer.recognitionTask(with: request) { result, error in
+            task = recognizer.recognitionTask(with: request) { result, error in
                 if let result, result.isFinal {
                     let words = result.bestTranscription.segments.map { (text: $0.substring, start: $0.timestamp, duration: $0.duration) }
                     finish(.success(Transcript(locale: identifier, segments: Transcript.grouping(words: words))))

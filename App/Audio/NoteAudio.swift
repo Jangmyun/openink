@@ -105,7 +105,16 @@ final class NoteAudio {
                 recorder.problem = error.localizedDescription
                 return nil
             }
-            PendingRecordings.remove(pending.id)
+            // The part goes only once a note on disk lists it. Otherwise it is
+            // kept, marked attached: a later save, the next open or the
+            // launch sweep adds it again.
+            if await document.savedNoteLists(recording.id) {
+                PendingRecordings.remove(pending.id)
+            } else {
+                var marked = pending
+                marked.attachedAt = Date()
+                _ = try? PendingRecordings.begin(marked)
+            }
             if transcribe, autoTranscribe { Task { await self.transcribe(recording) } }
             return recording
         case .failure(PendingRecordings.Failure.noAudio):

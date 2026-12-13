@@ -75,7 +75,14 @@ What already exists:
   `NoteStore` without an editor and kept (marked attached) for another hour, in case an editor that
   had loaded the note saves over it; a later sweep removes it once the note on disk still lists it,
   and an editor opening the note re-adds it if not. A pending part is never removed before a saved
-  note lists its audio.
+  note lists its audio — also in the editor: after adding a part it waits for the save and reads the
+  note back, and a failed save leaves the note unsaved so the next save (at the latest on close)
+  tries again.
+- A part's length is read from its file (the recorder may report 0 after an interruption); only a
+  part with no audio at all is dropped.
+- Merging keeps both sides' searchable transcript text (one line per recording); an editor rebuilds
+  it from the transcripts when the note opens. Duplicating a note leaves out a recording whose
+  audio file is missing (e.g. a deleted recording a merge brought back) instead of failing.
 - **Storage:** recording needs 500 MB free to start, and stops cleanly with a message (keeping what
   was recorded) when free space falls below that while recording, checked once a second.
 - **Interruptions:** a phone call, Siri, another app taking the audio session, or the microphone

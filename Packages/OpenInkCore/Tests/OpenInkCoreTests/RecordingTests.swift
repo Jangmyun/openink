@@ -135,6 +135,34 @@ import Testing
         #expect(try JSONDecoder().decode(Transcript.self, from: Data("{}".utf8)).segments.isEmpty)
     }
 
+    @Test func mergeKeepsBothSidesTranscriptText() {
+        var base = Note(title: "n", kind: .infinite)
+        base.transcriptText = "첫 시간"
+        var local = base, remote = base
+        local.recordings = [Recording(file: "a.m4a", start: start, duration: 5)]
+        local.transcriptText = "첫 시간\n행렬식"
+        remote.recordings = [Recording(file: "b.m4a", start: start.addingTimeInterval(9), duration: 5)]
+        remote.transcriptText = "첫 시간\nmatrix"
+        let merged = NoteMerge.merge(base: base, local: local, remote: remote).note
+        #expect(merged.transcriptText == "첫 시간\n행렬식\nmatrix")
+        #expect(merged.recordings.count == 2)
+    }
+
+    @Test func duplicateSkipsRecordingsWhoseAudioIsMissing() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "rec-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try NoteStore(directory: directory)
+        var note = Note(title: "n", kind: .infinite)
+        let present = Recording(file: "rec-a.m4a", start: start, duration: 5, transcriptFile: "rec-a.transcript.json")
+        let missing = Recording(file: "rec-b.m4a", start: start.addingTimeInterval(9), duration: 5)
+        note.recordings = [present, missing]
+        try store.attach(Data([1]), as: present.file, to: note.id)
+        try store.save(note)
+        let copy = try store.load(store.duplicate(note.id, title: "copy").id)
+        #expect(copy.recordings.map(\.id) == [present.id])
+        #expect(copy.recordings.first?.transcriptFile == nil)
+    }
+
     @Test func mergeKeepsRecordingsByIDAndHonorsDeletes() {
         var base = Note(title: "n", kind: .infinite)
         let kept = Recording(file: "a.m4a", start: start, duration: 5)

@@ -30,6 +30,8 @@ enum PendingRecovery {
         #if DEBUG
         // The orphan check runs its own sweeps.
         if ProcessInfo.processInfo.arguments.contains("-debugAudioOrphans") { return }
+        // `audioRecover` checks the editor's recovery of what a terminated run left.
+        if DebugLaunch.ui == "audioRecover" { return }
         #endif
         Task { await sweep(library) }
     }

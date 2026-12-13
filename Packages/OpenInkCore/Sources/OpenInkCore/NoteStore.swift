@@ -237,7 +237,17 @@ public struct NoteStore: Sendable {
 
     @discardableResult
     public func duplicate(_ id: UUID, title: String) throws -> NoteMetadata {
-        let copy = try load(id).duplicated(title: title)
+        var copy = try load(id).duplicated(title: title)
+        // A recording whose audio is missing (a merge brought back a deleted
+        // one) is left out of the copy instead of failing it.
+        let manager = FileManager.default
+        func exists(_ file: String) -> Bool { manager.fileExists(atPath: attachmentURL(file, of: id).path(percentEncoded: false)) }
+        copy.recordings = copy.recordings.compactMap { recording in
+            guard exists(recording.file) else { return nil }
+            var recording = recording
+            if let transcript = recording.transcriptFile, !exists(transcript) { recording.transcriptFile = nil }
+            return recording
+        }
         // Attachments first, so the copy is complete once it is listed.
         let files = [copy.pdfFile].compactMap { $0 } + copy.imageFiles + copy.recordingFiles
         if !files.isEmpty {

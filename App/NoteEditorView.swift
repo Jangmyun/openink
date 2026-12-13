@@ -392,6 +392,12 @@ private struct NoteEditorContent: View {
         if DebugLaunch.ui == "audioRecover" {
             await DebugAudio.runRecover(document: document, audio: audio, store: library.store)
         }
+        if DebugLaunch.ui == "audioSaveFail" {
+            await DebugAudio.runSaveFailure(document: document, audio: audio, store: library.store)
+        }
+        if DebugLaunch.ui == "audioCrashAfterStop" {
+            await DebugAudio.runCrashAfterStop(document: document, audio: audio)
+        }
         if DebugLaunch.ui == "audioLowSpace" {
             await DebugAudio.runLowSpace(document: document, audio: audio)
         }

@@ -211,6 +211,53 @@ extension DebugAudio {
               + "playable \(playable.map(f)) s, saved \(saved), format \(loaded?.formatVersion ?? 0), left pending \(left)")
     }
 
+    /// `-debugUI audioSaveFail`: the save that should list a finished part
+    /// fails; the part must stay pending (marked attached) with its audio,
+    /// and the next save must write the recording, after which an open
+    /// adds nothing twice.
+    static func runSaveFailure(document: NoteDocument, audio: NoteAudio, store: NoteStore) async {
+        try? await Task.sleep(for: .milliseconds(1500))
+        useTone(audio)
+        var problems: [String] = []
+        let before = document.recordings.count
+        document.debugFailSaves = 1
+        audio.recorder.startSession()
+        try? await Task.sleep(for: .milliseconds(1500))
+        audio.recorder.stop()
+        await waitFor { document.recordings.count == before + 1 }
+        await waitFor({ PendingRecordings.all().contains { $0.noteID == document.note.id && $0.attachedAt != nil } }, seconds: 3)
+        guard let recording = document.recordings.last, document.recordings.count == before + 1 else {
+            print("[OpenInk] audio save failure FAIL: part not added")
+            return
+        }
+        let pending = PendingRecordings.all().first { $0.id == recording.id }
+        let cafKept = FileManager.default.fileExists(atPath: PendingRecordings.audioURL(recording.id).path(percentEncoded: false))
+        let notOnDisk = !((try? store.load(document.note.id))?.recordings.contains { $0.id == recording.id } ?? true)
+        if pending?.attachedAt == nil || !cafKept || !notOnDisk { problems.append("after failed save: pending \(pending != nil) caf \(cafKept) on disk \(!notOnDisk)") }
+        // The next save writes it (the failed one left the note dirty).
+        document.saveNow()
+        let listed = await document.savedNoteLists(recording.id)
+        if !listed { problems.append("retry didn't save") }
+        let recovered = await audio.recoverPending()
+        if !recovered.isEmpty || document.recordings.filter({ $0.id == recording.id }).count != 1 { problems.append("re-added \(recovered.count)") }
+        PendingRecordings.remove(recording.id)
+        print("[OpenInk] audio save failure \(problems.isEmpty ? "PASS" : "FAIL"): kept pending \(pending?.attachedAt != nil), caf \(cafKept), "
+              + "saved on retry \(listed), listed once \(document.recordings.filter { $0.id == recording.id }.count == 1)"
+              + (problems.isEmpty ? "" : " — " + problems.joined(separator: "; ")))
+    }
+
+    /// `-debugUI audioCrashAfterStop`: records 2 s, stops and terminates the
+    /// app at once, before the part is encoded or saved. Run `audioRecover` next.
+    static func runCrashAfterStop(document: NoteDocument, audio: NoteAudio) async {
+        try? await Task.sleep(for: .milliseconds(1500))
+        useTone(audio)
+        audio.recorder.startSession()
+        try? await Task.sleep(for: .milliseconds(2000))
+        audio.recorder.stop()
+        print("[OpenInk] audio crash after stop: \(f(audio.recorder.elapsed)) s recorded, terminating before the save")
+        exit(0)
+    }
+
     /// `-debugUI audioLowSpace`: with the free space injected below 500 MB a
     /// recording doesn't start; dropping below it while recording stops
     /// cleanly with a message and keeps what was recorded.

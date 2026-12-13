@@ -189,15 +189,19 @@ final class AudioRecorder {
 
     private func finishPart() {
         guard let sink, let part else { return }
-        let duration = sink.currentTime
+        let reported = sink.currentTime
         sink.stop()
         self.sink = nil
         self.part = nil
         PendingRecordings.recording.remove(part.id)
-        recordedBefore += duration
+        // After an interruption the system has already paused the recorder
+        // and may report 0: the file says how much was recorded.
+        let layout = try? PendingRecordings.readLayout(PendingRecordings.audioURL(part.id))
+        let written = layout.map { Double($0.frames) / $0.rate } ?? 0
+        recordedBefore += max(reported, written)
         elapsed = recordedBefore
-        // A tap on record then stop right away leaves nothing worth keeping.
-        guard duration >= 0.5 else {
+        // Only a part without any audio is dropped.
+        guard written > 0 else {
             PendingRecordings.remove(part.id)
             return
         }
