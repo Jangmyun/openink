@@ -19,6 +19,7 @@ struct ToolBarView: View {
 
     @State private var showsPlacementMenu = false
     @State private var showsPenTypes = false
+    @State private var showsEraserOptions = false
     @State private var showsCustomizer = false
 
     enum ColorEdit: Equatable { case slot(Int), add }
@@ -154,19 +155,30 @@ struct ToolBarView: View {
     }
 
     private func toolButton(_ tool: ToolKind) -> some View {
-        Button {
-            tools.select(tool)
+        let reopens = tool == .eraser && tools.current == .eraser
+        return Button {
+            // The selected eraser, tapped again, opens its options (as the pen opens its types).
+            if reopens { showsEraserOptions = true } else { tools.select(tool) }
         } label: {
             Image(systemName: tool.symbol)
                 .font(.system(size: 18, weight: .medium))
                 .frame(width: 40, height: 36)
+                .overlay(alignment: .bottomTrailing) {
+                    if reopens {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 7, weight: .bold))
+                            .padding(3)
+                    }
+                }
                 .contentShape(.rect)
                 .background(tools.current == tool ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
                 .foregroundStyle(tools.current == tool ? Color.accentColor : .primary)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tool.label)
+        .accessibilityHint(reopens ? String(localized: "다시 누르면 지우개 옵션을 엽니다") : "")
         .accessibilityAddTraits(tools.current == tool ? .isSelected : [])
+        .popover(isPresented: tool == .eraser ? $showsEraserOptions : .constant(false)) { eraserOptions }
         // ⌘1 pen, ⌘2 highlighter, ⌘3 eraser, ⌘4 lasso (hardware keyboard).
         .keyboardShortcut(KeyEquivalent(Character("\(ToolKind.allCases.firstIndex(of: tool)! + 1)")), modifiers: .command)
     }
@@ -348,10 +360,9 @@ struct ToolBarView: View {
         case .eraser:
             stack {
                 eraserModes
-                if tools.settings.eraser.mode == .pixel {
-                    separator
-                    widthChips
-                }
+                separator
+                widthChips
+
             }
         case .lasso:
             if !isVertical {
@@ -391,6 +402,28 @@ struct ToolBarView: View {
             .pickerStyle(.segmented)
             .fixedSize()
         }
+    }
+
+    /// The eraser's options, from tapping the selected eraser again (as in other note apps).
+    private var eraserOptions: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("지우개 옵션").font(.headline)
+            Picker("지우개 모드", selection: Binding(get: { tools.settings.eraser.mode }, set: { tools.setEraserMode($0) })) {
+                ForEach(EraserMode.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Toggle(isOn: Binding(get: { tools.settings.eraser.returnsToPrevious },
+                                 set: { tools.setEraserReturnsToPrevious($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("지운 후 이전 도구로")
+                    Text("한 번 지우고 펜을 떼면 쓰던 도구로 돌아갑니다.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 300)
     }
 
     private var penTypePicker: some View {

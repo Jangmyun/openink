@@ -900,6 +900,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
                 container?.tapeLayer.markErasing([])
                 let ids = erasedMarks(along: points)
                 if !ids.isEmpty { onEraseTapes?(ids) }
+                // After PencilKit has finished this stroke's erasing.
+                DispatchQueue.main.async { [weak self] in self?.tools.eraserStrokeEnded() }
             }
             container.canvas.addGestureRecognizer(eraserWatcher)
             // A hovering pencil (Apple Pencil Pro, 2nd generation) shows what the eraser would take.

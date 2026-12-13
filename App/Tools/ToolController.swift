@@ -139,6 +139,14 @@ final class ToolController {
 
     func setEraserMode(_ mode: EraserMode) { settings.eraser.mode = mode }
 
+    func setEraserReturnsToPrevious(_ on: Bool) { settings.eraser.returnsToPrevious = on }
+
+    /// An eraser stroke ended: with "erase once" on, back to the tool used before.
+    func eraserStrokeEnded() {
+        guard settings.current == .eraser, settings.eraser.returnsToPrevious, settings.previous != .eraser else { return }
+        select(settings.previous)
+    }
+
     func setStamp(_ symbol: String) { settings.stamp.symbol = symbol }
     func setStampSize(_ size: Double) { settings.stamp.size = size }
 
@@ -233,7 +241,10 @@ final class ToolController {
             let range = type.validWidthRange
             return PKInkingTool(type, color: UIColor(hexRGBA: ink.color) ?? .black, width: min(max(width, range.lowerBound), range.upperBound))
         case .eraser:
-            return settings.eraser.mode == .stroke ? PKEraserTool(.vector) : PKEraserTool(.bitmap, width: width)
+            // Both modes take a width: the stroke eraser removes whole strokes its tip touches.
+            let type: PKEraserTool.EraserType = settings.eraser.mode == .stroke ? .vector : .bitmap
+            let range = type.validWidthRange
+            return PKEraserTool(type, width: min(max(width, range.lowerBound), range.upperBound))
         case .lasso:
             // OpenInk draws the lasso and handles its touches.
             return PKLassoTool()

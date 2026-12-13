@@ -97,6 +97,23 @@ struct InkToolSettings: Codable, Equatable {
 struct EraserSettings: Codable, Equatable {
     var mode: EraserMode
     var widthIndex: Int
+    /// After one eraser stroke, go back to the tool used before it.
+    var returnsToPrevious = false
+
+    init(mode: EraserMode, widthIndex: Int, returnsToPrevious: Bool = false) {
+        self.mode = mode
+        self.widthIndex = widthIndex
+        self.returnsToPrevious = returnsToPrevious
+    }
+
+    private enum CodingKeys: String, CodingKey { case mode, widthIndex, returnsToPrevious }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try c.decode(EraserMode.self, forKey: .mode)
+        widthIndex = try c.decode(Int.self, forKey: .widthIndex)
+        returnsToPrevious = try c.decodeIfPresent(Bool.self, forKey: .returnsToPrevious) ?? false
+    }
 }
 
 struct StampToolSettings: Codable, Equatable {

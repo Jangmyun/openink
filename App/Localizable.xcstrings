@@ -2,6 +2,46 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "다시 누르면 지우개 옵션을 엽니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap again for eraser options"
+          }
+        }
+      }
+    },
+    "한 번 지우고 펜을 떼면 쓰던 도구로 돌아갑니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After one eraser stroke, switch back to the tool you were using."
+          }
+        }
+      }
+    },
+    "지운 후 이전 도구로": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to Previous Tool"
+          }
+        }
+      }
+    },
+    "지우개 옵션": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eraser Options"
+          }
+        }
+      }
+    },
     "여백 줄": {
       "localizations": {
         "en": {
