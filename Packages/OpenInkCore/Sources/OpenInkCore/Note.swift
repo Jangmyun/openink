@@ -40,6 +40,15 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     public var bookmarks: [Int]
     /// Library tags, without the leading "#".
     public var tags: [String]
+    /// Audio recordings in the note's folder (decision 0031). Written only
+    /// when there are some, so notes without recordings stay as they were.
+    public var recordings: [Recording] {
+        get { storedRecordings ?? [] }
+        set { storedRecordings = newValue.isEmpty ? nil : newValue }
+    }
+    private var storedRecordings: [Recording]?
+    /// Dictated text of every recording, for search. `nil` without any.
+    public var transcriptText: String?
     public var createdAt: Date
     public var updatedAt: Date
     public let rootID: BlockID
@@ -67,6 +76,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         self.pdfPages = nil
         self.bookmarks = []
         self.tags = []
+        self.storedRecordings = nil
+        self.transcriptText = nil
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.rootID = rootID
@@ -75,6 +86,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, title, kind, paper, folderID, isFavorite, recognizedText, recognizedPages, pageSize, pdfFile, pdfText, pdfPages, bookmarks, tags, createdAt, updatedAt, rootID, blocks
+        case storedRecordings = "recordings", transcriptText
     }
 
     /// Fields added after format version 1 shipped are decoded with defaults.
@@ -100,6 +112,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         pdfPages = try c.decodeIfPresent([Int?].self, forKey: .pdfPages)
         bookmarks = try c.decodeIfPresent([Int].self, forKey: .bookmarks) ?? []
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        storedRecordings = try c.decodeIfPresent([Recording].self, forKey: .storedRecordings)
+        transcriptText = try c.decodeIfPresent(String.self, forKey: .transcriptText)
     }
 
     /// How this page note's pages are laid out for editing.
@@ -117,6 +131,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         copy.pdfPages = pdfPages
         copy.bookmarks = bookmarks
         copy.tags = tags
+        copy.recordings = recordings
+        copy.transcriptText = transcriptText
         return copy
     }
 
@@ -171,8 +187,8 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     /// 3: table blocks, which 0.1.0 can't read. Versions after that keep
     /// block kinds they don't know (`BlockContent.unknown`), so new kinds
     /// no longer need a bump.
-    /// 6: stamps (0024). 7: edited pictures (0028).
-    public static let currentFormatVersion = 7
+    /// 6: stamps (0024). 7: edited pictures (0028). 8: audio recordings (0031).
+    public static let currentFormatVersion = 8
 
     public var formatVersion: Int
     public let id: UUID
@@ -184,13 +200,15 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     public var isFavorite: Bool
     public var recognizedText: String?
     public var pdfText: String?
+    /// Dictated text of the note's recordings (0031), for search.
+    public var transcriptText: String?
     public var tags: [String]
     public var createdAt: Date
     public var updatedAt: Date
 
     public init(formatVersion: Int, id: UUID, title: String, kind: NoteKind, paper: PaperStyle?,
                 folderID: UUID?, isFavorite: Bool, recognizedText: String? = nil, pdfText: String? = nil,
-                tags: [String] = [], createdAt: Date, updatedAt: Date) {
+                transcriptText: String? = nil, tags: [String] = [], createdAt: Date, updatedAt: Date) {
         self.formatVersion = formatVersion
         self.id = id
         self.title = title
@@ -200,13 +218,14 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
         self.isFavorite = isFavorite
         self.recognizedText = recognizedText
         self.pdfText = pdfText
+        self.transcriptText = transcriptText
         self.tags = tags
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, id, title, kind, paper, folderID, isFavorite, recognizedText, pdfText, tags, createdAt, updatedAt
+        case formatVersion, id, title, kind, paper, folderID, isFavorite, recognizedText, pdfText, transcriptText, tags, createdAt, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -221,6 +240,7 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
             isFavorite: try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false,
             recognizedText: try c.decodeIfPresent(String.self, forKey: .recognizedText),
             pdfText: try c.decodeIfPresent(String.self, forKey: .pdfText),
+            transcriptText: try c.decodeIfPresent(String.self, forKey: .transcriptText),
             tags: try c.decodeIfPresent([String].self, forKey: .tags) ?? [],
             createdAt: try c.decode(Date.self, forKey: .createdAt),
             updatedAt: try c.decode(Date.self, forKey: .updatedAt)
@@ -232,16 +252,17 @@ extension Note {
     public var metadata: NoteMetadata {
         NoteMetadata(formatVersion: formatVersion, id: id, title: title, kind: kind, paper: paper,
                      folderID: folderID, isFavorite: isFavorite, recognizedText: recognizedText, pdfText: pdfText,
-                     tags: tags, createdAt: createdAt, updatedAt: updatedAt)
+                     transcriptText: transcriptText, tags: tags, createdAt: createdAt, updatedAt: updatedAt)
     }
 }
 
 extension Note {
-    /// The oldest format that can read this note: 7 with an edited picture
+    /// The oldest format that can read this note: 8 with a recording (0031), 7 with an edited picture
     /// (crop, opacity, turn, border or corners; 0028), 6 with a stamp (0024), 5 with
     /// a graph, chart, diagram, sticky note or tape (0022, 0023), 4 with a
     /// formula, 3 with a table, else 2.
     public var formatVersion: Int {
+        if !recordings.isEmpty { return 8 }
         var version = 2
         for block in blocks.values {
             switch block.content {

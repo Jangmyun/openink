@@ -42,6 +42,8 @@ public enum NoteMerge {
         note.pdfPages = pick(\.pdfPages)
         note.bookmarks = Array(Set(local.bookmarks).union(remote.bookmarks)).sorted()
         note.tags = Tags.normalize(local.tags + remote.tags)
+        note.recordings = mergeRecordings(base: base?.recordings, local: local.recordings, remote: remote.recordings)
+        note.transcriptText = pick(\.transcriptText)
         // Recognized text is recomputed from the merged ink.
         note.recognizedText = local.recognizedText == remote.recognizedText ? local.recognizedText : nil
         note.recognizedPages = local.recognizedPages == remote.recognizedPages ? local.recognizedPages : nil
@@ -147,5 +149,28 @@ public enum NoteMerge {
         case .page(let index, let p): .page(index: index, origin: Point(x: p.x + 24, y: p.y + 24))
         case .flow: .flow
         }
+    }
+}
+
+extension NoteMerge {
+    /// Recordings of either side, by id (0031). One in `base` that a side
+    /// no longer has was deleted there and stays deleted. A recording both
+    /// sides changed (a transcript added on one) takes the local version,
+    /// unless only the remote one has a transcript.
+    static func mergeRecordings(base: [Recording]?, local: [Recording], remote: [Recording]) -> [Recording] {
+        let baseIDs = Set(base?.map(\.id) ?? [])
+        let localIDs = Set(local.map(\.id)), remoteIDs = Set(remote.map(\.id))
+        var result: [Recording] = []
+        for recording in local where !(baseIDs.contains(recording.id) && !remoteIDs.contains(recording.id)) {
+            if recording.transcriptFile == nil, let other = remote.first(where: { $0.id == recording.id }), other.transcriptFile != nil {
+                result.append(other)
+            } else {
+                result.append(recording)
+            }
+        }
+        for recording in remote where !localIDs.contains(recording.id) && !baseIDs.contains(recording.id) {
+            result.append(recording)
+        }
+        return result.sorted { $0.start < $1.start }
     }
 }

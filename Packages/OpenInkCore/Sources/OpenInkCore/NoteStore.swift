@@ -239,7 +239,7 @@ public struct NoteStore: Sendable {
     public func duplicate(_ id: UUID, title: String) throws -> NoteMetadata {
         let copy = try load(id).duplicated(title: title)
         // Attachments first, so the copy is complete once it is listed.
-        let files = [copy.pdfFile].compactMap { $0 } + copy.imageFiles
+        let files = [copy.pdfFile].compactMap { $0 } + copy.imageFiles + copy.recordingFiles
         if !files.isEmpty {
             try FileManager.default.createDirectory(at: folder(for: copy.id), withIntermediateDirectories: true)
             for file in files {
