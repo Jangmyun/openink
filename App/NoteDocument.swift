@@ -983,13 +983,15 @@ final class NoteDocument {
     func drawingChanged(_ newDrawing: PKDrawing) {
         let added = newDrawing.strokes.count == drawing.strokes.count + 1
         drawing = newDrawing
-        if let pageLayout, pdf == nil {
-            // A new stroke is the last one; a lasso drop can put any stroke
-            // anywhere, even several pages down.
-            let bottom = added ? newDrawing.strokes.last?.renderBounds.maxY : (newDrawing.strokes.isEmpty ? nil : newDrawing.bounds.maxY)
-            if let bottom, bottom.isFinite {
-                while bottom >= pageLayout.frame(ofPage: pageCount - 1).minY { pageCount += 1 }
+        if added {
+            // Writing on the last page adds a blank one after it (a pasted
+            // stroke may land further down).
+            if let pageLayout, pdf == nil, let last = newDrawing.strokes.last?.renderBounds, last.maxY.isFinite {
+                while last.maxY >= pageLayout.frame(ofPage: pageCount - 1).minY { pageCount += 1 }
             }
+        } else {
+            // A lasso drop can put any stroke anywhere, even pages down.
+            fitPagesToInk()
         }
         thumbnailIsStale = true
         scheduleRecognition()
