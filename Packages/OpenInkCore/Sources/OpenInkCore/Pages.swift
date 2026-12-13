@@ -104,7 +104,10 @@ extension Note {
                 try insert(page)
                 pageID = page.id
             }
-            let content = BlockContent.ink(InkContent(strokes: strokes))
+            // At stored precision, like area tiles: the note in memory then
+            // equals what a reload reads, so a sync merge whose base is the
+            // note just saved doesn't take every stroke for a changed one.
+            let content = BlockContent.ink(InkContent(strokes: strokes.map(\.atStoredPrecision)))
             if let inkBlock = children(of: pageID).first(where: { if case .ink = $0.content { true } else { false } }) {
                 try update(inkBlock.id) { $0.content = content }
             } else {

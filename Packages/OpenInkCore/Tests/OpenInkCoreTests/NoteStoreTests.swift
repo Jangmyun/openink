@@ -53,6 +53,22 @@ import Testing
         #expect(try store.load(id).canvasInk().count == 2)
     }
 
+    /// A page note's ink as saved equals what loading it reads back, so a
+    /// merge that uses the saved note as its base sees no change in it.
+    @Test func pageInkSavesAsItLoads() throws {
+        var note = Note(title: "pages", kind: .page)
+        let stroke = InkStroke(tool: .pen, color: "#000000FF", width: 3, points: [
+            InkPoint(location: Point(x: 10.123456789, y: 20.987654321), timeOffset: 0.1234567, size: Size(width: 3.33333, height: 3.33333), opacity: 0.77777, pressure: 0.3333333, altitude: 1.23456789),
+            InkPoint(location: Point(x: 30.1, y: 40.7), timeOffset: 0.2, size: Size(width: 3, height: 3), opacity: 1, pressure: 0.5, altitude: 1.5),
+        ])
+        try note.setPages([[stroke], []], size: PageLayout.a4)
+        try store.save(note)
+        let loaded = try store.load(note.id)
+        #expect(loaded.blocks == note.blocks)
+        let merged = NoteMerge.merge(base: note, local: note, remote: loaded).note
+        #expect(merged.pageInk.joined().count == 1)
+    }
+
     @Test func listReturnsMetadataNewestFirst() throws {
         let old = try sampleNote(title: "Old", updatedAt: Date(timeIntervalSince1970: 100))
         let new = try sampleNote(title: "New", updatedAt: Date(timeIntervalSince1970: 200))
