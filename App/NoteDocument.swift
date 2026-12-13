@@ -1058,14 +1058,24 @@ final class NoteDocument {
             store.removeAttachment(file, of: note.id)
         }
         removedImageFiles = []
-        let kept = Set(note.recordingFiles)
-        for file in removedRecordingFiles where !kept.contains(file) {
-            store.removeAttachment(file, of: note.id)
-        }
+        let removedRecordings = removedRecordingFiles
         removedRecordingFiles = []
         pendingRecognition?.cancel()
         pendingRecognition = nil
         saveNow()
+        if !removedRecordings.isEmpty {
+            // Deleted recordings' files go once the note on disk no longer lists
+            // them: if this last save fails, the recording stays with its audio.
+            let previous = lastWrite, store = store, id = note.id
+            lastWrite = Task {
+                await previous?.value
+                await Task.detached(priority: .utility) {
+                    guard let saved = try? store.load(id) else { return }
+                    let listed = Set(saved.recordingFiles)
+                    for file in removedRecordings where !listed.contains(file) { store.removeAttachment(file, of: id) }
+                }.value
+            }
+        }
         guard recognitionIsStale else { return }
         recognitionIsStale = false
         let drawing = drawing
