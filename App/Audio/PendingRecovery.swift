@@ -64,6 +64,11 @@ enum PendingRecovery {
                 } else {
                     outcome.failed.append(pending.id)
                 }
+            } else if await listedInTrash(pending, store: store) {
+                // Its note is in Recently Deleted and already lists it: the
+                // recording goes (or comes back) with the note, not as a copy.
+                PendingRecordings.remove(pending.id)
+                outcome.removed.append(pending.id)
             } else if let note = await newNote(for: pending, library: library) {
                 outcome.newNotes.append(note)
             } else {
@@ -71,6 +76,12 @@ enum PendingRecovery {
             }
         }
         return outcome
+    }
+
+    /// Whether the part's note is in the trash and lists it.
+    private static func listedInTrash(_ pending: PendingRecording, store: NoteStore) async -> Bool {
+        let id = pending.noteID
+        return await Task.detached { (try? store.loadTrashed(id))?.recordings.contains { $0.id == pending.id } ?? false }.value
     }
 
     /// Encodes a part into a temporary m4a; nil when it can't be read.

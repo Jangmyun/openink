@@ -209,6 +209,12 @@ public struct NoteStore: Sendable {
         trashDirectory.appending(path: folder(for: id).lastPathComponent).appending(path: Self.thumbnailFile)
     }
 
+    /// A note in the trash, as it was saved.
+    public func loadTrashed(_ id: UUID) throws -> Note {
+        let folder = trashDirectory.appending(path: folder(for: id).lastPathComponent, directoryHint: .isDirectory)
+        return try JSONDecoder().decode(Note.self, from: io.read(folder.appending(path: Self.noteFile)))
+    }
+
     /// Puts a trashed note back in the library.
     public func restoreFromTrash(_ id: UUID) throws {
         let source = trashDirectory.appending(path: folder(for: id).lastPathComponent, directoryHint: .isDirectory)

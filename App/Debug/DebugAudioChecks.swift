@@ -345,8 +345,20 @@ extension DebugAudio {
             print("[OpenInk] audio orphans FAIL: couldn't write pending parts")
             return
         }
+        // A part its note (now in Recently Deleted) already lists: removed, not copied into a new note.
+        var trashedNote = Note(title: "trashed", kind: .infinite)
+        guard let inTrash = make(trashedNote.id, start: now.addingTimeInterval(-2 * 86_400)) else {
+            print("[OpenInk] audio orphans FAIL: couldn't write pending parts")
+            return
+        }
+        trashedNote.recordings = [Recording(id: inTrash.id, file: Recording.fileNames(for: inTrash.id).audio, start: inTrash.start, duration: 2)]
+        try? library.store.save(trashedNote)
+        try? library.store.trash(trashedNote.id)
         var problems: [String] = []
         let first = await PendingRecovery.sweep(library, now: now)
+        if first.removed != [inTrash.id] || PendingRecordings.all().contains(where: { $0.id == inTrash.id }) {
+            problems.append("part listed in a trashed note: removed \(first.removed.count)")
+        }
         let store = library.store
         let note = try? store.load(target.id)
         let attached = note?.recordings.first { $0.id == old.id }
