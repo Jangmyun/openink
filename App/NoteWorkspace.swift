@@ -448,7 +448,7 @@ private struct FolderPicker: View {
                                 FolderPicker(folder: sub, library: library, busy: busy, onPick: onPick)
                             } label: {
                                 HStack {
-                                    Label(sub.name, systemImage: "folder")
+                                    FolderLabel(sub)
                                     Spacer()
                                     Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
                                 }

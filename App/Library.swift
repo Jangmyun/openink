@@ -236,6 +236,20 @@ final class Library {
         }
     }
 
+    /// Sets a folder's color ("#RRGGBBAA") and icon; nil clears them.
+    /// Writes `folders.json` once, and only when something changed.
+    func setFolderStyle(_ id: UUID, color: String?, icon: LibraryIcon?) {
+        guard let index = folders.firstIndex(where: { $0.id == id }),
+              folders[index].color != color || folders[index].icon != icon else { return }
+        var updated = folders
+        updated[index].color = color
+        updated[index].icon = icon
+        perform {
+            try store.saveFolders(updated)
+            folders = updated
+        }
+    }
+
     /// Deletes a folder. Its notes and subfolders move up to its parent, so
     /// deleting a folder never deletes notes.
     func deleteFolder(_ id: UUID) {

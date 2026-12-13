@@ -54,7 +54,8 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `InkTiles.swift` | Infinite-note ink stored as 1024 pt area tiles ([0015](decisions/0015-ink-block-splitting.md)) |
 | `NoteStore.swift` | Reading and writing files, attachments, folders, Recently Deleted, restoring backups ([0003](decisions/0003-local-first-storage.md)); refuses notes with a newer `formatVersion` |
 | `ShapeRecognizer.swift` | A hand-drawn stroke → line, polygon or ellipse |
-| `Folder.swift`, `Geometry.swift` | The folder tree; `Point`, `Rect`, `Size` |
+| `Folder.swift`, `Geometry.swift` | The folder tree, with each folder's optional color and `LibraryIcon` (symbol or emoji, [0029](decisions/0029-folder-colors-and-icons.md)); `Point`, `Rect`, `Size` |
+| `LibraryIconCatalog.swift` | The SF Symbols offered as folder icons, by category, with Korean and English search words |
 | `LibraryMove.swift` | Organizing the library: the folder outline (`tree`), valid move targets, `LibraryMove` (plans moving many notes and folders at once, refusing a folder into its own subtree) and the `LibraryDrag` text that dragged notes and folders carry |
 
 ### `App/`
@@ -64,6 +65,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `OpenInkApp.swift` | App entry point; the library window and per-note windows (`WindowGroup(for: UUID.self)`) |
 | `Library.swift`, `LibraryView.swift`, `NoteCard.swift` | Library state and screens (sidebar, grid, search, sorting, Recently Deleted) |
 | `LibraryOrganize.swift` | Selection mode state (`GridSelection`) and the folder picker used to move notes and folders |
+| `FolderStyle.swift` | Folder colors and icons: `FolderAppearance` (what every folder list, card, breadcrumb and menu shows), the color presets and the Customize sheet (`FolderStyleEditor`) |
 | `NoteDocument.swift` | Editing state, saving, undo and page edits for an open note |
 | `NoteEditorView.swift` | The editor: top menus (insert, view, export, pages), overlays, sheets |
 | `Images/CanvasTapes.swift` | Cover tape (0023): `CanvasTape`, `TapeLayerView` above the ink, `TapeRecognizer` (draw with the tape tool, pencil tap toggles), `EraserWatcher` (the eraser removes tapes it passes) |

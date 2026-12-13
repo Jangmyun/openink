@@ -98,7 +98,7 @@ struct MoveDestinationPicker: View {
         NavigationStack {
             List(selection: $target) {
                 Section {
-                    row(String(localized: "모든 노트"), systemImage: "tray", depth: 0, isHere: here == .some(nil))
+                    row(Label(String(localized: "모든 노트"), systemImage: "tray"), depth: 0, isHere: here == .some(nil))
                         .tag(Target.top)
                 } header: {
                     Text(GridSelection.summary(notes: request.notes.count, folders: request.folders.count))
@@ -107,7 +107,7 @@ struct MoveDestinationPicker: View {
                     Section("폴더") {
                         ForEach(library.folderTree(), id: \.folder.id) { item in
                             let ok = allowed.contains(item.folder.id)
-                            row(item.folder.name, systemImage: "folder", depth: item.depth, isHere: here == .some(item.folder.id))
+                            row(FolderLabel(item.folder), depth: item.depth, isHere: here == .some(item.folder.id))
                                 .foregroundStyle(ok ? .primary : .tertiary)
                                 .tag(Target.folder(item.folder.id))
                                 .selectionDisabled(!ok)
@@ -153,9 +153,9 @@ struct MoveDestinationPicker: View {
         }
     }
 
-    private func row(_ title: String, systemImage: String, depth: Int, isHere: Bool) -> some View {
+    private func row(_ label: some View, depth: Int, isHere: Bool) -> some View {
         HStack {
-            Label(title, systemImage: systemImage)
+            label
             Spacer()
             if isHere {
                 Text("현재 위치")

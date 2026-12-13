@@ -31,6 +31,8 @@ struct LibraryView: View {
     /// Notes and folders the folder picker is open for.
     @State private var moving: MoveRequest?
     @State private var deletingSelection = false
+    /// The folder the Customize sheet is open for.
+    @State private var styling: Folder?
 
     var body: some View {
         Group {
@@ -84,6 +86,11 @@ struct LibraryView: View {
                 if let folder = library.createFolder(named: name, in: parent) { moveItems(request, to: folder.id) }
             }
         }
+        .sheet(item: $styling) { folder in
+            FolderStyleEditor(folder: folder) { color, icon in
+                library.setFolderStyle(folder.id, color: color, icon: icon)
+            }
+        }
         .confirmationDialog(
             "노트 \(picking.notes.count)개를 삭제할까요?",
             isPresented: $deletingSelection,
@@ -103,6 +110,9 @@ struct LibraryView: View {
             TextField(prompt?.placeholder ?? "", text: $promptText)
             Button("취소", role: .cancel) {}
             Button(prompt?.confirm ?? String(localized: "확인")) { commitPrompt() }
+            if case .newFolder = prompt {
+                Button("만들고 꾸미기…") { commitPrompt(customize: true) }
+            }
         }
         .confirmationDialog(
             "'\(deletingNote?.title ?? "")'을(를) 삭제할까요?",
@@ -148,6 +158,7 @@ struct LibraryView: View {
                 onNewFolder: { parent in ask(.newFolder(parent: parent, opens: true)) },
                 onRenameFolder: { folder in ask(.renameFolder(folder), text: folder.name) },
                 onMoveFolder: { moving = MoveRequest(folders: [$0.id]) },
+                onStyleFolder: { styling = $0 },
                 onDeleteFolder: { deletingFolder = $0 },
                 onDrop: drop
             )
@@ -185,6 +196,7 @@ struct LibraryView: View {
                 onMoveSelection: { moving = selectionMoveRequest() },
                 onNewFolder: { parent, items in ask(.newFolder(parent: parent, moving: items)) },
                 onRenameFolder: { folder in ask(.renameFolder(folder), text: folder.name) },
+                onStyleFolder: { styling = $0 },
                 onDeleteFolder: { deletingFolder = $0 },
                 onDeleteSelection: {
                     picking.notes.formIntersection(library.notes.map(\.id))
@@ -365,11 +377,13 @@ struct LibraryView: View {
         prompt = new
     }
 
-    private func commitPrompt() {
+    /// `customize`: open the Customize sheet for a new folder.
+    private func commitPrompt(customize: Bool = false) {
         switch prompt {
         case .newFolder(let parent, let items, let opens):
             if let folder = library.createFolder(named: promptText, in: parent) {
                 if let items { moveItems(items, to: folder.id) } else if opens { selection = .folder(folder.id) }
+                if customize { styling = folder }
             }
         case .renameFolder(let folder):
             library.renameFolder(folder.id, to: promptText)
@@ -404,6 +418,7 @@ private struct LibrarySidebar: View {
     let onNewFolder: (UUID?) -> Void
     let onRenameFolder: (Folder) -> Void
     let onMoveFolder: (Folder) -> Void
+    let onStyleFolder: (Folder) -> Void
     let onDeleteFolder: (Folder) -> Void
     /// Dragged notes or folders dropped on a folder (nil: All Notes).
     let onDrop: ([String], UUID?) -> Bool
@@ -486,13 +501,13 @@ private struct LibrarySidebar: View {
             } else {
                 Color.clear.frame(width: 22, height: 1)
             }
-            Label(folder.name, systemImage: "folder")
+            FolderLabel(folder)
         }
         .badge(library.noteCount(in: folder.id))
         .padding(.leading, CGFloat(depth) * 18)
         .tag(LibrarySelection.folder(folder.id))
         .draggable(LibraryDrag.payload(notes: [UUID](), folders: [folder.id])) {
-            Label(folder.name, systemImage: "folder")
+            FolderLabel(folder)
                 .padding(10)
                 .background(.regularMaterial, in: .rect(cornerRadius: 10))
         }
@@ -503,6 +518,9 @@ private struct LibrarySidebar: View {
             }
             Button { onRenameFolder(folder) } label: {
                 Label("이름 변경", systemImage: "pencil")
+            }
+            Button { onStyleFolder(folder) } label: {
+                Label("꾸미기…", systemImage: "paintpalette")
             }
             Button { onMoveFolder(folder) } label: {
                 Label("폴더로 이동…", systemImage: "folder")
@@ -542,6 +560,7 @@ private struct NoteGrid: View {
     /// moving the second's items into it when given.
     let onNewFolder: (UUID?, MoveRequest?) -> Void
     let onRenameFolder: (Folder) -> Void
+    let onStyleFolder: (Folder) -> Void
     let onDeleteFolder: (Folder) -> Void
     let onDeleteSelection: () -> Void
     let onDrop: ([String], UUID?) -> Bool
@@ -647,11 +666,13 @@ private struct NoteGrid: View {
                     crumb(String(localized: "모든 노트"), folder: nil)
                     ForEach(path.dropLast()) { folder in
                         crumbSeparator
-                        crumb(folder.name, folder: folder.id)
+                        crumb(folder)
                     }
                     crumbSeparator
-                    Text(path.last?.name ?? "")
-                        .fontWeight(.semibold)
+                    if let last = path.last {
+                        crumbTitle(last)
+                            .fontWeight(.semibold)
+                    }
                 }
                 .font(.subheadline)
                 .padding(.horizontal, 32)
@@ -671,6 +692,26 @@ private struct NoteGrid: View {
         Button(title) { onSelectFolder(folder) }
             .buttonStyle(.borderless)
             .dropDestination(for: String.self) { strings, _ in _ = onDrop(strings, folder) }
+    }
+
+    private func crumb(_ folder: Folder) -> some View {
+        Button { onSelectFolder(folder.id) } label: { crumbTitle(folder) }
+            .buttonStyle(.borderless)
+            .dropDestination(for: String.self) { strings, _ in _ = onDrop(strings, folder.id) }
+    }
+
+    /// A folder's name in the path; a folder with a color or icon shows it too.
+    @ViewBuilder
+    private func crumbTitle(_ folder: Folder) -> some View {
+        let appearance = FolderAppearance(folder)
+        if appearance.isPlain {
+            Text(folder.name)
+        } else {
+            HStack(spacing: 4) {
+                FolderIcon(appearance: appearance)
+                Text(folder.name)
+            }
+        }
     }
 
     @ToolbarContentBuilder
@@ -852,10 +893,12 @@ private struct NoteGrid: View {
             .disabled(note.folderID == nil)
             ForEach(library.folderTree(), id: \.folder.id) { item in
                 Button { library.move(note.id, to: item.folder.id) } label: {
-                    Label(
-                        String(repeating: "    ", count: item.depth) + item.folder.name,
-                        systemImage: note.folderID == item.folder.id ? "checkmark" : "folder"
-                    )
+                    let title = String(repeating: "    ", count: item.depth) + item.folder.name
+                    if note.folderID != item.folder.id, let image = FolderAppearance(item.folder).menuImage {
+                        Label { Text(title) } icon: { Image(uiImage: image) }
+                    } else {
+                        Label(title, systemImage: note.folderID == item.folder.id ? "checkmark" : "folder")
+                    }
                 }
                 .disabled(note.folderID == item.folder.id)
             }
@@ -888,6 +931,9 @@ private struct NoteGrid: View {
         }
         Button { onRenameFolder(folder) } label: {
             Label("이름 변경", systemImage: "pencil")
+        }
+        Button { onStyleFolder(folder) } label: {
+            Label("꾸미기…", systemImage: "paintpalette")
         }
         Button { onMove(MoveRequest(folders: [folder.id])) } label: {
             Label("폴더로 이동…", systemImage: "folder")
@@ -945,12 +991,7 @@ private struct FolderCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: "folder.fill")
-                .font(.system(size: 64))
-                .foregroundStyle(.tint)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .aspectRatio(4 / 3, contentMode: .fit)
-                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 12))
+            FolderTile(appearance: FolderAppearance(folder))
                 .overlay {
                     if selected == true {
                         RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 3)
@@ -979,14 +1020,26 @@ extension LibraryView {
     /// `-debugUI librarySelecting` / `folderPicker`: the 수업 folder in
     /// selection mode with a subfolder and two notes picked (and the folder
     /// picker open for them). `librarySelect`: checks selecting and moving.
+    /// `folderStyle`: checks folder colors and icons; `folderStyleEditor`:
+    /// the Customize sheet for 수업.
     func runLibraryDebugUI() async {
-        guard ["librarySelect", "librarySelecting", "folderPicker"].contains(DebugLaunch.ui) else { return }
+        guard ["librarySelect", "librarySelecting", "folderPicker", "folderStyle", "folderStyleEditor"].contains(DebugLaunch.ui) else { return }
         guard DebugLaunch.sampleLibrary else {
             print("[OpenInk] library FAIL: needs -sampleLibrary (the real library is never changed)")
             return
         }
         try? await Task.sleep(for: .milliseconds(600))
         if DebugLaunch.ui == "librarySelect" { return checkLibrarySelect() }
+        if DebugLaunch.ui == "folderStyle" { return checkFolderStyle() }
+        if DebugLaunch.ui == "folderStyleEditor" {
+            guard let classes = library.folders.first(where: { $0.name == "수업" }) else { return }
+            library.setFolderStyle(classes.id, color: FolderColorPreset.blue.hex, icon: .symbol("graduationcap"))
+            selection = .folder(classes.id)
+            try? await Task.sleep(for: .milliseconds(300))
+            styling = library.folder(classes.id)
+            print("[OpenInk] folder style editor open for \(classes.name)")
+            return
+        }
         guard let classes = library.folders.first(where: { $0.name == "수업" }) else { return }
         selection = .folder(classes.id)
         try? await Task.sleep(for: .milliseconds(300))
@@ -1088,6 +1141,73 @@ extension LibraryView {
         let moved = "memo/calculus → 아이디어 \(library.notes.filter { $0.folderID == ideas.id }.count) notes, 물리 → \(library.folder(physics.id)?.parentID == ideas.id ? "아이디어" : "?"), 중간고사 in 수업 \(exam?.parentID == classes.id), refused \(refused.refused.count), drop \(dropped)"
         print("[OpenInk] library \(problems.isEmpty ? "PASS" : "FAIL"): \(moved)\(problems.isEmpty ? "" : "; " + problems.joined(separator: ", "))")
         selection = .folder(ideas.id)
+    }
+
+    /// Gives 수업 a preset color and a symbol, 수학 a custom color and an
+    /// emoji, and styles then clears 아이디어, through `setFolderStyle` as the
+    /// Customize sheet does; rereads the library from disk and checks the
+    /// values, that nothing else changed, and what the sidebar, cards,
+    /// pickers and menus would show.
+    private func checkFolderStyle() {
+        library.reload()
+        func folder(_ name: String) -> Folder? { library.folders.first { $0.name == name } }
+        guard let classes = folder("수업"), let math = folder("수학"), let ideas = folder("아이디어"), let physics = folder("물리") else {
+            print("[OpenInk] folder style FAIL: sample library is missing folders")
+            return
+        }
+        let notesBefore = library.notes
+        let foldersBefore = library.folders
+        var problems: [String] = []
+        func expect(_ ok: Bool, _ what: String) { if !ok { problems.append(what) } }
+
+        let preset = FolderColorPreset.blue.hex
+        let custom = UIColor(red: 0.2, green: 0.6, blue: 0.4, alpha: 1).hexRGBA
+        library.setFolderStyle(classes.id, color: preset, icon: .symbol("graduationcap"))
+        library.setFolderStyle(math.id, color: custom, icon: .emoji("📐"))
+        library.setFolderStyle(ideas.id, color: FolderColorPreset.yellow.hex, icon: .symbol("lightbulb"))
+        library.setFolderStyle(ideas.id, color: nil, icon: nil)
+        library.reload()
+
+        let classesNow = library.folder(classes.id), mathNow = library.folder(math.id), ideasNow = library.folder(ideas.id)
+        expect(classesNow?.color == preset && classesNow?.icon == .symbol("graduationcap"), "수업 style \(String(describing: classesNow?.color))")
+        expect(mathNow?.color == custom && mathNow?.icon == .emoji("📐"), "수학 style \(String(describing: mathNow?.color))")
+        expect(ideasNow?.color == nil && ideasNow?.icon == nil, "아이디어 not cleared")
+        expect(library.folder(physics.id) == physics, "물리 changed")
+        expect(library.folders.count == foldersBefore.count, "folder count")
+        for old in foldersBefore {
+            let now = library.folder(old.id)
+            expect(now?.name == old.name && now?.parentID == old.parentID && now?.createdAt == old.createdAt, "\(old.name) changed")
+        }
+        expect(library.notes.count == notesBefore.count, "note count")
+        for old in notesBefore {
+            expect(library.notes.first { $0.id == old.id } == old, "\(old.title) changed")
+        }
+
+        // What the views read: the sidebar and pickers (FolderLabel over the
+        // folder tree), cards (FolderTile's appearance) and menus.
+        let tree = library.folderTree()
+        func label(_ id: UUID) -> FolderAppearance? { tree.first { $0.folder.id == id }.map { FolderLabel($0.folder).appearance } }
+        let classesLook = label(classes.id), mathLook = label(math.id), ideasLook = label(ideas.id)
+        expect(classesLook?.symbol == "graduationcap" && classesLook?.color == preset && classesLook?.emoji == nil, "수업 appearance")
+        expect(mathLook?.emoji == "📐" && mathLook?.color == custom && mathLook?.listSymbol == "folder.fill", "수학 appearance")
+        expect(ideasLook?.isPlain == true && ideasLook?.listSymbol == "folder", "아이디어 appearance")
+        expect(classesNow.map(FolderAppearance.init) == classesLook, "card and sidebar differ")
+        expect(classesLook?.menuImage != nil && mathLook?.menuImage != nil && ideasLook?.menuImage == nil, "menu images")
+        expect(FolderAppearance(color: "nonsense", icon: .symbol("no.such.symbol.anywhere")).isPlain, "bad values not plain")
+
+        let missing = LibraryIconCatalog.all.map(\.symbol).filter { UIImage(systemName: $0) == nil }
+        expect(missing.isEmpty, "missing symbols \(missing)")
+        expect(Set(FolderColorPreset.allCases.map(\.hex)).count == 12 && FolderColorPreset.allCases.allSatisfy { UIColor(hexRGBA: $0.hex) != nil }, "presets")
+
+        let summary = "수업 \(classesNow?.color ?? "-") \(String(describing: classesNow?.icon)), 수학 \(mathNow?.color ?? "-") \(String(describing: mathNow?.icon)), 아이디어 cleared \(ideasNow?.color == nil && ideasNow?.icon == nil), symbols \(LibraryIconCatalog.all.count) (missing \(missing.count))"
+        print("[OpenInk] folder style \(problems.isEmpty ? "PASS" : "FAIL"): \(summary)\(problems.isEmpty ? "" : "; " + problems.joined(separator: ", "))")
+        // The new strings in the running language (for -AppleLanguages checks).
+        let strings = [String(localized: "폴더 꾸미기"), String(localized: "꾸미기…"), String(localized: "만들고 꾸미기…"), String(localized: "아이콘"),
+                       String(localized: "기본 아이콘"), String(localized: "이모지"), String(localized: "아이콘 검색"), String(localized: "색 없음"),
+                       String(localized: "사용자 지정 색"), String(localized: "일치하는 아이콘이 없습니다"), String(localized: "미리 보기")]
+            + LibraryIconCatalog.Category.allCases.map(\.label) + FolderColorPreset.allCases.map(\.label)
+        print("[OpenInk] folder style strings: \(strings.joined(separator: " | "))")
+        selection = .folder(classes.id)
     }
 }
 #endif

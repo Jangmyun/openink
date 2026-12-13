@@ -216,6 +216,7 @@ enum DebugSelfTest {
         runShapeCorners()
         runToolbarLayout()
         runLibraryMove()
+        runFolderStyle()
         runVectorInk()
         await runPDFPages()
     }
@@ -852,6 +853,57 @@ enum DebugSelfTest {
             print("[OpenInk] selftest library move \(ok ? "PASS" : "FAIL"): notes \(notesOK), folders \(foldersOK), refused \(refused.refused.count), favorites \(favorites.count), trash \(reopened.trash.count), dates kept \(datesKept)")
         } catch {
             print("[OpenInk] selftest library move FAIL: \(error)")
+        }
+    }
+
+    /// `folders.json` written by an app before folder colors and icons
+    /// (0029) reads and re-saves byte for byte; a styled folder and a cleared
+    /// one round-trip through `Library` and a fresh read.
+    private static func runFolderStyle() {
+        struct OldFolder: Codable {
+            let id: UUID
+            var name: String
+            var parentID: UUID?
+            var createdAt: Date
+        }
+        let dir = URL.temporaryDirectory.appending(path: "selftest-folderstyle-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let top = OldFolder(id: UUID(), name: "수업", parentID: nil, createdAt: .now)
+            let inner = OldFolder(id: UUID(), name: "수학", parentID: top.id, createdAt: .now)
+            let other = OldFolder(id: UUID(), name: "아이디어", parentID: nil, createdAt: .now)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let oldBytes = try encoder.encode([top, inner, other])
+            let file = dir.appending(path: "folders.json")
+            try oldBytes.write(to: file)
+
+            let library = Library(store: store)
+            let oldRead = library.folders.map(\.name) == ["수업", "수학", "아이디어"] && library.folder(inner.id)?.parentID == top.id
+                && library.folders.allSatisfy { $0.color == nil && $0.icon == nil }
+            try store.saveFolders(library.folders)
+            let sameBytes = try Data(contentsOf: file) == oldBytes
+
+            library.setFolderStyle(top.id, color: "#3E7BFAFF", icon: .symbol("graduationcap"))
+            library.setFolderStyle(inner.id, color: "#33996600", icon: .emoji("📐"))
+            library.setFolderStyle(other.id, color: "#E5484DFF", icon: .emoji("💡"))
+            library.setFolderStyle(other.id, color: nil, icon: nil)
+            let reopened = Library(store: store)
+            let styled = reopened.folder(top.id)?.color == "#3E7BFAFF" && reopened.folder(top.id)?.icon == .symbol("graduationcap")
+                && reopened.folder(inner.id)?.color == "#33996600" && reopened.folder(inner.id)?.icon == .emoji("📐")
+                && reopened.folder(inner.id)?.parentID == top.id
+            let cleared = reopened.folder(other.id).map { $0.color == nil && $0.icon == nil } ?? false
+            let text = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+            let shape = text.contains(#""icon":{"symbol":"graduationcap"}"#) && text.contains(#""icon":{"emoji":"📐"}"#)
+            // Cleared again, the file is what the old app wrote.
+            reopened.setFolderStyle(top.id, color: nil, icon: nil)
+            reopened.setFolderStyle(inner.id, color: nil, icon: nil)
+            let backToOld = try Data(contentsOf: file) == oldBytes
+            let ok = oldRead && sameBytes && styled && cleared && shape && backToOld
+            print("[OpenInk] selftest folder style \(ok ? "PASS" : "FAIL"): old file read \(oldRead), re-saved byte-identical \(sameBytes), styled round trip \(styled), cleared \(cleared), stored shape \(shape), cleared back to old bytes \(backToOld)")
+        } catch {
+            print("[OpenInk] selftest folder style FAIL: \(error)")
         }
     }
 
