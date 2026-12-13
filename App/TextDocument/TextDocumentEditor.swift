@@ -742,16 +742,21 @@ struct DocumentTextView: UIViewRepresentable {
             sync()
         }
 
-        /// Refreshes list markers and hands the paragraphs to the model.
-        private func sync() {
-            guard let textView else { return }
-            let storage = textView.textStorage
-            // A trailing empty paragraph has no characters to keep a new id in: pin it here,
-            // or every pass would give it another one.
+        /// A trailing empty paragraph has no characters to keep a new id in: pins it in the
+        /// override, or every pass would give it another one.
+        private func pinLastParagraph() {
+            guard let storage = textView?.textStorage else { return }
             if let last = DocumentText.paragraphs(of: storage, typing: typingInfo, override: emptyOverride).last,
                last.range.length == 0, last.range.location == storage.length, emptyOverride?.location != storage.length {
                 emptyOverride = (storage.length, last.info)
             }
+        }
+
+        /// Refreshes list markers and hands the paragraphs to the model.
+        private func sync() {
+            guard let textView else { return }
+            let storage = textView.textStorage
+            pinLastParagraph()
             storage.beginEditing()
             DocumentText.stampMarkers(storage, DocumentText.paragraphs(of: storage, typing: typingInfo, override: emptyOverride))
             storage.endEditing()
@@ -821,8 +826,9 @@ struct DocumentTextView: UIViewRepresentable {
                     coordinator.textView?.selectedRange = selection
                     // An empty paragraph's id and style come back with the text.
                     coordinator.emptyOverride = override
+                    coordinator.pinLastParagraph()
                     coordinator.registerUndo(restoring: now, selection: nowSelection, override: nowOverride, name: name)
-                    coordinator.model.update(DocumentText.items(of: text, typing: coordinator.typingInfo, override: override))
+                    coordinator.model.update(DocumentText.items(of: text, typing: coordinator.typingInfo, override: coordinator.emptyOverride))
                     coordinator.watchSketches()
                     coordinator.layoutSketches()
                 }
