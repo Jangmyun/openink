@@ -212,6 +212,7 @@ enum DebugSelfTest {
         await runImages()
         runUndo()
         runResize()
+        runShapeCorners()
         runToolbarLayout()
         runVectorInk()
         await runPDFPages()
@@ -950,6 +951,91 @@ enum DebugSelfTest {
         // Highlighter as on screen (where it crosses itself too); erased part of the pen line stays cut.
         let ok = abs(overlap - onScreen.overlap) <= 8 && abs(single - onScreen.single) <= 8 && single < 200 && kept < 60 && cut > 240
         print("[OpenInk] selftest vector ink \(ok ? "PASS" : "FAIL"): highlighter single \(single) (screen \(onScreen.single)), overlap \(overlap) (screen \(onScreen.overlap)), mask kept \(kept) cut \(cut)")
+    }
+
+    /// Snapped shapes: every corner of a rectangle (and a triangle) drawn
+    /// as a PencilKit stroke comes out the same. PencilKit runs a spline
+    /// through the control points that cuts off a corner made of one point
+    /// but not the stroke's own ends, so one corner used to look sharper.
+    private static func runShapeCorners() {
+        var log: [String] = []
+        var ok = true
+        let rectangle = [Point(x: 50, y: 50), Point(x: 350, y: 50), Point(x: 350, y: 250), Point(x: 50, y: 250)]
+        let triangle = [Point(x: 60, y: 260), Point(x: 200, y: 40), Point(x: 340, y: 260)]
+        for type in [PKInk.InkType.pen, .monoline, .pencil, .marker] {
+            let style = ShapeStyle(ink: PKInk(type, color: .black), sample: ShapeStyle.Sample(ink: type, width: 6))
+            for corners in [rectangle, triangle] {
+                let result = shapeCorners(style.stroke(.polygon(corners)), corners: corners, pixels: type == .pen || type == .monoline)
+                ok = ok && result.ok
+                if !result.ok || type == .pen { log.append("\(type.rawValue) \(corners.count)-gon \(result.detail)") }
+            }
+        }
+        print("[OpenInk] selftest shape corners \(ok ? "PASS" : "FAIL"): \(log.joined(separator: "; "))")
+    }
+
+    /// How a polygon stroke treats its corners: where the stroke starts,
+    /// how close PencilKit's spline comes to each corner, and (for a level
+    /// rectangle with `pixels`) how much ink each corner's outer square gets
+    /// and whether the seam where the stroke closes shows.
+    static func shapeCorners(_ stroke: PKStroke, corners: [Point], pixels: Bool) -> (ok: Bool, detail: String) {
+        let path = stroke.path
+        let toDrawing = { (p: CGPoint) in p.applying(stroke.transform) }
+        let first = toDrawing(path[0].location), last = toDrawing(path[path.count - 1].location)
+        let isCorner = { (p: CGPoint) in corners.contains { hypot($0.x - p.x, $0.y - p.y) < 0.5 } }
+        let midEdge = !isCorner(first) && hypot(first.x - last.x, first.y - last.y) < 0.01
+        let curve = path.interpolatedPoints(by: .distance(0.2)).map { toDrawing($0.location) }
+        let gaps = corners.map { c in curve.map { hypot($0.x - c.x, $0.y - c.y) }.min() ?? .infinity }
+        var ok = midEdge && gaps.allSatisfy { $0 < 0.1 }
+        var detail = "starts mid-edge \(midEdge), spline gap at corners \(gaps.map { String(format: "%.2f", $0) })"
+        guard pixels, corners.count == 4, let box = Rect.bounding(corners) else { return (ok, detail) }
+
+        // Render at 4 px per point; count ink in a w×w square outside each corner.
+        let scale: CGFloat = 4, margin: CGFloat = 20
+        let region = CGRect(x: box.minX - margin, y: box.minY - margin, width: box.width + margin * 2, height: box.height + margin * 2)
+        // Opaque black, whatever the pen's color (a placed shape may be any color).
+        var probe = stroke
+        probe.ink = PKInk(stroke.ink.inkType, color: .black)
+        var image = UIImage()
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            image = PKDrawing(strokes: [probe]).image(from: region, scale: scale)
+        }
+        let size = CGSize(width: region.width * scale, height: region.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let flat = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        guard let cg = flat.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else {
+            return (false, detail + ", no image")
+        }
+        func ink(_ x: Int, _ y: Int) -> Bool { bytes[y * cg.bytesPerRow + x * (cg.bitsPerPixel / 8) + 1] < 128 }
+        func px(_ v: Double, _ origin: CGFloat) -> Int { Int(((CGFloat(v) - origin) * scale).rounded()) }
+        let side = Int((stroke.path.map(\.size.width).max() ?? 6) * scale)
+        // Pixel columns/rows outside each corner: left/top ones count down from the corner, right/bottom ones up.
+        let fills = corners.map { c -> Int in
+            let x0 = px(c.x, region.minX), y0 = px(c.y, region.minY)
+            let left = c.x < box.minX + box.width / 2, top = c.y < box.minY + box.height / 2
+            var count = 0
+            for dx in 0..<side {
+                for dy in 0..<side where ink(left ? x0 - 1 - dx : x0 + dx, top ? y0 - 1 - dy : y0 + dy) { count += 1 }
+            }
+            return count
+        }
+        // The seam: ink in a column through where the stroke closes against one a quarter along the same edge.
+        func column(_ x: Double, edgeY: Double) -> Int {
+            let cx = px(x, region.minX), cy = px(edgeY, region.minY)
+            return (-side...side).filter { ink(cx, cy + $0) }.count
+        }
+        let seam = column(Double(first.x), edgeY: Double(first.y))
+        let quarter = column(Double(first.x) + Double(abs(corners[1].x - corners[0].x)) / 4 * (corners[1].x > corners[0].x ? 1 : -1),
+                             edgeY: Double(first.y))
+        let spread = (fills.max() ?? 0) - (fills.min() ?? 0)
+        ok = ok && fills.allSatisfy { $0 > 0 } && Double(spread) <= Double(fills.max() ?? 0) * 0.1 && quarter > 0 && abs(seam - quarter) <= 2
+        detail += ", outer corner px \(fills), seam column \(seam) vs \(quarter)"
+        return (ok, detail)
     }
 
     /// Each corner handle resizes with the opposite corner fixed.

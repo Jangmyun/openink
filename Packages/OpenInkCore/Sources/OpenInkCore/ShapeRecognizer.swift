@@ -178,16 +178,34 @@ public enum ShapeRecognizer {
         return (0..<3).map { a[$0][3] / a[$0][$0] }
     }
 
+    /// Control points for a stroke of the shape, for a renderer that runs a
+    /// smoothing spline through them (PencilKit). Like `outline(of:)`, but
+    /// every corner is repeated so the spline goes through it: a lone
+    /// control point at a corner is cut off (about 0.7 pt at 3 pt spacing),
+    /// while a stroke's own start and end are not, so the corner a rectangle
+    /// started and ended at looked sharper than the other three.
+    public static func strokePoints(of shape: RecognizedShape, spacing: Double = 3) -> [Point] {
+        outline(of: shape, spacing: spacing, cornerRepeats: 3)
+    }
+
     /// Points along the shape's outline, about `spacing` apart, ready to
     /// become a stroke. Closed shapes end where they start.
+    ///
+    /// Polygons start and end in the middle of their first edge, so every
+    /// corner is a bend inside the path rather than one of its ends, and
+    /// the points next to each corner sit at the same distances from it.
     public static func outline(of shape: RecognizedShape, spacing: Double = 4) -> [Point] {
+        outline(of: shape, spacing: spacing, cornerRepeats: 1)
+    }
+
+    static func outline(of shape: RecognizedShape, spacing: Double, cornerRepeats: Int) -> [Point] {
         switch shape {
         case .line(let a, let b):
             return resample([a, b], spacing: spacing)
         case .polygon(let corners):
-            return resample(corners + [corners[0]], spacing: spacing)
+            return polygonPath(corners, spacing: spacing, cornerRepeats: cornerRepeats)
         case .polyline(let corners):
-            return resample(corners, spacing: spacing)
+            return polylinePath(corners, spacing: spacing, cornerRepeats: cornerRepeats)
         case .arc(let center, let rx, let ry, let rotation, let start, let sweep):
             let length = abs(sweep) * (rx + ry) / 2
             let count = max(Int(length / spacing), 8)
@@ -368,6 +386,50 @@ public enum ShapeRecognizer {
         }
         if let last = path.last, result.last != last, carried > spacing * 0.1 { result.append(last) }
         return result
+    }
+
+    /// Points strictly between `a` and `b`, laid out from both ends at
+    /// exactly `spacing`, so each end has the same neighbours whatever the
+    /// edge's length; the middle of the edge takes up the remainder.
+    static func edgeInterior(_ a: Point, _ b: Point, spacing: Double) -> [Point] {
+        let length = distance(a, b)
+        guard length > 0 else { return [] }
+        func at(_ d: Double) -> Point {
+            let t = d / length
+            return Point(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+        }
+        let half = length / 2
+        // The last point on each side stays at least half a step from the middle.
+        let perSide = max(Int(((half - spacing / 2) / spacing).rounded(.down)), 0)
+        let fromA = (0..<perSide).map { at(Double($0 + 1) * spacing) }
+        let fromB = (0..<perSide).reversed().map { at(length - Double($0 + 1) * spacing) }
+        return fromA + [at(half)] + fromB
+    }
+
+    /// A closed polygon, from the middle of its first edge round to the same point.
+    static func polygonPath(_ corners: [Point], spacing: Double, cornerRepeats: Int) -> [Point] {
+        guard corners.count >= 2 else { return corners }
+        let edges = corners.indices.map { edgeInterior(corners[$0], corners[($0 + 1) % corners.count], spacing: spacing) }
+        guard !edges[0].isEmpty else { return corners + [corners[0]] }
+        // edgeInterior always has an odd count, with the middle point at its centre.
+        let middle = edges[0].count / 2
+        var path = Array(edges[0][middle...])
+        for i in 1..<corners.count {
+            path += Array(repeating: corners[i], count: cornerRepeats) + edges[i]
+        }
+        path += Array(repeating: corners[0], count: cornerRepeats) + edges[0][...middle]
+        return path
+    }
+
+    /// An open line with corners: each end once, each bend `cornerRepeats` times.
+    static func polylinePath(_ corners: [Point], spacing: Double, cornerRepeats: Int) -> [Point] {
+        guard let first = corners.first else { return [] }
+        var path = [first]
+        for i in corners.indices.dropFirst() {
+            path += edgeInterior(corners[i - 1], corners[i], spacing: spacing)
+            path += Array(repeating: corners[i], count: i == corners.count - 1 ? 1 : cornerRepeats)
+        }
+        return path
     }
 
     static func resample(_ path: [Point], spacing: Double) -> [Point] {

@@ -768,6 +768,17 @@ struct InfiniteCanvasView: UIViewRepresentable {
             liveShape = (rect, rect, Point(x: c.x + 150, y: c.y + 100), canvas.drawing.strokes.count)
             adjustLive(to: Point(x: c.x + 220, y: c.y + 140))
             placeLive(in: canvas)
+            if !arc, let placed = selectedShape, case .polygon(let corners) = placed.shape,
+               let stroke = canvas.drawing.strokes.last {
+                // The placed stroke's control points, redrawn with a plain 4 pt black pen for the pixel
+                // check (the debug canvas's tool may be see-through).
+                let probe = PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: stroke.path.map {
+                    PKStrokePoint(location: $0.location, timeOffset: $0.timeOffset, size: CGSize(width: 4, height: 4),
+                                  opacity: 1, force: 1, azimuth: 0, altitude: .pi / 3)
+                }, creationDate: stroke.path.creationDate), transform: stroke.transform)
+                let check = DebugSelfTest.shapeCorners(probe, corners: corners, pixels: true)
+                print("[OpenInk] shape corners \(check.ok ? "PASS" : "FAIL"): \(check.detail)")
+            }
             guard resize else { return }
             liftSelectedShape()
             dropSelectedShape(selectedShape!.shape.resized(anchor: Point(x: c.x + 220, y: c.y + 140),

@@ -137,7 +137,9 @@ struct ShapeStyle {
     var width: CGFloat { sample.size.width }
 
     func stroke(_ shape: RecognizedShape, creationDate: Date = .now) -> PKStroke {
-        let outline = ShapeRecognizer.outline(of: shape, spacing: 3)
+        // Corners repeated and closed shapes started mid-edge, so PencilKit's
+        // spline draws every corner alike.
+        let outline = ShapeRecognizer.strokePoints(of: shape, spacing: 3)
         let points = outline.enumerated().map { index, point -> PKStrokePoint in
             PKStrokePoint.make(location: CGPoint(x: point.x, y: point.y), timeOffset: 0.004 * Double(index), size: sample.size,
                                opacity: sample.opacity, force: sample.force, azimuth: sample.azimuth, altitude: sample.altitude,

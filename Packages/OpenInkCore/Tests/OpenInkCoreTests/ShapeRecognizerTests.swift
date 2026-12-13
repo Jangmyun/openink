@@ -165,4 +165,59 @@ import Testing
         let line = (0...40).map { Point(x: Double($0) * 5, y: Double($0) * 2 + (($0 % 2 == 0) ? 0.5 : -0.5)) }
         guard case .line? = ShapeRecognizer.recognize(line) else { Issue.record("\(String(describing: ShapeRecognizer.recognize(line)))"); return }
     }
+
+    // MARK: Corners of snapped shapes
+
+    /// Distances from a corner to the 4 points before and after its run of repeats.
+    private func neighbourhood(of corner: Point, in path: [Point]) -> (repeats: Int, before: [Double], after: [Double])? {
+        guard let first = path.firstIndex(of: corner) else { return nil }
+        var last = first
+        while last + 1 < path.count, path[last + 1] == corner { last += 1 }
+        guard first >= 4, last + 4 < path.count else { return nil }
+        let before = (1...4).map { (ShapeRecognizer.distance(path[first - $0], corner) * 1000).rounded() / 1000 }
+        let after = (1...4).map { (ShapeRecognizer.distance(path[last + $0], corner) * 1000).rounded() / 1000 }
+        return (last - first + 1, before, after)
+    }
+
+    /// A closed polygon's stroke starts and ends mid-edge, so no corner is
+    /// an end of the stroke; and every corner gets the same treatment.
+    @Test(arguments: [
+        [Point(x: 50, y: 50), Point(x: 350, y: 50), Point(x: 350, y: 250), Point(x: 50, y: 250)],
+        [Point(x: 0, y: 0), Point(x: 101, y: 0), Point(x: 101, y: 37.5), Point(x: 0, y: 37.5)],
+        [Point(x: 10, y: 200), Point(x: 110, y: 20), Point(x: 230, y: 190)],
+    ])
+    func closedShapesTreatEveryCornerAlike(corners: [Point]) throws {
+        let path = ShapeRecognizer.strokePoints(of: .polygon(corners), spacing: 3)
+        let start = Point(x: (corners[0].x + corners[1].x) / 2, y: (corners[0].y + corners[1].y) / 2)
+        #expect(ShapeRecognizer.distance(path.first!, start) < 1e-9)
+        #expect(path.first == path.last)
+        for corner in corners {
+            let local = try #require(neighbourhood(of: corner, in: path), "corner \(corner) at the path's end")
+            #expect(local.repeats == 3)
+            #expect(local.before == [3, 6, 9, 12])
+            #expect(local.after == [3, 6, 9, 12])
+        }
+        // No gaps along the edges.
+        for (a, b) in zip(path, path.dropFirst()) { #expect(ShapeRecognizer.distance(a, b) <= 4.5) }
+        // The plain outline has the same order, each corner once.
+        let outline = ShapeRecognizer.outline(of: .polygon(corners), spacing: 3)
+        #expect(outline.first == path.first && outline.last == path.last)
+        for corner in corners { #expect(outline.filter { $0 == corner }.count == 1) }
+    }
+
+    @Test func polylineBendsAreRepeatedButNotItsEnds() {
+        let corners = [Point(x: 0, y: 0), Point(x: 100, y: 50), Point(x: 0, y: 100)]
+        let path = ShapeRecognizer.strokePoints(of: .polyline(corners), spacing: 3)
+        #expect(path.first == corners[0] && path.last == corners[2])
+        #expect(path.filter { $0 == corners[0] }.count == 1)
+        #expect(path.filter { $0 == corners[1] }.count == 3)
+        #expect(path.filter { $0 == corners[2] }.count == 1)
+    }
+
+    @Test func tinyPolygonsStillClose() {
+        let corners = [Point(x: 0, y: 0), Point(x: 2, y: 0), Point(x: 2, y: 2), Point(x: 0, y: 2)]
+        let path = ShapeRecognizer.strokePoints(of: .polygon(corners), spacing: 3)
+        #expect(path.first == path.last)
+        for corner in corners { #expect(path.contains(corner)) }
+    }
 }
