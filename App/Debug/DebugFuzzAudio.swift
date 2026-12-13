@@ -106,6 +106,7 @@ enum DebugFuzzAudio {
         var otherNotes: [UUID: Data] = [:]
         var trashed = false
         var copies: Set<UUID> = []
+        var isPages = false
 
         init(library: Library, seed: UInt64, steps: Int) {
             self.library = library
@@ -131,16 +132,23 @@ enum DebugFuzzAudio {
             for meta in library.notes {
                 if let data = try? Data(contentsOf: store.folder(for: meta.id).appending(path: "note.json")) { otherNotes[meta.id] = data }
             }
-            var note = Note(title: "Fuzz \(seed)", kind: .infinite)
-            note.updatedAt = .now
-            do { try store.save(note) } catch { fail("can't make note: \(error)"); return false }
-            library.didSave(note.metadata)
-            noteID = note.id
+            // Odd seeds record into a page note, even ones into an infinite canvas.
+            if seed % 2 == 1 {
+                guard let id = library.createPageNote(size: PageLayout.a4, paper: .default, in: nil) else { fail("can't make page note"); return false }
+                noteID = id
+                isPages = true
+            } else {
+                var note = Note(title: "Fuzz \(seed)", kind: .infinite)
+                note.updatedAt = .now
+                do { try store.save(note) } catch { fail("can't make note: \(error)"); return false }
+                library.didSave(note.metadata)
+                noteID = note.id
+            }
             guard await reopen() else { return false }
             for i in 0..<steps {
                 step = i
                 await randomStep()
-                await check(deep: rng.bool(0.25) || ["reopen", "merge", "terminate", "trashRestore", "closeMidEncode"].contains(op))
+                await check(deep: rng.bool(0.25) || ["reopen", "merge", "terminate", "trashRestore", "closeMidEncode", "closedMerge", "burst"].contains(op))
                 if failures.count >= 3 { break }
             }
             step = steps
@@ -250,7 +258,7 @@ enum DebugFuzzAudio {
                 ("interrupt", 3), ("interruptEnd", 2), ("route", 3), ("background", 3), ("lowSpace", 2), ("saveFail", 2),
                 ("terminate", 2), ("play", 6), ("pausePlay", 3), ("seek", 4), ("scrub", 2), ("rate", 2), ("jump", 5),
                 ("jumpOutside", 1), ("delete", 3), ("share", 1), ("draw", 6), ("drawOld", 2), ("erase", 3), ("undo", 2), ("redo", 1),
-                ("reopen", 2), ("closeMidEncode", 2), ("duplicate", 1), ("trashRestore", 1), ("transcript", 2), ("merge", 3), ("sweep", 2),
+                ("reopen", 2), ("closeMidEncode", 2), ("duplicate", 1), ("trashRestore", 1), ("transcript", 2), ("merge", 3), ("sweep", 2), ("closedMerge", 2), ("burst", 2),
             ]
             var roll = rng.int(ops.reduce(0) { $0 + $1.1 })
             op = ops.first { roll -= $0.1; return roll < 0 }?.0 ?? "wait"
@@ -378,7 +386,38 @@ enum DebugFuzzAudio {
                 recorder.stop()
                 await sleep(0...0.05)
                 closeEditor()
+                if rng.bool(0.3) {
+                    await waitClosed()
+                    // A launch a day later, before the note is opened again.
+                    _ = await PendingRecovery.sweep(library, now: Date().addingTimeInterval(PendingRecovery.maxAge + 60))
+                }
                 _ = await reopen()
+            case "closedMerge":
+                // Another device changes the note while it is closed here.
+                closeEditor()
+                await waitClosed()
+                await merge(nil)
+                _ = await reopen()
+            case "burst":
+                // Taps in quick succession: start, pause, resume, stop with no time between.
+                for _ in 0..<(2 + rng.int(4)) {
+                    switch rng.int(4) {
+                    case 0:
+                        if recorder.state == .idle {
+                            audio.pause()
+                            recorder.startSession()
+                            sessionParts = []
+                            lastElapsed = 0
+                            if let id = recorder.currentPartID { sessionParts.append(id) }
+                        }
+                    case 1: recorder.pause()
+                    case 2:
+                        recorder.resume()
+                        if let id = recorder.currentPartID, !sessionParts.contains(id) { sessionParts.append(id) }
+                    default: recorder.stop()
+                    }
+                    if rng.bool(0.3) { await Task.yield() }
+                }
             case "duplicate":
                 await duplicate()
             case "trashRestore":
@@ -410,7 +449,8 @@ enum DebugFuzzAudio {
         /// A short stroke in its own slot, so taps find it alone.
         func draw(_ e: (document: NoteDocument, audio: NoteAudio, tools: ToolController), date: Date) {
             guard let canvas = e.tools.canvas else { return }
-            let center = CGPoint(x: 2_000 + CGFloat(slot % 10) * 120, y: 2_000 + CGFloat(slot / 10) * 80)
+            let center = isPages ? CGPoint(x: 220 + CGFloat(slot % 2) * 320, y: 80 + CGFloat(slot / 2) * 70)
+                : CGPoint(x: 2_000 + CGFloat(slot % 10) * 120, y: 2_000 + CGFloat(slot / 10) * 80)
             slot += 1
             let stroke = DebugAudio.strokes(at: CGPoint(x: center.x, y: center.y + 120), dates: [date])
             var drawing = canvas.drawing
@@ -515,7 +555,7 @@ enum DebugFuzzAudio {
         }
 
         /// Another device saves the note: adds a recording, maybe deletes one, adds ink.
-        func merge(_ document: NoteDocument) async {
+        func merge(_ document: NoteDocument?) async {
             guard var remote = try? store.load(noteID) else { return }
             if rng.bool(0.7) {
                 let id = UUID()
@@ -543,9 +583,18 @@ enum DebugFuzzAudio {
                 remote.recordings.removeAll { $0.id == r.id }
                 deleted.insert(r.id)
             }
+            if !isPages, rng.bool(0.5) {
+                // Ink written on the other device, during one of the recordings or not.
+                let date = rng.pick(remote.recordings).map { $0.start.addingTimeInterval(rng.double(0...$0.duration)) } ?? Date().addingTimeInterval(-60)
+                let center = CGPoint(x: 2_000 + CGFloat(slot % 10) * 120, y: 2_000 + CGFloat(slot / 10) * 80 + 120)
+                slot += 1
+                let added = InkContent(PKDrawing(strokes: DebugAudio.strokes(at: center, dates: [date]))).strokes
+                _ = try? remote.setCanvasInk(remote.canvasInk() + added)
+            }
             remote.updatedAt = .now
             do { try store.save(remote) } catch { fail("remote save: \(error)"); return }
             // The synced folder reports the change, now or a moment later.
+            guard document != nil else { return }
             if rng.bool() { await sleep(0...0.5) }
             NotificationCenter.default.post(name: .openInkSyncedFilesChanged, object: nil)
             await sleep(0.1...0.4)
@@ -586,6 +635,7 @@ enum DebugFuzzAudio {
                 let url = document.recordingURL(r)
                 guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { fail("file missing \(r.file)"); continue }
                 let playable = (try? AVAudioPlayer(contentsOf: url))?.duration ?? -1
+                if r.duration <= 0 { fail("\(r.id.uuidString.prefix(8)) listed with no audio") }
                 if abs(playable - r.duration) > 0.15 { fail("\(r.id.uuidString.prefix(8)) plays \(playable) listed \(r.duration)") }
                 if let sink = sinks[r.id], abs(sink.currentTime - r.duration) > 0.1 { fail("\(r.id.uuidString.prefix(8)) recorded \(sink.currentTime) listed \(r.duration)") }
                 if let d = remoteAdded[r.id], abs(d - r.duration) > 0.05 { fail("remote \(d) listed \(r.duration)") }
@@ -618,6 +668,12 @@ enum DebugFuzzAudio {
                         if disk.recordings != recordings { fail("disk recordings \(disk.recordings.count) vs \(recordings.count)") }
                         if (disk.formatVersion == 8) == disk.recordings.isEmpty { fail("format \(disk.formatVersion) with \(disk.recordings.count)") }
                         if disk.transcriptText != document.note.transcriptText { fail("transcript text differs") }
+                        // Stroke dates (the ink ↔ time link) survive the save.
+                        let saved = (isPages ? disk.pageInk.flatMap { $0 } : disk.canvasInk()).compactMap(\.createdAt).map(\.timeIntervalSinceReferenceDate).sorted()
+                        let shown = (e.tools.canvas?.drawing.strokes ?? []).map(\.path.creationDate.timeIntervalSinceReferenceDate).sorted()
+                        if saved.count != shown.count || zip(saved, shown).contains(where: { abs($0 - $1) > 0.001 }) {
+                            fail("stroke dates saved \(saved.count) shown \(shown.count)")
+                        }
                         let meta = try? store.list().first { $0.id == noteID }
                         if meta?.formatVersion != disk.formatVersion { fail("meta format \(meta?.formatVersion ?? -1)") }
                     } else {
