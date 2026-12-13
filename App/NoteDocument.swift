@@ -1058,6 +1058,7 @@ final class NoteDocument {
             store.removeAttachment(file, of: note.id)
         }
         removedImageFiles = []
+        isClosed = true
         let removedRecordings = removedRecordingFiles
         removedRecordingFiles = []
         pendingRecognition?.cancel()
@@ -1199,6 +1200,11 @@ final class NoteDocument {
                 // Not on disk: the next save (at the latest on close) tries again.
                 self.isDirty = true
                 if renderThumbnail { self.thumbnailIsStale = true }
+                // Closed while it was being written: no later save will come, so try once more now.
+                if self.isClosed, !self.retriedAfterClose {
+                    self.retriedAfterClose = true
+                    self.saveNow()
+                }
             }
         }
     }
@@ -1207,8 +1213,16 @@ final class NoteDocument {
 
     /// Waits for the saves started so far to reach the disk.
     func waitForWrites() async {
-        await lastWrite?.value
+        // A write may chain another (a retry after closing): wait until none is added.
+        while let task = lastWrite {
+            await task.value
+            if task == lastWrite { return }
+        }
     }
+
+    /// The editor closed: a save failing after this is tried once more.
+    @ObservationIgnored private var isClosed = false
+    @ObservationIgnored private var retriedAfterClose = false
 
     /// Called when synced files changed: if this note was written by another
     /// device and there are no unsaved edits here, shows the new version.
