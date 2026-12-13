@@ -574,6 +574,10 @@ enum DebugFuzzAudio {
 
         /// Another device saves the note: adds a recording, maybe deletes one, adds ink.
         func merge(_ document: NoteDocument?) async {
+            // The other device reads and writes in one go, not across a write from here: a blind
+            // write based on a version older than one just saved reads as deleting what that
+            // save added (merges have no version history, 0016; seed 702).
+            await document?.waitForWrites()
             guard var remote = try? store.load(noteID) else { return }
             if rng.bool(0.7) {
                 let id = UUID()
