@@ -226,33 +226,48 @@ final class Library {
     /// manual order (what dropping on a card's edge does). Items from
     /// another place move into the location first. Writes only the ranks
     /// that change: usually one `meta.json`, or `folders.json` once.
+    /// `refused`: folders that couldn't come in because the location is
+    /// inside them.
     @discardableResult
     func arrange(notes noteIDs: [UUID], folders folderIDs: [UUID], in location: UUID?,
-                 beside target: LibraryEntry.ID, after: Bool) -> Bool {
+                 beside target: LibraryEntry.ID, after: Bool) -> (arranged: Bool, refused: [UUID]) {
         let here = Set(LibraryLocation.items(in: location, notes: notes, folders: folders).map(\.id))
         let outsideNotes = noteIDs.filter { !here.contains(.note($0)) }
         let outsideFolders = folderIDs.filter { !here.contains(.folder($0)) }
+        var refused: [UUID] = []
         if !outsideNotes.isEmpty || !outsideFolders.isEmpty {
-            move(notes: outsideNotes, folders: outsideFolders, to: location)
+            refused = move(notes: outsideNotes, folders: outsideFolders, to: location).refused
         }
         let order = items(in: location, by: .manual)
-        guard let targetIndex = order.firstIndex(where: { $0.id == target }) else { return false }
+        guard let targetIndex = order.firstIndex(where: { $0.id == target }) else { return (false, refused) }
         let requested = Set(noteIDs.map(LibraryEntry.ID.note) + folderIDs.map(LibraryEntry.ID.folder))
         let moving = order.map(\.id).filter(requested.contains)
-        guard !moving.isEmpty else { return false }
+        guard !moving.isEmpty else { return (false, refused) }
         writeRanks(LibraryRank.reorder(order, moving: moving, to: targetIndex + (after ? 1 : 0)))
-        return true
+        return (true, refused)
     }
 
-    /// Saves new ranks: each note once, the folder list once.
+    /// Rank writes that run in the background (a renumbered location), in order.
+    @ObservationIgnored private var rankWrites: Task<Void, Never>?
+    /// More notes than this to rank at once (renumbering a location) are
+    /// written off the main thread; each is a full note rewrite.
+    nonisolated static let backgroundRankWrites = 8
+
+    /// Waits for background rank writes to reach the disk.
+    func finishRankWrites() async {
+        await rankWrites?.value
+    }
+
+    /// Saves new ranks: each note once, the folder list once. The list on
+    /// screen changes at once; many note writes go to the background.
     private func writeRanks(_ ranks: [LibraryEntry.ID: Double]) {
-        var saved: [NoteMetadata] = []
+        var noteRanks: [(UUID, Double)] = []
         var updated = folders
         var foldersChanged = false
         for (id, rank) in ranks {
             switch id {
             case .note(let noteID):
-                if let meta = perform({ try store.update(noteID) { $0.rank = rank } }) { saved.append(meta) }
+                noteRanks.append((noteID, rank))
             case .folder(let folderID):
                 if let index = updated.firstIndex(where: { $0.id == folderID }) {
                     updated[index].rank = rank
@@ -260,7 +275,30 @@ final class Library {
                 }
             }
         }
-        didSave(saved, keepOrder: true)
+        if noteRanks.count > Self.backgroundRankWrites {
+            var list = notes
+            let byID = Dictionary(noteRanks, uniquingKeysWith: { first, _ in first })
+            for index in list.indices { if let rank = byID[list[index].id] { list[index].rank = rank } }
+            notes = list
+            let store = store, previous = rankWrites, pending = noteRanks
+            rankWrites = Task { [weak self] in
+                await previous?.value
+                let failure = await Task.detached(priority: .userInitiated) { () -> String? in
+                    var failure: String?
+                    for (id, rank) in pending {
+                        do { try store.update(id) { $0.rank = rank } } catch { failure = error.localizedDescription }
+                    }
+                    return failure
+                }.value
+                if let failure { self?.errorMessage = failure }
+            }
+        } else {
+            var saved: [NoteMetadata] = []
+            for (id, rank) in noteRanks {
+                if let meta = perform({ try store.update(id) { $0.rank = rank } }) { saved.append(meta) }
+            }
+            didSave(saved, keepOrder: true)
+        }
         if foldersChanged {
             perform {
                 try store.saveFolders(updated)
@@ -366,7 +404,9 @@ final class Library {
         let parent = LibraryLocation.location(of: .folder(folder), folders: folders)
         // What moves up goes on top of the parent's manual order, in its old order.
         let inner = items(in: id, by: .manual).map(\.id)
-        let ranks = Dictionary(uniqueKeysWithValues: zip(inner, arrivalRanks(in: parent, count: inner.count, always: true) ?? []))
+        // (Duplicate ids, say from a damaged folders.json, keep their first rank.)
+        let ranks = Dictionary(zip(inner, arrivalRanks(in: parent, count: inner.count, always: true) ?? []),
+                               uniquingKeysWith: { first, _ in first })
         perform {
             for note in notes where note.folderID == id {
                 didSave(try store.update(note.id) {
@@ -407,7 +447,7 @@ final class Library {
                                movingFolders: folderIDs, to: destination)
         // Moved items go on top of the destination's manual order, folders first.
         let ranks = arrivalRanks(in: destination, count: plan.folders.count + plan.notes.count, always: true) ?? []
-        let folderRanks = Dictionary(uniqueKeysWithValues: zip(plan.folders, ranks))
+        let folderRanks = Dictionary(zip(plan.folders, ranks), uniquingKeysWith: { first, _ in first })
         var saved: [NoteMetadata] = []
         for (id, rank) in zip(plan.notes, ranks.dropFirst(plan.folders.count)) {
             if let meta = perform({ try store.update(id) { $0.folderID = destination; $0.rank = rank } }) { saved.append(meta) }
@@ -608,6 +648,13 @@ final class Library {
             try store.restoreFromTrash(id)
             notes = try store.list()
             trash = try store.listTrash()
+            // Back on top of its place's manual order, not wherever its old rank falls.
+            if let note = notes.first(where: { $0.id == id }), note.rank != nil {
+                let location = LibraryLocation.location(of: .note(note), folders: folders)
+                let others = LibraryLocation.items(in: location, notes: notes.filter { $0.id != id }, folders: folders)
+                let rank = LibraryRank.top(of: others, count: 1, always: false)?.first
+                didSave(try store.update(id) { $0.rank = rank }, keepOrder: true)
+            }
         }
     }
 

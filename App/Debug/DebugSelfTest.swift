@@ -218,6 +218,8 @@ enum DebugSelfTest {
         runLibraryMove()
         runFolderStyle()
         runLibraryRanks()
+        await runLibraryWhileOpen()
+        await runRankRenumber()
         runVectorInk()
         await runPDFPages()
     }
@@ -957,6 +959,89 @@ enum DebugSelfTest {
             print("[OpenInk] selftest library ranks \(ok ? "PASS" : "FAIL"): old files unranked \(unranked), re-saved byte-identical \(sameBytes), order \(start) → \(order), only moved item rewritten \(onlyMoved), stored \(stored)")
         } catch {
             print("[OpenInk] selftest library ranks FAIL: \(error)")
+        }
+    }
+
+    /// A note open in an editor (another window) is moved, favorited, renamed,
+    /// tagged and reordered in the library; the editor's next two saves
+    /// (in a local, uncoordinated store) keep every one of those changes.
+    private static func runLibraryWhileOpen() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-open-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let folder = Folder(name: "F")
+            try store.saveFolders([folder])
+            let open = Note(title: "open", kind: .infinite, createdAt: Date(timeIntervalSince1970: 1_000_000))
+            let other = Note(title: "other", kind: .infinite, folderID: folder.id, createdAt: Date(timeIntervalSince1970: 2_000_000))
+            try store.save(open)
+            try store.save(other)
+            let library = Library(store: store)
+            let document = NoteDocument(note: try store.load(open.id), store: store) { library.didSave($0) }
+            library.move(notes: [open.id], to: folder.id)
+            library.toggleFavorite(open.id)
+            library.setTags(open.id, to: ["kept"])
+            library.rename(open.id, to: "renamed")
+            library.arrange(notes: [open.id], folders: [], in: folder.id, beside: .note(other.id), after: true)
+            let wanted = library.notes.first { $0.id == open.id }
+            func stroke(_ x: CGFloat) -> PKStroke {
+                let points = (0..<10).map { j in
+                    PKStrokePoint(location: CGPoint(x: x + CGFloat(j) * 4, y: 100), timeOffset: Double(j) * 0.01,
+                                  size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+                }
+                return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+            }
+            document.drawingChanged(PKDrawing(strokes: [stroke(100)]))
+            document.saveNow()
+            await document.waitForWrites()
+            document.drawingChanged(PKDrawing(strokes: [stroke(100), stroke(300)]))
+            document.saveNow()
+            await document.waitForWrites()
+            let reopened = Library(store: store)
+            let now = reopened.notes.first { $0.id == open.id }
+            let kept = now?.folderID == folder.id && now?.isFavorite == true && now?.tags == ["kept"] && now?.title == "renamed"
+                && now?.rank != nil && now?.rank == wanted?.rank
+            let order = reopened.items(in: folder.id, by: .manual).map(\.name)
+            let onScreen = library.notes.first { $0.id == open.id }.map { $0.folderID == folder.id && $0.isFavorite && $0.title == "renamed" } ?? false
+            let ink = (try? store.load(open.id).canvasInk().count) ?? 0
+            let ok = kept && order == ["other", "renamed"] && onScreen && ink == 2 && document.title == "renamed"
+            print("[OpenInk] selftest library while open \(ok ? "PASS" : "FAIL"): library changes kept \(kept), order \(order), list \(onScreen), strokes \(ink), editor title \(document.title)")
+        } catch {
+            print("[OpenInk] selftest library while open FAIL: \(error)")
+        }
+    }
+
+    /// Renumbering a big place (gaps too small): 150 notes, the main thread
+    /// only updates the list; the writes run in the background, and the
+    /// order survives reopening.
+    private static func runRankRenumber() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-renumber-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let count = 150
+            var ids: [UUID] = []
+            for index in 0..<count {
+                var note = Note(title: "n\(index)", kind: .infinite)
+                note.rank = 1 + Double(index) * 1e-8
+                try store.save(note)
+                ids.append(note.id)
+            }
+            let library = Library(store: store)
+            let clock = ContinuousClock()
+            var result: (arranged: Bool, refused: [UUID]) = (false, [])
+            let mainThread = clock.measure {
+                result = library.arrange(notes: [ids[count - 1]], folders: [], in: nil, beside: .note(ids[0]), after: true)
+            }
+            let shown = library.items(in: nil, by: .manual).prefix(3).map(\.name)
+            let total = await clock.measure { await library.finishRankWrites() }
+            let reopened = Library(store: store)
+            let order = reopened.items(in: nil, by: .manual).map(\.name)
+            let expected = ["n0", "n\(count - 1)"] + (1..<(count - 1)).map { "n\($0)" }
+            let ok = result.arranged && order == expected && shown == ["n0", "n\(count - 1)", "n1"] && mainThread < .milliseconds(100)
+            print("[OpenInk] selftest rank renumber \(ok ? "PASS" : "FAIL"): \(count) notes, main thread \(mainThread), background writes \(total), order kept \(order == expected)")
+        } catch {
+            print("[OpenInk] selftest rank renumber FAIL: \(error)")
         }
     }
 

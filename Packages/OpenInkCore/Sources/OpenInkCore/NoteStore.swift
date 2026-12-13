@@ -70,6 +70,12 @@ public struct NoteStore: Sendable {
         return try JSONDecoder().decode(Note.self, from: data)
     }
 
+    /// The note's `meta.json` alone (no block tree), or nil when unreadable.
+    public func metadata(of id: UUID) -> NoteMetadata? {
+        guard let data = try? io.read(folder(for: id).appending(path: Self.metaFile)) else { return nil }
+        return try? JSONDecoder().decode(NoteMetadata.self, from: data)
+    }
+
     /// When the note's body was last written, by this device or a synced one.
     public func modificationDate(of id: UUID) -> Date? {
         let url = folder(for: id).appending(path: Self.noteFile)

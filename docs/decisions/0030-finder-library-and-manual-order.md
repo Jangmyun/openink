@@ -86,6 +86,11 @@ and folders, and add a separate way to move items into the order I want."
   placed among them, the unranked items before it get ranks too. When the gap between two ranks gets
   smaller than 1e-6, the whole place is renumbered 1, 2, 3, ….
 - A note merged after edits on two devices takes the rank of the side that changed it (`NoteMerge`).
+  An editor saving a note that the library changed meanwhile (another window) keeps the library's
+  title, folder, favorite, rank and tags (`NoteMerge.keepingLibraryChanges`, read from `meta.json`).
+- Renumbering writes many notes; more than eight are written in the background, in order, while the
+  grid shows the new order at once. A note restored from Recently Deleted goes on top of its place
+  (or loses its rank if the place has no manual order).
 - **Older apps (0.3.x)** ignore `rank`, and may drop it when they rewrite a note or `folders.json`;
   the item then sorts with the unranked ones. Accepted, as for folder colors in
   [0029](0029-folder-colors-and-icons.md).

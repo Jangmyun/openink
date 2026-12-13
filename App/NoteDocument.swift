@@ -1068,6 +1068,10 @@ final class NoteDocument {
                     #if DEBUG
                     print("[OpenInk] save merged with disk: \(snapshot.canvasInk().count) strokes")
                     #endif
+                } else if let disk = store.metadata(of: snapshot.id) {
+                    // The library (another window) may have moved, favorited, renamed,
+                    // tagged or reordered the note since this editor read it: keep that.
+                    snapshot = NoteMerge.keepingLibraryChanges(snapshot, base: diskBase.metadata, disk: disk)
                 }
                 try store.save(snapshot, thumbnail: thumbnail)
                 return (snapshot, store.modificationDate(of: snapshot.id), merged)
@@ -1080,6 +1084,10 @@ final class NoteDocument {
                     self.scheduleSave()   // writes a thumbnail of the merged note
                 } else {
                     self.note.adoptBlocks(of: saved.note)
+                    // Library changes kept by the save become this editor's too,
+                    // so its next save doesn't write the old values back.
+                    self.note = NoteMerge.keepingLibraryChanges(self.note, base: base.metadata, disk: saved.note.metadata)
+                    if self.title != self.note.title { self.title = self.note.title }
                 }
                 onSaved(saved.note.metadata)
             }
