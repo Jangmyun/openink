@@ -25,6 +25,12 @@ enum DebugFuzzDocument {
         guard !started, let (seed, steps) = DebugLaunch.fuzzDocument else { return }
         started = true
         FuzzWatchdog.start()
+        if ProcessInfo.processInfo.arguments.contains("-debugFuzzUndoMemory") {
+            await DocumentFuzz(seed: seed, steps: steps).undoMemory()
+            FuzzWatchdog.stopped = true
+            try? await Task.sleep(for: .seconds(1))
+            exit(0)
+        }
         var passed: [UInt64] = [], failed: [UInt64] = []
         for s in seed..<(seed + UInt64(max(DebugLaunch.fuzzSeeds, 1))) {
             let fuzz = DocumentFuzz(seed: s, steps: steps)
@@ -594,6 +600,38 @@ private final class DocumentFuzz {
             break
         }
         return effects
+    }
+
+    /// `-debugFuzzUndoMemory`: `steps` random edits of a long document without clearing the
+    /// undo history, then the bytes its attribute snapshots keep.
+    func undoMemory() async {
+        do {
+            dir = URL.temporaryDirectory.appending(path: "FuzzUndoMemory-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            store = try NoteStore(directory: dir, coordinated: true)
+            var note = Note.textDocument(title: "undo memory")
+            let text = String(repeating: "가나다라마 abcde ", count: 40)
+            _ = note.setDocument((0..<60).map { index in
+                DocumentItem(content: .textBlock(TextBlockContent(index % 5 == 0 ? .heading2 : (index % 3 == 0 ? .bullet : .paragraph), text: text)))
+            })
+            noteID = note.id
+            try store.save(note)
+            try await open(note)
+            textView.undoManager?.removeAllActions()
+            await settle()
+            let start = AttributeSnapshot.liveBytes
+            let ops = ["type", "type", "backspace", "returnKey", "style", "mark"]
+            for _ in 0..<steps {
+                _ = try await perform(ops.randomElement(using: &rng)!)
+                await settle()
+            }
+            print("[OpenInk] fuzz undo memory: \(length) characters, \(steps) steps, undo history \(AttributeSnapshot.liveBytes - start) bytes "
+                  + "(whole \(AttributeSnapshot.wholeForDebug)), levelsOfUndo \(textView.undoManager?.levelsOfUndo ?? -1), memory \(DebugFuzzDocument.memoryMB()) MB")
+            await close(dismiss: true)
+            try? FileManager.default.removeItem(at: dir)
+        } catch {
+            print("[OpenInk] fuzz undo memory FAIL: \(error)")
+        }
     }
 
     /// Another device changes the note on disk (a paragraph added); the next save merges it in.

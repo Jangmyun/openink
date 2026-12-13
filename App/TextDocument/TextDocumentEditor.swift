@@ -197,6 +197,49 @@ enum DocumentText {
         storage.endEditing()
     }
 
+    /// The paragraphs touching `range`, with two more paragraphs on each side: where an edit
+    /// there can change paragraph attributes (a split, a join, a restyle).
+    static func window(in text: NSAttributedString, around range: NSRange) -> NSRange {
+        let string = text.string as NSString
+        let length = string.length
+        guard length > 0 else { return NSRange(location: 0, length: 0) }
+        let clamped = NSRange(location: min(range.location, length), length: min(range.length, length - min(range.location, length)))
+        var window = string.paragraphRange(for: clamped)
+        for _ in 0..<2 {
+            if window.location > 0 { window = NSUnionRange(window, string.paragraphRange(for: NSRange(location: window.location - 1, length: 0))) }
+            if NSMaxRange(window) < length { window = NSUnionRange(window, string.paragraphRange(for: NSRange(location: NSMaxRange(window), length: 0))) }
+        }
+        return window
+    }
+
+    /// The smallest range outside which `a` and `b` (the same characters) have the same
+    /// attributes; nil when they have the same attributes everywhere.
+    static func attributeDifference(_ a: NSAttributedString, _ b: NSAttributedString) -> NSRange? {
+        let length = a.length
+        guard length == b.length else { return NSRange(location: 0, length: length) }
+        func differ(_ index: Int) -> (Bool, NSRange, NSRange) {
+            var ra = NSRange(), rb = NSRange()
+            let x = a.attributes(at: index, effectiveRange: &ra) as NSDictionary
+            let y = b.attributes(at: index, effectiveRange: &rb)
+            return (!x.isEqual(to: y), ra, rb)
+        }
+        var first = -1, index = 0
+        while index < length {
+            let (different, ra, rb) = differ(index)
+            if different { first = index; break }
+            index = min(NSMaxRange(ra), NSMaxRange(rb))
+        }
+        guard first >= 0 else { return nil }
+        var last = first
+        index = length - 1
+        while index > first {
+            let (different, ra, rb) = differ(index)
+            if different { last = index; break }
+            index = max(ra.location, rb.location) - 1
+        }
+        return NSRange(location: first, length: last - first + 1)
+    }
+
     /// The override that keeps a trailing empty paragraph's id and style when `items` are
     /// loaded into the text view (`text` being their attributed text): it has no characters
     /// of its own, and would otherwise get a new id from the line break before it.
@@ -298,6 +341,71 @@ enum DocumentText {
     }
 }
 
+/// The attributes of part of the text (its characters too, to check), which undo puts back
+/// in place: only the paragraphs an edit touched, not the whole document.
+@MainActor
+final class AttributeSnapshot {
+    /// Where, in a text of `length` characters.
+    let range: NSRange
+    let length: Int
+    let text: NSAttributedString
+
+    init(of source: NSAttributedString, range: NSRange) {
+        let clamped = NSIntersectionRange(range, NSRange(location: 0, length: source.length))
+        self.range = NSRange(location: min(range.location, source.length), length: clamped.length)
+        length = source.length
+        text = source.attributedSubstring(from: self.range)
+        #if DEBUG
+        var bytes = text.length * 2 + 64
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, _, _ in bytes += attributes.count * 48 }
+        self.bytes = bytes
+        Self.liveBytes += bytes
+        #endif
+    }
+
+    /// Where the snapshot's characters are in `storage`: in place, or (when the text view's
+    /// own step changed the length, e.g. merged typing) as far from the end; nil when not there.
+    func location(in storage: NSTextStorage) -> Int? {
+        let at = storage.length == length ? range.location : storage.length - (length - range.location)
+        guard at >= 0, at + range.length <= storage.length,
+              (storage.string as NSString).substring(with: NSRange(location: at, length: range.length)) == text.string else { return nil }
+        return at
+    }
+
+    /// The attributes in the same place now (for redo).
+    func counterpart(in storage: NSTextStorage) -> AttributeSnapshot {
+        let at = location(in: storage) ?? min(range.location, storage.length)
+        return AttributeSnapshot(of: storage, range: NSRange(location: at, length: range.length))
+    }
+
+    /// Puts the attributes back, changing no characters — unless the text view's own step
+    /// didn't put back what it changed (composed text driven without the keyboard): then the
+    /// part between the unchanged start and end is put back as the snapshot has it.
+    func restore(in storage: NSTextStorage) {
+        guard let at = location(in: storage) else {
+            let tail = length - NSMaxRange(range)
+            let middle = NSRange(location: range.location, length: storage.length - tail - range.location)
+            guard storage.length != length, middle.length >= 0, range.location <= storage.length else { return }
+            storage.replaceCharacters(in: middle, with: text)
+            return
+        }
+        guard range.length > 0 else { return }
+        storage.beginEditing()
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, run, _ in
+            storage.setAttributes(attributes, range: NSRange(location: at + run.location, length: run.length))
+        }
+        storage.endEditing()
+    }
+
+    #if DEBUG
+    /// Bytes kept by live snapshots (debug measure), roughly.
+    nonisolated(unsafe) static var liveBytes = 0
+    static let wholeForDebug = ProcessInfo.processInfo.arguments.contains("-debugUndoWholeSnapshots")
+    private nonisolated let bytes: Int
+    deinit { Self.liveBytes -= bytes }
+    #endif
+}
+
 /// The text view of a document (TextKit 2), bridged to SwiftUI.
 struct DocumentTextView: UIViewRepresentable {
     let model: TextDocumentModel
@@ -322,6 +430,8 @@ struct DocumentTextView: UIViewRepresentable {
         view.allowedWritingToolsResultOptions = [.plainText]
         view.textLayoutManager?.delegate = context.coordinator.markerLayout
         context.coordinator.textView = view
+        // Undo steps keep attributes of the paragraphs they touched: a bounded history.
+        if let undoManager = view.undoManager, undoManager.levelsOfUndo == 0 { undoManager.levelsOfUndo = 200 }
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.storageDidProcessEditing(_:)),
                                                name: NSTextStorage.didProcessEditingNotification, object: view.textStorage)
         context.coordinator.load()
@@ -427,9 +537,15 @@ struct DocumentTextView: UIViewRepresentable {
             // The text view's undo and redo put characters back without their paragraph style
             // and marks (and typing can restyle its whole paragraph): keep the attributes
             // around the edit (see `textDidChange`); while composing, before its first step only.
-            if textView.undoManager?.isUndoing == false, textView.undoManager?.isRedoing == false, !attributesAfterEdit || textView.markedTextRange == nil {
-                registerUndo(restoring: NSAttributedString(attributedString: textView.attributedText), selection: textView.selectedRange,
-                             override: emptyOverride, name: nil)
+            if textView.undoManager?.isUndoing == false, textView.undoManager?.isRedoing == false {
+                let inserted = (text as NSString).length
+                if !attributesAfterEdit || textView.markedTextRange == nil {
+                    registerUndo(restoring: AttributeSnapshot(of: textView.textStorage, range: DocumentText.window(in: textView.textStorage, around: range)),
+                                 selection: textView.selectedRange, override: emptyOverride, name: nil)
+                    editedRange = NSRange(location: range.location, length: inserted)
+                } else {
+                    editedRange = NSUnionRange(editedRange, NSRange(location: range.location, length: inserted))
+                }
                 attributesAfterEdit = true
             }
             return true
@@ -440,6 +556,8 @@ struct DocumentTextView: UIViewRepresentable {
         /// then runs: the attributes after (as they were), the text view's own step (the
         /// characters), the attributes before — and redo the reverse.
         private var attributesAfterEdit = false
+        /// Where that edit put its characters (the attributes after it are kept around there).
+        private var editedRange = NSRange()
 
         func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
             if case .textAttachment(let attachment) = textItem.content, let table = attachment as? TableAttachment {
@@ -593,8 +711,10 @@ struct DocumentTextView: UIViewRepresentable {
             sync()
             if attributesAfterEdit {
                 attributesAfterEdit = false
-                registerUndo(restoring: NSAttributedString(attributedString: textView.attributedText), selection: textView.selectedRange,
-                             override: emptyOverride, name: nil)
+                let edited = NSIntersectionRange(editedRange, NSRange(location: 0, length: storage.length))
+                let around = NSRange(location: min(editedRange.location, storage.length), length: edited.length)
+                registerUndo(restoring: AttributeSnapshot(of: storage, range: DocumentText.window(in: storage, around: around)),
+                             selection: textView.selectedRange, override: emptyOverride, name: nil)
             }
         }
 
@@ -806,7 +926,10 @@ struct DocumentTextView: UIViewRepresentable {
             let override = emptyOverride
             change()
             performing = false
-            registerUndo(restoring: before, selection: selection, override: override, name: undoName)
+            // Only what the command changed is kept (the characters are the same).
+            let changed = DocumentText.attributeDifference(before, textView.textStorage)
+                ?? NSRange(location: min(selection.location, before.length), length: 0)
+            registerUndo(restoring: AttributeSnapshot(of: before, range: changed), selection: selection, override: override, name: undoName)
             undoManager?.endUndoGrouping()
         }
 
@@ -818,23 +941,36 @@ struct DocumentTextView: UIViewRepresentable {
             textView.replace(textRange, withText: text)
         }
 
-        private func registerUndo(restoring text: NSAttributedString, selection: NSRange,
+        private func registerUndo(restoring snapshot: AttributeSnapshot, selection: NSRange,
                                   override: (location: Int, info: ParagraphInfo)?, name: String?) {
             guard let textView, let undoManager = textView.undoManager else { return }
-            let now = NSAttributedString(attributedString: textView.attributedText)
             let nowSelection = textView.selectedRange
             let nowOverride = emptyOverride
+            #if DEBUG
+            // `-debugUndoWholeSnapshots`: the whole text twice per step, as before (to measure).
+            let all = NSRange(location: 0, length: textView.textStorage.length)
+            let whole = AttributeSnapshot.wholeForDebug ? [AttributeSnapshot(of: textView.textStorage, range: all), AttributeSnapshot(of: textView.textStorage, range: all)] : []
+            #endif
             undoManager.registerUndo(withTarget: self) { coordinator in
                 MainActor.assumeIsolated {
-                    // Attributes only, as a rule: the characters are back to what they were when
-                    // this step was made (changing them here would clear the text view's undo).
-                    if let storage = coordinator.textView?.textStorage { DocumentText.replaceContents(of: storage, with: text) }
-                    coordinator.textView?.selectedRange = selection
+                    #if DEBUG
+                    _ = whole
+                    #endif
+                    guard let storage = coordinator.textView?.textStorage else { return }
+                    // Redo puts back the attributes there as they are now.
+                    let now = snapshot.counterpart(in: storage)
+                    // Attributes only: the characters are back to what they were when this step was made.
+                    snapshot.restore(in: storage)
+                    coordinator.textView?.selectedRange = NSRange(location: min(selection.location, storage.length),
+                                                                  length: min(selection.length, storage.length - min(selection.location, storage.length)))
                     // An empty paragraph's id and style come back with the text.
                     coordinator.emptyOverride = override
                     coordinator.pinLastParagraph()
+                    storage.beginEditing()
+                    DocumentText.stampMarkers(storage, DocumentText.paragraphs(of: storage, typing: coordinator.typingInfo, override: coordinator.emptyOverride))
+                    storage.endEditing()
                     coordinator.registerUndo(restoring: now, selection: nowSelection, override: nowOverride, name: name)
-                    coordinator.model.update(DocumentText.items(of: text, typing: coordinator.typingInfo, override: coordinator.emptyOverride))
+                    coordinator.model.update(DocumentText.items(of: storage, typing: coordinator.typingInfo, override: coordinator.emptyOverride))
                     coordinator.watchSketches()
                     coordinator.layoutSketches()
                 }
