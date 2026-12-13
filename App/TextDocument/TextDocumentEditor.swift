@@ -179,6 +179,38 @@ enum DocumentText {
         return text
     }
 
+    /// Makes `storage` hold `text`, replacing only the characters that differ and then
+    /// setting every attribute run.
+    static func replaceContents(of storage: NSTextStorage, with text: NSAttributedString) {
+        let old = storage.string as NSString, new = text.string as NSString
+        let shorter = min(old.length, new.length)
+        var prefix = 0
+        while prefix < shorter, old.character(at: prefix) == new.character(at: prefix) { prefix += 1 }
+        var suffix = 0
+        while suffix < shorter - prefix, old.character(at: old.length - 1 - suffix) == new.character(at: new.length - 1 - suffix) { suffix += 1 }
+        storage.beginEditing()
+        storage.replaceCharacters(in: NSRange(location: prefix, length: old.length - prefix - suffix),
+                                  with: text.attributedSubstring(from: NSRange(location: prefix, length: new.length - prefix - suffix)))
+        text.enumerateAttributes(in: NSRange(location: 0, length: new.length)) { attributes, range, _ in
+            storage.setAttributes(attributes, range: range)
+        }
+        storage.endEditing()
+    }
+
+    /// The override that keeps a trailing empty paragraph's id and style when `items` are
+    /// loaded into the text view (`text` being their attributed text): it has no characters
+    /// of its own, and would otherwise get a new id from the line break before it.
+    static func trailingOverride(_ items: [DocumentItem], in text: NSAttributedString) -> (location: Int, info: ParagraphInfo)? {
+        let blocks = items.filter {
+            switch $0.content {
+            case .textBlock, .sketch, .table: true
+            default: false
+            }
+        }
+        guard let last = blocks.last, case .textBlock(let block) = last.content, block.text.isEmpty else { return nil }
+        return (text.length, ParagraphInfo(id: last.id, style: block.style, indent: block.indent, checked: block.checked))
+    }
+
     /// The paragraphs of `text`: range (without the line break) and info. A paragraph
     /// with no info, or one repeating an earlier paragraph's id (split by Return), gets a new id.
     static func paragraphs(of text: NSAttributedString, typing: ParagraphInfo?,
@@ -197,11 +229,16 @@ enum DocumentText {
             if range.length > 0, string.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
             // Characters typed at the start of a paragraph (or none yet) may carry no info:
             // then the paragraph continues the one before it (its line break holds that info).
-            func info(at index: Int) -> ParagraphInfo? {
+            func infoAt(_ index: Int) -> ParagraphInfo? {
                 index >= 0 && index < text.length ? text.attribute(.openInkParagraph, at: index, effectiveRange: nil) as? ParagraphInfo : nil
             }
-            var info = info(at: full.location) ?? info(at: full.location - 1) ?? typing ?? ParagraphInfo()
+            var info = infoAt(full.location) ?? infoAt(full.location - 1) ?? typing ?? ParagraphInfo()
             if let override, override.location == full.location { info = override.info }
+            // Text typed at a paragraph's start takes the paragraph before's attributes; its
+            // line break (or last character) still says which paragraph it is.
+            if seen.contains(info.id), full.length > 1, let own = infoAt(NSMaxRange(full) - 1), !seen.contains(own.id) {
+                info = own
+            }
             var fresh = false
             if seen.contains(info.id) {
                 // The second half of a split: a new block; after a heading, a plain paragraph.
@@ -269,6 +306,8 @@ struct DocumentTextView: UIViewRepresentable {
         view.allowedWritingToolsResultOptions = [.plainText]
         view.textLayoutManager?.delegate = context.coordinator.markerLayout
         context.coordinator.textView = view
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.storageDidProcessEditing(_:)),
+                                               name: NSTextStorage.didProcessEditingNotification, object: view.textStorage)
         context.coordinator.load()
         model.flushEditor = { [weak coordinator = context.coordinator] in coordinator?.flush() }
         onReady(context.coordinator)
@@ -305,6 +344,7 @@ struct DocumentTextView: UIViewRepresentable {
             let text = NSMutableAttributedString(attributedString: DocumentText.attributedText(items))
             DocumentText.stampMarkers(text, DocumentText.paragraphs(of: text, typing: nil))
             textView.attributedText = text
+            emptyOverride = DocumentText.trailingOverride(items, in: text)
             watchSketches()
             Task { @MainActor [weak self] in self?.layoutSketches() }
             let lastInfo = items.last.map { item -> ParagraphInfo in
@@ -321,6 +361,20 @@ struct DocumentTextView: UIViewRepresentable {
         /// paragraph's attributes, so this wins until the paragraph has text.
         private var emptyOverride: (location: Int, info: ParagraphInfo)?
 
+        /// Keeps `emptyOverride` on its paragraph when text before it changes (typing, undo,
+        /// a merge), and drops it when its paragraph is edited away.
+        @objc func storageDidProcessEditing(_ notification: Notification) {
+            guard let storage = notification.object as? NSTextStorage, storage.editedMask.contains(.editedCharacters),
+                  let override = emptyOverride else { return }
+            let start = storage.editedRange.location
+            let oldEnd = NSMaxRange(storage.editedRange) - storage.changeInLength
+            if start < override.location, oldEnd <= override.location {
+                emptyOverride = (override.location + storage.changeInLength, override.info)
+            } else if start < override.location || (start == override.location && oldEnd > start) {
+                emptyOverride = nil
+            }
+        }
+
         private var typingInfo: ParagraphInfo? { textView?.typingAttributes[.openInkParagraph] as? ParagraphInfo }
 
         /// The paragraph holding the cursor.
@@ -334,14 +388,39 @@ struct DocumentTextView: UIViewRepresentable {
         // MARK: Typing
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            if performing { return true }
+            // Paragraphs end in "\n" only: pasted "\r\n", "\r" and U+2029 would stay inside a
+            // block's text and split it into new paragraphs on the next load.
+            if text.contains(where: { $0 == "\r" || $0 == "\r\n" || $0 == "\u{2029}" }),
+               let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+               let end = textView.position(from: start, offset: range.length),
+               let textRange = textView.textRange(from: start, to: end) {
+                let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+                    .replacingOccurrences(of: "\r", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n")
+                textView.replace(textRange, withText: normalized)
+                return false
+            }
             // Return on an empty list item or quote ends the list.
             if text == "\n", range.length == 0, let paragraph = currentParagraph(), paragraph.range.length == 0,
                paragraph.info.style.isListItem || paragraph.info.style == .quote {
                 apply(paragraph.info.with(style: .paragraph, indent: 0, checked: false), to: paragraph.range, undoName: nil)
                 return false
             }
+            // The text view's undo of a deletion puts the characters back without their
+            // paragraph style and marks: keep the attributes around it (see `textDidChange`).
+            if range.length > 0, textView.undoManager?.isUndoing == false, textView.undoManager?.isRedoing == false {
+                registerUndo(restoring: NSAttributedString(attributedString: textView.attributedText), selection: textView.selectedRange,
+                             override: emptyOverride, name: nil)
+                attributesBeforeEdit = true
+            }
             return true
         }
+
+        /// Set when an edit that deletes text registered the attributes before it; the
+        /// attributes after it are registered once the edit is done. Undo then runs: the
+        /// attributes after (as they were), the text view's own step (the characters), the
+        /// attributes before — and redo the reverse.
+        private var attributesBeforeEdit = false
 
         func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
             if case .textAttachment(let attachment) = textItem.content, let table = attachment as? TableAttachment {
@@ -394,6 +473,9 @@ struct DocumentTextView: UIViewRepresentable {
             guard let textView else { return }
             let before = itemsBeforeWritingTools
             itemsBeforeWritingTools = []
+            // A rewrite over a strip's place takes its attributes: drop the attachment from it,
+            // so the strip counts as dropped and is put back.
+            dropStrayAttachments()
             var items = DocumentText.items(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
             var restored = false
             for (index, item) in before.enumerated() {
@@ -422,8 +504,12 @@ struct DocumentTextView: UIViewRepresentable {
 
         /// After an edit: typed shortcuts, consistent paragraph attributes, the model updated.
         func textDidChange() {
-            guard let textView, textView.markedTextRange == nil, !writingToolsActive else { return }
+            guard let textView, textView.markedTextRange == nil, !writingToolsActive, !performing else { return }
             let storage = textView.textStorage
+            // Undo and redo put back text as it was: no shortcuts or new line breaks then,
+            // which would also change the text in the middle of an undo.
+            let replaying = textView.undoManager?.isUndoing == true || textView.undoManager?.isRedoing == true
+            if !replaying { separateBlocks() }
             var paragraphs = DocumentText.paragraphs(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
             let cursor = textView.selectedRange.location
             // An empty paragraph has no characters to hold its id and style: keep them here.
@@ -432,14 +518,13 @@ struct DocumentTextView: UIViewRepresentable {
                 emptyOverride = (empty.range.location, empty.info)
                 paragraphs = DocumentText.paragraphs(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
             }
-            if let current = paragraphs.last(where: { $0.range.location <= cursor }), current.info.style == .paragraph {
+            if !replaying, let current = paragraphs.last(where: { $0.range.location <= cursor }), current.info.style == .paragraph {
                 let text = (textView.text as NSString).substring(with: current.range)
                 if let shortcut = TextBlockContent.shortcut(in: text),
                    cursor - current.range.location == text.utf16.count - shortcut.rest.utf16.count {
                     let prefix = NSRange(location: current.range.location, length: text.utf16.count - shortcut.rest.utf16.count)
                     let info = current.info.with(style: shortcut.style, checked: shortcut.checked)
-                    perform(undoName: String(localized: "스타일")) {
-                        storage.replaceCharacters(in: prefix, with: "")
+                    perform(undoName: String(localized: "스타일"), characters: { edit(prefix, "") }) {
                         let range = NSRange(location: current.range.location, length: current.range.length - prefix.length)
                         restyle(range, info: info)
                         textView.selectedRange = NSRange(location: current.range.location, length: 0)
@@ -478,6 +563,61 @@ struct DocumentTextView: UIViewRepresentable {
                 textView.typingAttributes = typing
             }
             sync()
+            if attributesBeforeEdit {
+                attributesBeforeEdit = false
+                registerUndo(restoring: NSAttributedString(attributedString: textView.attributedText), selection: textView.selectedRange,
+                             override: emptyOverride, name: nil)
+            }
+        }
+
+        /// Text typed or rewritten next to a strip can take its attributes, the attachment
+        /// included: only the placeholder character may hold it.
+        private func dropStrayAttachments() {
+            guard let storage = textView?.textStorage else { return }
+            let string = storage.string as NSString
+            storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                guard value != nil else { return }
+                for index in range.location..<NSMaxRange(range) where string.character(at: index) != 0xFFFC {
+                    storage.removeAttribute(.attachment, range: NSRange(location: index, length: 1))
+                }
+            }
+        }
+
+        /// Keeps each strip and table alone in its paragraph: text typed or pasted right
+        /// before or after one (or joined to it by Backspace) gets a line break of its own,
+        /// as one undo step. Otherwise the model would put that text after the block, in
+        /// another order than the view shows.
+        private func separateBlocks() {
+            guard let textView else { return }
+            let storage = textView.textStorage
+            let string = storage.string as NSString
+            dropStrayAttachments()
+            var breaks: [(location: Int, attributes: [NSAttributedString.Key: Any])] = []
+            storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                guard value is DocumentBlockAttachment else { return }
+                let info = storage.attribute(.openInkParagraph, at: range.location, effectiveRange: nil) as? ParagraphInfo ?? ParagraphInfo()
+                if range.location > 0, string.character(at: range.location - 1) != 10 {
+                    let before = storage.attribute(.openInkParagraph, at: range.location - 1, effectiveRange: nil) as? ParagraphInfo ?? ParagraphInfo()
+                    breaks.append((range.location, DocumentText.attributes(before, marks: [], link: nil)))
+                }
+                if NSMaxRange(range) < string.length, string.character(at: NSMaxRange(range)) != 10 {
+                    breaks.append((NSMaxRange(range), DocumentText.attributes(info, marks: [], link: nil)))
+                }
+            }
+            guard !breaks.isEmpty else { return }
+            var selection = textView.selectedRange
+            for item in breaks {
+                if item.location < selection.location { selection.location += 1 }
+                else if item.location < NSMaxRange(selection) { selection.length += 1 }
+            }
+            perform(undoName: nil, characters: {
+                for item in breaks.reversed() { edit(NSRange(location: item.location, length: 0), "\n") }
+            }) {
+                for (index, item) in breaks.enumerated() {
+                    storage.setAttributes(item.attributes, range: NSRange(location: item.location + index, length: 1))
+                }
+                textView.selectedRange = selection
+            }
         }
 
         /// Saves a sketch's ink when it is drawn on.
@@ -535,19 +675,20 @@ struct DocumentTextView: UIViewRepresentable {
                 if (value as? TableAttachment)?.blockID == id { found = range; stop.pointee = true }
             }
             guard let range = found else { return }
-            perform(undoName: String(localized: table == nil ? "표 삭제" : "표 편집")) {
+            let string = storage.string as NSString
+            var remove = range
+            if NSMaxRange(range) < string.length, string.character(at: NSMaxRange(range)) == 10 {
+                remove.length += 1
+            } else if range.location > 0, string.character(at: range.location - 1) == 10 {
+                remove.location -= 1
+                remove.length += 1
+            }
+            perform(undoName: String(localized: table == nil ? "표 삭제" : "표 편집"), characters: {
+                if table == nil { edit(remove, "") }
+            }) {
                 if let table {
                     storage.addAttribute(.attachment, value: TableAttachment(blockID: id, table: table), range: range)
                 } else {
-                    let string = storage.string as NSString
-                    var remove = range
-                    if NSMaxRange(range) < string.length, string.character(at: NSMaxRange(range)) == 10 {
-                        remove.length += 1
-                    } else if range.location > 0, string.character(at: range.location - 1) == 10 {
-                        remove.location -= 1
-                        remove.length += 1
-                    }
-                    storage.replaceCharacters(in: remove, with: "")
                     textView.selectedRange = NSRange(location: min(remove.location, storage.length), length: 0)
                 }
             }
@@ -567,12 +708,13 @@ struct DocumentTextView: UIViewRepresentable {
             let end = NSMaxRange(paragraph.range)
             let atEnd = end >= storage.length
             if atEnd {
-                let after = ParagraphInfo()
                 strip.append(NSAttributedString(string: "\n", attributes: DocumentText.attributes(info, marks: [], link: nil)))
-                emptyOverride = (end + strip.length, after)
             }
-            perform(undoName: undoName) {
-                storage.insert(strip, at: end)
+            perform(undoName: undoName, characters: { edit(NSRange(location: end, length: 0), strip.string) }) {
+                strip.enumerateAttributes(in: NSRange(location: 0, length: strip.length)) { attributes, range, _ in
+                    storage.setAttributes(attributes, range: NSRange(location: end + range.location, length: range.length))
+                }
+                if atEnd { emptyOverride = (end + strip.length, ParagraphInfo()) }
                 textView.selectedRange = NSRange(location: min(end + strip.length + (atEnd ? 0 : 1), storage.length), length: 0)
             }
             sync()
@@ -582,6 +724,12 @@ struct DocumentTextView: UIViewRepresentable {
         private func sync() {
             guard let textView else { return }
             let storage = textView.textStorage
+            // A trailing empty paragraph has no characters to keep a new id in: pin it here,
+            // or every pass would give it another one.
+            if let last = DocumentText.paragraphs(of: storage, typing: typingInfo, override: emptyOverride).last,
+               last.range.length == 0, last.range.location == storage.length, emptyOverride?.location != storage.length {
+                emptyOverride = (storage.length, last.info)
+            }
             storage.beginEditing()
             DocumentText.stampMarkers(storage, DocumentText.paragraphs(of: storage, typing: typingInfo, override: emptyOverride))
             storage.endEditing()
@@ -607,25 +755,52 @@ struct DocumentTextView: UIViewRepresentable {
 
         // MARK: Commands (format menu, debug check)
 
-        /// Runs a change to the text storage as one undo step that puts the whole text back.
-        private func perform(undoName: String?, _ change: () -> Void) {
+        /// True while a command edits the text: the text view's change callbacks wait.
+        private var performing = false
+
+        /// Runs a command as one undo step. `characters` changes characters only through
+        /// `edit` — the text view records those itself, and clears its whole undo stack
+        /// (typing included) when characters change behind its back. `change` then sets
+        /// attributes, the selection and such, undone by putting the attributes back.
+        private func perform(undoName: String?, characters: () -> Void = {}, _ change: () -> Void) {
             guard let textView else { return }
+            let undoManager = textView.undoManager
+            undoManager?.beginUndoGrouping()
+            performing = true
+            characters()
             let before = NSAttributedString(attributedString: textView.attributedText)
             let selection = textView.selectedRange
+            let override = emptyOverride
             change()
-            registerUndo(restoring: before, selection: selection, name: undoName)
+            performing = false
+            registerUndo(restoring: before, selection: selection, override: override, name: undoName)
+            undoManager?.endUndoGrouping()
         }
 
-        private func registerUndo(restoring text: NSAttributedString, selection: NSRange, name: String?) {
+        /// Replaces characters as typing would, so the text view keeps its undo stack.
+        private func edit(_ range: NSRange, _ text: String) {
+            guard let textView, let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+                  let end = textView.position(from: start, offset: range.length),
+                  let textRange = textView.textRange(from: start, to: end) else { return }
+            textView.replace(textRange, withText: text)
+        }
+
+        private func registerUndo(restoring text: NSAttributedString, selection: NSRange,
+                                  override: (location: Int, info: ParagraphInfo)?, name: String?) {
             guard let textView, let undoManager = textView.undoManager else { return }
             let now = NSAttributedString(attributedString: textView.attributedText)
             let nowSelection = textView.selectedRange
+            let nowOverride = emptyOverride
             undoManager.registerUndo(withTarget: self) { coordinator in
                 MainActor.assumeIsolated {
-                    coordinator.textView?.attributedText = text
+                    // Attributes only, as a rule: the characters are back to what they were when
+                    // this step was made (changing them here would clear the text view's undo).
+                    if let storage = coordinator.textView?.textStorage { DocumentText.replaceContents(of: storage, with: text) }
                     coordinator.textView?.selectedRange = selection
-                    coordinator.registerUndo(restoring: now, selection: nowSelection, name: name)
-                    coordinator.model.update(DocumentText.items(of: text, typing: coordinator.typingInfo, override: nil))
+                    // An empty paragraph's id and style come back with the text.
+                    coordinator.emptyOverride = override
+                    coordinator.registerUndo(restoring: now, selection: nowSelection, override: nowOverride, name: name)
+                    coordinator.model.update(DocumentText.items(of: text, typing: coordinator.typingInfo, override: override))
                     coordinator.watchSketches()
                     coordinator.layoutSketches()
                 }
