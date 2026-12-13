@@ -383,6 +383,18 @@ private struct NoteEditorContent: View {
         if DebugLaunch.ui == "audioSync" {
             await DebugAudio.run(document: document, audio: audio, tools: tools, store: library.store)
         }
+        if DebugLaunch.ui == "audioInterrupt" {
+            await DebugAudio.runInterruptions(document: document, audio: audio)
+        }
+        if DebugLaunch.ui == "audioCrash" {
+            await DebugAudio.runCrash(document: document, audio: audio)
+        }
+        if DebugLaunch.ui == "audioRecover" {
+            await DebugAudio.runRecover(document: document, audio: audio, store: library.store)
+        }
+        if DebugLaunch.ui == "audioOverlay" {
+            await DebugAudio.runOverlay(document: document, audio: audio, tools: tools)
+        }
         if DebugLaunch.ui == "audioPanel" {
             await DebugAudio.openPanel(document: document, audio: audio, tools: tools)
         }
@@ -952,6 +964,8 @@ private struct NoteEditorContent: View {
             audio.document = document
             audio.tools = tools
             audio.isClosing = false
+            // Parts left from a recording the app didn't finish.
+            Task { [audio] in await audio.recoverPending() }
         }
         .alert("녹음", isPresented: Binding(get: { audio.recorder.problem != nil }, set: { if !$0 { audio.recorder.problem = nil } })) {
             Button("확인") { audio.recorder.problem = nil }

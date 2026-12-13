@@ -2,6 +2,26 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "중단됨": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrupted"
+          }
+        }
+      }
+    },
+    "녹음을 저장할 수 없습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't save the recording."
+          }
+        }
+      }
+    },
     "녹음": {
       "localizations": {
         "en": {

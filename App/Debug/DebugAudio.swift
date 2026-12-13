@@ -29,13 +29,13 @@ enum DebugAudio {
     }
 
     /// Two seconds of 440 Hz then four of 660 Hz.
-    private nonisolated static func tone(to url: URL) throws -> TimeInterval {
+    nonisolated static func tone(to url: URL, seconds: Double = 6) throws -> TimeInterval {
         try? FileManager.default.removeItem(at: url)
         let rate = 44_100.0
         let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
         let file = try AVAudioFile(forWriting: url, settings: aacSettings(sampleRate: rate),
                                    commonFormat: .pcmFormatFloat32, interleaved: false)
-        let frames = AVAudioFrameCount(rate * 6)
+        let frames = AVAudioFrameCount(rate * seconds)
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
         buffer.frameLength = frames
         let samples = buffer.floatChannelData![0]
@@ -44,7 +44,7 @@ enum DebugAudio {
             samples[i] = Float(0.3 * sin(2 * .pi * (t < 2 ? 440 : 660) * t))
         }
         try file.write(from: buffer)
-        return 6
+        return seconds
     }
 
     /// Speaks `text` in Korean into an AAC file. Returns 0 if nothing came out.
@@ -161,6 +161,8 @@ enum DebugAudio {
         let overlayShown = (canvas.superview as? CanvasContainerView)?.audioLayer.isShowing ?? false
         if !overlayShown { problems.append("overlay not shown") }
         // The overlay paints over the upcoming stroke only, never over unrelated ink.
+        let layerView = (canvas.superview as? CanvasContainerView)?.audioLayer
+        await waitFor { layerView?.isUpToDate ?? true }
         let painted = paintedPixels(canvas: canvas, strokes: [added[2], added[3]])
         if painted.count != 2 || painted[0] < 20 || painted[1] != 0 { problems.append("overlay pixels \(painted)") }
 
@@ -202,7 +204,6 @@ enum DebugAudio {
     /// Non-transparent overlay pixels over each stroke's bounds.
     private static func paintedPixels(canvas: PKCanvasView, strokes: [PKStroke]) -> [Int] {
         guard let layerView = (canvas.superview as? CanvasContainerView)?.audioLayer else { return [] }
-        layerView.layer.displayIfNeeded()
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let image = UIGraphicsImageRenderer(bounds: layerView.bounds, format: format).image { layerView.layer.render(in: $0.cgContext) }
@@ -253,7 +254,7 @@ enum DebugAudio {
     /// An older note without recordings loads and saves unchanged; a note
     /// with a recording and transcript round-trips as format 8, and deleting
     /// the recording removes its files.
-    static func selfTest() async {
+    static func selfTestCore() async {
         let dir = URL.temporaryDirectory.appending(path: "selftest-audio-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
         do {

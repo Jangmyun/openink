@@ -3,10 +3,42 @@ import Foundation
 import Observation
 import OpenInkCore
 
-/// Records audio for a note (decision 0031): AAC, mono, ~64 kbit/s, into a
-/// temporary file that becomes a note attachment when a part ends. Pausing
-/// ends the part and resuming starts a new one, so each part's audio time
-/// matches the clock and the ink drawn meanwhile.
+/// Where a part's audio comes from: the microphone, or (in debug checks) a
+/// synthetic tone, since a permission prompt can't be answered from a console.
+@MainActor
+protocol RecordingSink: AnyObject {
+    /// Starts writing; false if it couldn't.
+    func record() throws -> Bool
+    /// Seconds written so far.
+    var currentTime: TimeInterval { get }
+    func stop()
+}
+
+/// The microphone, through `AVAudioRecorder`, writing PCM into a CAF file.
+@MainActor
+final class MicrophoneSink: RecordingSink {
+    private let recorder: AVAudioRecorder
+
+    init(url: URL) throws {
+        recorder = try AVAudioRecorder(url: url, settings: PendingRecordings.pcmSettings)
+    }
+
+    func record() throws -> Bool {
+        try AudioRecorder.activateSession()
+        return recorder.record()
+    }
+
+    var currentTime: TimeInterval { recorder.currentTime }
+    func stop() { recorder.stop() }
+}
+
+/// Records audio for a note (decision 0031). Each part is written to a
+/// pending file outside the note (`PendingRecordings`), so a part survives
+/// the app being terminated; when it ends it is encoded to AAC and added to
+/// the note. Pausing ends the part and resuming starts a new one, so each
+/// part's audio time matches the clock and the ink drawn meanwhile. A phone
+/// call, Siri, another app taking the audio or the microphone going away
+/// (headphones unplugged) pauses the same way.
 @Observable @MainActor
 final class AudioRecorder {
     enum State: Equatable { case idle, recording, paused }
@@ -14,34 +46,62 @@ final class AudioRecorder {
     private(set) var state: State = .idle
     /// Seconds recorded in this session, across pauses.
     private(set) var elapsed: TimeInterval = 0
+    /// The last pause came from the system (a call, Siri, a route change).
+    private(set) var wasInterrupted = false
     /// Shown when recording couldn't start (no permission, no microphone).
     var problem: String?
 
-    /// Called with each finished part and its temporary audio file.
-    @ObservationIgnored var onFinish: (Recording, URL) -> Void = { _, _ in }
+    /// The note new parts belong to.
+    @ObservationIgnored var noteID: UUID?
+    /// Called with each finished part (its pending id and start).
+    @ObservationIgnored var onFinish: (PendingRecording) -> Void = { _ in }
+    /// Makes the sink for a part writing to a URL; the microphone unless a debug check swaps it.
+    @ObservationIgnored var makeSink: (URL) throws -> any RecordingSink = { try MicrophoneSink(url: $0) }
+    /// Marks pending parts as written by a debug run.
+    @ObservationIgnored var debugParts = false
 
-    @ObservationIgnored private var recorder: AVAudioRecorder?
-    @ObservationIgnored private var part: (id: UUID, start: Date, url: URL)?
+    @ObservationIgnored private var sink: (any RecordingSink)?
+    @ObservationIgnored private var part: PendingRecording?
+    /// The pending part being written now.
+    var currentPartID: UUID? { part?.id }
     @ObservationIgnored private var recordedBefore: TimeInterval = 0
     @ObservationIgnored private var ticker: Task<Void, Never>?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
-    static let settings: [String: Any] = [
-        AVFormatIDKey: kAudioFormatMPEG4AAC,
-        AVSampleRateKey: 44_100,
-        AVNumberOfChannelsKey: 1,
-        AVEncoderBitRateKey: 64_000,
-        AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
-    ]
+    init() {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            let began = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
+            MainActor.assumeIsolated { if began { self?.interrupt() } }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            MainActor.assumeIsolated {
+                if reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { self?.interrupt() }
+            }
+        })
+    }
+
+    isolated deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    }
 
     /// Asks for the microphone if needed, then starts a new session.
     func start() async {
         guard state == .idle else { return }
-        recordedBefore = 0
-        elapsed = 0
         guard await Self.microphoneAllowed() else {
             problem = String(localized: "마이크 접근이 허용되지 않았습니다. 설정 앱에서 OpenInk의 마이크 접근을 켜 주세요.")
             return
         }
+        startSession()
+    }
+
+    /// Starts recording without asking for the microphone (the sink decides).
+    func startSession() {
+        guard state == .idle else { return }
+        recordedBefore = 0
+        elapsed = 0
+        wasInterrupted = false
         beginPart()
     }
 
@@ -49,19 +109,30 @@ final class AudioRecorder {
         guard state == .recording else { return }
         finishPart()
         state = .paused
+        wasInterrupted = false
     }
 
     func resume() {
         guard state == .paused else { return }
+        wasInterrupted = false
         beginPart()
     }
 
     func stop() {
         if state == .recording { finishPart() }
         state = .idle
+        wasInterrupted = false
         ticker?.cancel()
         ticker = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// The system took the audio away: keep what was recorded and wait for resume.
+    private func interrupt() {
+        guard state == .recording else { return }
+        finishPart()
+        state = .paused
+        wasInterrupted = true
     }
 
     private static func microphoneAllowed() async -> Bool {
@@ -81,37 +152,37 @@ final class AudioRecorder {
     }
 
     private func beginPart() {
-        let id = UUID()
-        let url = URL.temporaryDirectory.appending(path: Recording.fileNames(for: id).audio)
+        guard let noteID else { return }
+        let pending = PendingRecording(id: UUID(), noteID: noteID, start: Date(), debugOrphan: debugParts ? true : nil)
         do {
-            try Self.activateSession()
-            let recorder = try AVAudioRecorder(url: url, settings: Self.settings)
-            guard recorder.record() else { throw CocoaError(.fileWriteUnknown) }
-            self.recorder = recorder
-            part = (id, Date(), url)
+            let url = try PendingRecordings.begin(pending)
+            let sink = try makeSink(url)
+            guard try sink.record() else { throw CocoaError(.fileWriteUnknown) }
+            self.sink = sink
+            part = pending
             state = .recording
             startTicking()
         } catch {
+            PendingRecordings.remove(pending.id)
             problem = String(localized: "녹음을 시작할 수 없습니다.") + " " + error.localizedDescription
-            state = .idle
+            state = recordedBefore > 0 ? .paused : .idle
         }
     }
 
     private func finishPart() {
-        guard let recorder, let part else { return }
-        let duration = recorder.currentTime
-        recorder.stop()
-        self.recorder = nil
+        guard let sink, let part else { return }
+        let duration = sink.currentTime
+        sink.stop()
+        self.sink = nil
         self.part = nil
         recordedBefore += duration
         elapsed = recordedBefore
         // A tap on record then stop right away leaves nothing worth keeping.
         guard duration >= 0.5 else {
-            try? FileManager.default.removeItem(at: part.url)
+            PendingRecordings.remove(part.id)
             return
         }
-        let names = Recording.fileNames(for: part.id)
-        onFinish(Recording(id: part.id, file: names.audio, start: part.start, duration: duration), part.url)
+        onFinish(part)
     }
 
     private func startTicking() {
@@ -119,7 +190,7 @@ final class AudioRecorder {
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                if let recorder = self.recorder { self.elapsed = self.recordedBefore + recorder.currentTime }
+                if let sink = self.sink { self.elapsed = self.recordedBefore + sink.currentTime }
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }

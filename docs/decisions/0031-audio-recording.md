@@ -39,7 +39,7 @@ What already exists:
 **Storage**
 
 - Each recording is a file in the note's folder: `rec-<uuid>.m4a`, AAC in an MPEG-4 container,
-  mono, 44.1 kHz, about 64 kbit/s (≈ 29 MB per hour; speech stays clear).
+  mono, 32 kHz, about 64 kbit/s (≈ 29 MB per hour; speech stays clear).
 - The note lists its recordings in a new **note-level** field, not as a block:
 
   ```json
@@ -61,6 +61,18 @@ What already exists:
   moved and deleted by page and lasso operations, and would make older versions' unknown-block
   handling keep it around without its file. A list next to `bookmarks` and `pdfPages` is simpler
   and merges by id.
+- **While recording**, a part is not yet in the note: the microphone writes 16-bit PCM (32 kHz,
+  mono, about 230 MB per hour) into `Application Support/PendingRecordings/<id>/audio.caf`, next
+  to a `pending.json` naming the note and the start date. When the part ends it is encoded to AAC
+  and moved into the note's folder, and the pending folder is removed. An AAC `.m4a` that was never
+  closed can't be read, but PCM in CAF stays readable up to the last byte written, so if the app is
+  terminated mid-recording (or the note closes while a part is being encoded), the part is
+  recovered — encoded and added — the next time that note opens. Pending files stay on the device
+  and are never synced.
+- **Interruptions:** a phone call, Siri, another app taking the audio session, or the microphone
+  going away (headphones unplugged: route change `oldDeviceUnavailable`) ends the current part
+  cleanly, keeps it, and leaves the recorder paused with "Interrupted" and a resume button. The
+  same events pause playback.
 - **Pause:** pausing an `AVAudioRecorder` leaves no gap in the file, so playback time would no
   longer match wall-clock time after a pause. Resume therefore ends the current file and starts a
   new recording entry. The recordings list shows them as consecutive parts of one session.
@@ -87,7 +99,9 @@ What already exists:
 - **Display:** while a recording is playing or paused in the player, upcoming strokes are faded by
   an overlay that paints the paper color over them, and recent strokes are tinted with the accent
   color. The overlay is a separate view above the ink; the canvas's drawing, the document and the
-  saved note are never changed.
+  saved note are never changed. It follows the playhead four times a second and renders off the
+  main thread into a layer that scrolling only moves (on a 3000-stroke note, a render takes
+  ~170–280 ms in the background and scrolling during playback stays at 60 fps).
 - **Seek from ink:** a "jump from ink" toggle in the player makes a tap on the canvas pick the
   stroke under the finger and seek its recording to one second before that stroke began. A tap on a
   transcript segment seeks to the segment's start.

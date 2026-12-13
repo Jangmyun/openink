@@ -74,7 +74,7 @@ enum DebugStress {
 
 /// Collects display frame intervals with a display link.
 @MainActor
-private final class FrameRecorder: NSObject {
+final class FrameRecorder: NSObject {
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
     private var intervals: [CFTimeInterval] = []

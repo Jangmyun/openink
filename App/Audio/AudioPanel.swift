@@ -25,6 +25,11 @@ struct RecordControls: View {
                 Text(formatDuration(audio.recorder.elapsed))
                     .font(.body.monospacedDigit())
                     .accessibilityLabel("녹음 시간 \(formatDuration(audio.recorder.elapsed))")
+                if audio.recorder.wasInterrupted {
+                    Text("중단됨")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
                 if audio.recorder.state == .recording {
                     Button { audio.recorder.pause() } label: { Label("일시 정지", systemImage: "pause.fill") }
                 } else {
