@@ -2337,12 +2337,12 @@
         }
       }
     },
-    "올가미로 고른 글씨를 텍스트로 바꿀 때 읽는 언어: %@. 인식은 기기 안에서만 합니다.": {
+    "텍스트로 변환과 손글씨 검색에서 읽는 언어: %@. 인식은 기기 안에서만 하며, 언어를 바꾸면 노트를 천천히 다시 읽습니다.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Convert to Text reads lassoed handwriting in: %@. Recognition happens only on this device."
+            "value": "Convert to Text and handwriting search read: %@. Recognition happens only on this device; after a change, notes are read again gradually."
           }
         }
       }

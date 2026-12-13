@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import OpenInkCore
 
@@ -77,6 +78,26 @@ import Testing
         ])
         #expect(RecognitionLanguages.attempts(["ko-KR", "en-US"]) == [["ko-KR", "en-US"]])
         #expect(RecognitionLanguages.attempts([]) == [[]])
+    }
+
+    @Test func indexGoesStaleOnlyWhenTheLanguagesChange() {
+        let a = UUID(), b = UUID(), c = UUID()
+        // An index from before the setting was read in Korean and English.
+        let same = RecognitionLanguages.refreshIndex(built: nil, current: ["ko-KR", "en-US"], indexed: [a, b], stale: [])
+        #expect(same.languages == ["ko-KR", "en-US"] && same.stale.isEmpty)
+        let changed = RecognitionLanguages.refreshIndex(built: nil, current: ["ja-JP", "en-US"], indexed: [a, b], stale: [c])
+        #expect(changed.languages == ["ja-JP", "en-US"] && changed.stale == [a, b, c])
+        // Launching again with the same set keeps the remaining work, adds none.
+        let again = RecognitionLanguages.refreshIndex(built: changed.languages, current: ["ja-JP", "en-US"], indexed: [a, b, c], stale: [b])
+        #expect(again.stale == [b])
+        // Order matters to the recognizer, so a new order re-reads too.
+        #expect(RecognitionLanguages.refreshIndex(built: ["en-US", "ja-JP"], current: ["ja-JP", "en-US"], indexed: [a], stale: []).stale == [a])
+    }
+
+    @Test func readingsMergeKeepingFirstOrderWithoutRepeats() {
+        let merged = RecognitionLanguages.mergeReadings([["こんにちは世界", "GriBe aus Minchen"], ["こんにちは世界", "Grüße aus München", ""]])
+        #expect(merged == ["こんにちは世界", "GriBe aus Minchen", "Grüße aus München"])
+        #expect(RecognitionLanguages.mergeReadings([]) == [])
     }
 
     @Test func aChosenLanguageComesFirstWithEnglish() {

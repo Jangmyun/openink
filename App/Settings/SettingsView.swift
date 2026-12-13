@@ -34,6 +34,8 @@ struct SettingsView: View {
 
                 Section {
                     RecognitionLanguagePicker(choice: $settings.textRecognitionLanguage)
+                        // Search reads handwriting in the same languages: re-index gradually.
+                        .onChange(of: settings.textRecognitionLanguage) { library.indexHandwriting() }
                 } header: {
                     Text("손글씨 인식")
                 } footer: {
@@ -130,7 +132,7 @@ struct SettingsView: View {
     private var recognitionFooter: String {
         let resolution = InkTextRecognizer.resolution(choice: settings.textRecognitionLanguage)
         let names = resolution.languages.map(InkTextRecognizer.name(of:)).formatted(.list(type: .and))
-        var footer = String(localized: "올가미로 고른 글씨를 텍스트로 바꿀 때 읽는 언어: \(names). 인식은 기기 안에서만 합니다.")
+        var footer = String(localized: "텍스트로 변환과 손글씨 검색에서 읽는 언어: \(names). 인식은 기기 안에서만 하며, 언어를 바꾸면 노트를 천천히 다시 읽습니다.")
         if !resolution.unsupported.isEmpty {
             let missing = resolution.unsupported.map(InkTextRecognizer.name(of:)).formatted(.list(type: .and))
             footer += " " + String(localized: "\(missing) 글씨는 인식할 수 없습니다.")

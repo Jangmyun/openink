@@ -278,28 +278,69 @@ final class Library {
     func didOpen(_ id: UUID) { openNotes.insert(id) }
     func didClose(_ id: UUID) { openNotes.remove(id) }
 
-    /// Recognizes handwriting in notes saved before search existed, one at a
-    /// time in the background.
-    func indexHandwriting() {
+    var isIndexing: Bool { indexing != nil }
+    /// Pause between notes read again after a language change, so a big
+    /// library re-indexes gradually.
+    @ObservationIgnored var reindexPause: Duration = .seconds(2)
+    /// Each region is also read with each other language first, and every
+    /// reading kept (mixed scripts; measured cheap: 12 sample notes 0.6 s → 1.0 s).
+    nonisolated static let indexRetries = true
+
+    /// Marks indexed notes for reading again when the recognition languages
+    /// differ from those the index was built with (stored per library, so an
+    /// unchanged set never re-indexes on launch).
+    func refreshIndexLanguages(_ languages: [String] = HandwritingRecognizer.languages()) {
+        var state = HandwritingIndexState.load(for: store.directory)
+        let existing = Set(notes.map(\.id))
+        let indexed = notes.filter { $0.recognizedText != nil }.map(\.id)
+        let refreshed = RecognitionLanguages.refreshIndex(built: state.languages, current: languages,
+                                                          indexed: indexed, stale: state.stale)
+        state.languages = refreshed.languages
+        state.stale = refreshed.stale.intersection(existing)
+        state.save(for: store.directory)
+    }
+
+    /// Recognizes handwriting in notes saved before search existed, and reads
+    /// again notes indexed in other languages, one at a time in the
+    /// background (those only with a pause between notes and not in Low
+    /// Power Mode). Notes open in an editor are left to their document.
+    func indexHandwriting(languages: [String]? = nil) {
         guard indexing == nil else { return }
-        let pending = notes.filter { $0.recognizedText == nil }.map(\.id)
+        let follows = languages == nil
+        let languages = languages ?? HandwritingRecognizer.languages()
+        refreshIndexLanguages(languages)
+        let stale = HandwritingIndexState.load(for: store.directory).stale
+        let missing = notes.filter { $0.recognizedText == nil }.map(\.id)
+        let pending = missing.map { ($0, false) } + notes.map(\.id).filter { stale.contains($0) && !missing.contains($0) }.map { ($0, true) }
         guard !pending.isEmpty else { return }
         let store = store
+        let retries = Self.indexRetries
         indexing = Task { [weak self] in
-            for id in pending {
+            for (id, isStale) in pending {
                 guard let self, !Task.isCancelled else { return }
                 if self.openNotes.contains(id) { continue }
-                let text = await Task.detached(priority: .background) { () -> String? in
+                if isStale {
+                    if ProcessInfo.processInfo.isLowPowerModeEnabled { continue }
+                    try? await Task.sleep(for: self.reindexPause)
+                }
+                let result = await Task.detached(priority: .background) { () -> (text: String, pages: [String]?)? in
                     guard let note = try? store.load(id) else { return nil }
-                    return HandwritingRecognizer.recognize(note.canvasDrawing, pages: note.paperPages)
+                    return HandwritingIndexState.searchText(for: note, languages: languages, retries: retries)
                 }.value
-                guard let text, !self.openNotes.contains(id) else { continue }
+                guard let result, !self.openNotes.contains(id) else { continue }
                 // Reload just before writing so only the text changes.
-                if let meta = try? store.update(id, { $0.recognizedText = text }) {
+                if let meta = try? store.update(id, {
+                    $0.recognizedText = result.text
+                    $0.recognizedPages = result.pages
+                }) {
                     self.didSave(meta, keepOrder: true)
                 }
+                var state = HandwritingIndexState.load(for: store.directory)
+                if state.languages == languages, state.stale.remove(id) != nil { state.save(for: store.directory) }
             }
             self?.indexing = nil
+            // The setting changed while this pass ran: start over in the new languages.
+            if follows, HandwritingRecognizer.languages() != languages { self?.indexHandwriting() }
         }
     }
 

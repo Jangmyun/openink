@@ -179,6 +179,35 @@ public enum RecognitionLanguages {
         return result
     }
 
+    /// For search: the lines of several readings of the same ink (one per
+    /// language order), the first reading's lines first, then lines the
+    /// others read differently. Vision reads mixed scripts well only in its
+    /// first language, so keeping each reading lets search find every script.
+    public static func mergeReadings(_ readings: [[String]]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for line in readings.joined() where !line.isEmpty && seen.insert(line).inserted {
+            result.append(line)
+        }
+        return result
+    }
+
+    /// What the handwriting search index was read in before language settings
+    /// existed.
+    public static let legacyIndexLanguages = ["ko-KR", "en-US"]
+
+    /// After the recognition languages may have changed: the languages the
+    /// index is now meant to be in, and the notes to read again. Notes
+    /// already indexed (`indexed`) become stale only when `current` differs
+    /// from what the index was `built` with (nil: an index from before the
+    /// setting, read in `legacyIndexLanguages`), so an unchanged set never
+    /// starts a re-index.
+    public static func refreshIndex(built: [String]?, current: [String], indexed: [UUID], stale: Set<UUID>) -> (languages: [String], stale: Set<UUID>) {
+        let before = built ?? legacyIndexLanguages
+        guard before != current else { return (current, stale) }
+        return (current, stale.union(indexed))
+    }
+
     /// The supported identifier for a preferred one: same language and
     /// script (Chinese defaults to Traditional in Taiwan, Hong Kong and
     /// Macau), the same region if there's a choice.
