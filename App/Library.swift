@@ -155,6 +155,7 @@ final class Library {
                     || note.tags.contains { $0.localizedStandardContains(query) }
                     || (note.recognizedText?.localizedStandardContains(query) ?? false)
                     || (note.pdfText?.localizedStandardContains(query) ?? false)
+                    || (note.transcriptText?.localizedStandardContains(query) ?? false)
             }
         }
         return sort.apply(to: result)

@@ -2,6 +2,306 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "녹음": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Record"
+          }
+        }
+      }
+    },
+    "필기와 함께 소리를 녹음합니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Records sound along with your handwriting"
+          }
+        }
+      }
+    },
+    "일시 정지": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause"
+          }
+        }
+      }
+    },
+    "녹음 계속": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume Recording"
+          }
+        }
+      }
+    },
+    "녹음 중지": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Recording"
+          }
+        }
+      }
+    },
+    "녹음 시간 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording time %@"
+          }
+        }
+      }
+    },
+    "오디오 파일을 찾을 수 없습니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio file not found"
+          }
+        }
+      }
+    },
+    "녹음이 없습니다. 위의 마이크 버튼으로 녹음하세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No recordings yet. Record with the microphone button above."
+          }
+        }
+      }
+    },
+    "이 녹음을 삭제할까요?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this recording?"
+          }
+        }
+      }
+    },
+    "녹음 삭제": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Recording"
+          }
+        }
+      }
+    },
+    "오디오와 받아쓰기가 함께 삭제되며 되돌릴 수 없습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The audio and its transcript will be deleted. This can't be undone."
+          }
+        }
+      }
+    },
+    "필기로 이동": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jump from Ink"
+          }
+        }
+      }
+    },
+    "필기를 누르면 그때 녹음된 곳부터 재생합니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap ink to play the recording from when it was written"
+          }
+        }
+      }
+    },
+    "받아쓰기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcript"
+          }
+        }
+      }
+    },
+    "오디오 공유": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share Audio"
+          }
+        }
+      }
+    },
+    "닫기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "재생": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play"
+          }
+        }
+      }
+    },
+    "재생 위치": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playback Position"
+          }
+        }
+      }
+    },
+    "재생 속도": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playback Speed"
+          }
+        }
+      }
+    },
+    "받아쓰는 중…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribing…"
+          }
+        }
+      }
+    },
+    "받아쓴 말이 없습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No speech was recognized."
+          }
+        }
+      }
+    },
+    "받아쓰기에서 찾기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find in Transcript"
+          }
+        }
+      }
+    },
+    "이 필기는 녹음 중에 쓰지 않았습니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This ink wasn't written during a recording"
+          }
+        }
+      }
+    },
+    "필기를 누르면 그때부터 재생합니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap ink to play from that moment"
+          }
+        }
+      }
+    },
+    "녹음 목록": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings"
+          }
+        }
+      }
+    },
+    "녹음을 재생하고 받아쓰기를 봅니다": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plays recordings and shows their transcripts"
+          }
+        }
+      }
+    },
+    "마이크 접근이 허용되지 않았습니다. 설정 앱에서 OpenInk의 마이크 접근을 켜 주세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone access isn't allowed. Turn on microphone access for OpenInk in Settings."
+          }
+        }
+      }
+    },
+    "녹음을 시작할 수 없습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't start recording."
+          }
+        }
+      }
+    },
+    "음성 인식이 허용되지 않아 받아쓰기를 하지 않았습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speech recognition isn't allowed, so the recording wasn't transcribed."
+          }
+        }
+      }
+    },
+    "이 기기에서는 이 언어의 받아쓰기를 기기 안에서 할 수 없습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device can't transcribe this language on the device."
+          }
+        }
+      }
+    },
     "폴더 꾸미기": {
       "localizations": {
         "en": {

@@ -211,6 +211,7 @@ enum DebugSelfTest {
         await runPages()
         await runImages()
         await runImageEdits()
+        await DebugAudio.selfTest()
         runUndo()
         runResize()
         runShapeCorners()

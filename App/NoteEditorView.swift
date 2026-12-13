@@ -75,6 +75,7 @@ private struct NoteEditorContent: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsPaperSettings = false
     @State private var tools = ToolController()
+    @State private var audio = NoteAudio()
     @State private var confirmsPageDelete = false
     @State private var showsPages = false
     /// The pages panel opens with its search field active.
@@ -378,6 +379,12 @@ private struct NoteEditorContent: View {
         if DebugLaunch.ui == "imageEdit" {
             await DebugImageEdit.run(document: document, store: library.store,
                                      center: { tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000) })
+        }
+        if DebugLaunch.ui == "audioSync" {
+            await DebugAudio.run(document: document, audio: audio, tools: tools, store: library.store)
+        }
+        if DebugLaunch.ui == "audioPanel" {
+            await DebugAudio.openPanel(document: document, audio: audio, tools: tools)
         }
         if DebugLaunch.ui == "imageEditor" {
             // An edited, turned picture, then its editor.
@@ -754,12 +761,35 @@ private struct NoteEditorContent: View {
                 }
             }
             .animation(.snappy(duration: 0.25), value: tools.feedback)
+            // Recordings (0031): tap-to-seek mode, then the player.
+            .overlay {
+                if audio.jumpsFromInk && audio.showsPanel { InkJumpOverlay(audio: audio) }
+            }
+            .overlay(alignment: .bottom) {
+                if audio.showsPanel {
+                    AudioPanel(audio: audio, document: document)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, document.pages != nil ? 56 : 16)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.snappy(duration: 0.25), value: audio.showsPanel)
             .ignoresSafeArea(edges: .bottom)
         }
         .navigationTitle($document.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                RecordControls(audio: audio)
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Toggle(isOn: Binding(get: { audio.showsPanel }, set: { $0 ? (audio.showsPanel = true) : audio.close() })) {
+                    Label("녹음 목록", systemImage: "waveform")
+                }
+                .toggleStyle(.button)
+                .accessibilityHint("녹음을 재생하고 받아쓰기를 봅니다")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Toggle(isOn: $showsZoomWindow) {
                     Label("확대 필기창", systemImage: "rectangle.and.pencil.and.ellipsis")
@@ -919,6 +949,14 @@ private struct NoteEditorContent: View {
             document.onUndoChange = { [weak tools] in tools?.refreshUndoState() }
             let note = document
             tools.setAllTapes = { [weak note] in note?.setAllTapes(revealed: $0) }
+            audio.document = document
+            audio.tools = tools
+            audio.isClosing = false
+        }
+        .alert("녹음", isPresented: Binding(get: { audio.recorder.problem != nil }, set: { if !$0 { audio.recorder.problem = nil } })) {
+            Button("확인") { audio.recorder.problem = nil }
+        } message: {
+            Text(audio.recorder.problem ?? "")
         }
         .task {
             if DebugLaunch.ui == "outline" {
@@ -966,6 +1004,10 @@ private struct NoteEditorContent: View {
         }
         .onAppear { library.didOpen(document.note.id) }
         .onDisappear {
+            // A recording in progress is kept before the note closes.
+            audio.isClosing = true
+            audio.recorder.stop()
+            audio.close()
             document.close()
             // The note counts as open until its last save is on disk, so an editor
             // opening it next (another tab, pane or window) reads what was written.

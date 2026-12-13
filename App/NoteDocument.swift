@@ -914,6 +914,66 @@ final class NoteDocument {
         scheduleSave()
     }
 
+    // MARK: Recordings (decision 0031)
+
+    /// The note's audio recordings, oldest first.
+    var recordings: [Recording] { note.recordings }
+    /// Transcripts read from their sidecars, by recording.
+    private(set) var transcripts: [UUID: Transcript] = [:]
+    @ObservationIgnored private var removedRecordingFiles: Set<String> = []
+
+    func recordingURL(_ recording: Recording) -> URL { store.attachmentURL(recording.file, of: note.id) }
+
+    /// Moves a finished recording's audio into the note's folder and lists it.
+    func addRecording(_ recording: Recording, audio: URL) throws {
+        try store.attach(audio, as: recording.file, to: note.id)
+        try? FileManager.default.removeItem(at: audio)
+        note.recordings.append(recording)
+        note.recordings.sort { $0.start < $1.start }
+        scheduleSave()
+        saveNow()
+    }
+
+    /// The transcript of `recording`, read from its sidecar on first use.
+    func transcript(of recording: Recording) -> Transcript? {
+        if let cached = transcripts[recording.id] { return cached }
+        guard let file = recording.transcriptFile,
+              let data = try? Data(contentsOf: store.attachmentURL(file, of: note.id)),
+              let transcript = try? JSONDecoder().decode(Transcript.self, from: data) else { return nil }
+        transcripts[recording.id] = transcript
+        return transcript
+    }
+
+    /// Writes the dictated text of `id` next to its audio and adds it to the note's searchable text.
+    func setTranscript(_ transcript: Transcript, for id: UUID) throws {
+        guard let index = note.recordings.firstIndex(where: { $0.id == id }) else { return }
+        let file = Recording.fileNames(for: id).transcript
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try store.attach(encoder.encode(transcript), as: file, to: note.id)
+        transcripts[id] = transcript
+        note.recordings[index].transcriptFile = file
+        updateTranscriptText()
+        scheduleSave()
+        saveNow()
+    }
+
+    /// Removes a recording from the note; its files go when the note closes.
+    func deleteRecording(_ id: UUID) {
+        guard let index = note.recordings.firstIndex(where: { $0.id == id }) else { return }
+        let removed = note.recordings.remove(at: index)
+        removedRecordingFiles.formUnion([removed.file] + (removed.transcriptFile.map { [$0] } ?? []))
+        transcripts[id] = nil
+        updateTranscriptText()
+        scheduleSave()
+        saveNow()
+    }
+
+    private func updateTranscriptText() {
+        let text = note.recordings.compactMap { transcript(of: $0)?.text }.filter { !$0.isEmpty }.joined(separator: "\n")
+        note.transcriptText = text.isEmpty ? nil : text
+    }
+
     // MARK: Handwriting recognition
 
     private func scheduleRecognition() {
@@ -969,6 +1029,11 @@ final class NoteDocument {
             store.removeAttachment(file, of: note.id)
         }
         removedImageFiles = []
+        let kept = Set(note.recordingFiles)
+        for file in removedRecordingFiles where !kept.contains(file) {
+            store.removeAttachment(file, of: note.id)
+        }
+        removedRecordingFiles = []
         pendingRecognition?.cancel()
         pendingRecognition = nil
         saveNow()
@@ -1139,6 +1204,7 @@ final class NoteDocument {
         items = Self.loadItems(from: newNote)
         tapes = Self.loadTapes(from: newNote)
         frames = newNote.kind == .infinite ? newNote.canvasFrames : []
+        transcripts = [:]
         if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         undoManager()?.removeAllActions()
         onUndoChange()

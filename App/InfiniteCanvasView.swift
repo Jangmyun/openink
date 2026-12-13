@@ -1221,6 +1221,8 @@ final class CanvasContainerView: UIView {
     let canvas = PKCanvasView()
     /// Cover tapes, above the ink.
     let tapeLayer = TapeLayerView()
+    /// Fades and tints ink during audio playback (0031).
+    let audioLayer = AudioInkLayerView()
     let frameLayer = FrameLayerView()
     let shapeEditor = ShapeEditView()
     let lassoView = LassoView()
@@ -1231,7 +1233,7 @@ final class CanvasContainerView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, pdfView, imageView, tableLayer, itemLayer, mathLayer, textLayer, canvas, tapeLayer, frameLayer, shapeEditor, lassoView, selectionView, textEditor, pasteView] as [UIView] {
+        for view in [paperView, pdfView, imageView, tableLayer, itemLayer, mathLayer, textLayer, canvas, audioLayer, tapeLayer, frameLayer, shapeEditor, lassoView, selectionView, textEditor, pasteView] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)
@@ -1408,6 +1410,7 @@ final class CanvasContainerView: UIView {
         mathLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         itemLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         tapeLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
+        audioLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         frameLayer.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         shapeEditor.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
         lassoView.follow(contentOffset: canvas.contentOffset, zoomScale: canvas.zoomScale)
@@ -1420,6 +1423,8 @@ final class CanvasContainerView: UIView {
     func apply(_ paper: PaperStyle) {
         paperView.paper = paper
         canvas.overrideUserInterfaceStyle = paper.inkStyle
+        audioLayer.paperColor = paper.uiColor
+        audioLayer.inkStyle = paper.inkStyle
     }
 }
 
