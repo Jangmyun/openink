@@ -1074,7 +1074,10 @@ final class NoteDocument {
                     $0.recognizedPages = recognized.pages
                 }
             }.result
-            if case .success(let meta) = result { onSaved(meta) }
+            // Read back now, on the main thread: the library may have changed
+            // the note (tags, folder, …) since this write, and the metadata
+            // it returned would put the old values back in the list.
+            if case .success(let meta) = result { onSaved(store.metadata(of: id) ?? meta) }
         }
     }
 
@@ -1097,6 +1100,11 @@ final class NoteDocument {
 
         note.updatedAt = .now
         let snapshot = note
+        // What the snapshot's library fields (folder, tags, …) were read
+        // against. A save still queued behind another must compare with this,
+        // not with what the earlier save wrote: that one may have taken the
+        // library's change, which this older snapshot doesn't have yet.
+        let libraryBase = diskBase.metadata
         let renderThumbnail = thumbnailIsStale
         thumbnailIsStale = false
         let paper = paper
@@ -1157,7 +1165,7 @@ final class NoteDocument {
                     } else if let disk = store.metadata(of: snapshot.id) {
                         // The library (another window) may have moved, favorited, renamed,
                         // tagged or reordered the note since this editor read it: keep that.
-                        snapshot = NoteMerge.keepingLibraryChanges(snapshot, base: diskBase.metadata, disk: disk)
+                        snapshot = NoteMerge.keepingLibraryChanges(snapshot, base: libraryBase, disk: disk)
                     }
                     try store.save(snapshot, thumbnail: thumbnail)
                     return (snapshot, store.modificationDate(of: snapshot.id), merged)
@@ -1176,7 +1184,9 @@ final class NoteDocument {
                     self.note = NoteMerge.keepingLibraryChanges(self.note, base: base.metadata, disk: saved.note.metadata)
                     if self.title != self.note.title { self.title = self.note.title }
                 }
-                onSaved(saved.note.metadata)
+                // As stored now: a library change made while this save was
+                // writing is on disk but not in `saved` (see `close`).
+                onSaved(store.metadata(of: saved.note.id) ?? saved.note.metadata)
             }
         }
     }
