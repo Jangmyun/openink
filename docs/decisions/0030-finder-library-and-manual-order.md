@@ -63,6 +63,8 @@ and folders, and add a separate way to move items into the order I want."
   half for a note) places it before or after that card; a bar in the gap shows where. Dropping on
   **the middle of a folder card** still moves the items into the folder, shown by an outline. Outside
   Manual a drop on a folder card moves into it, as before.
+- For people who can't drag, a card's context menu (and its VoiceOver actions) in Manual has
+  **Move Earlier** and **Move Later**, which place it at its neighbor's edge through the same code.
 - Picked items in selection mode are dragged together and keep their relative order. Items dragged
   in from another place (say a folder in the sidebar) move into this place and land where dropped.
 - **New items go on top.** A note or folder made in a place, moved there (Move to Folder, a drop,
