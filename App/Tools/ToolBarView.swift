@@ -61,6 +61,15 @@ struct ToolBarView: View {
         .task { await showDebugUI() }
     }
 
+    /// On the Mac SwiftUI lays out this animation on its render thread, where
+    /// the bar's main-actor content can't run (Swift 6 stops the app), so the
+    /// bar changes without it there.
+    #if targetEnvironment(macCatalyst)
+    private static let barAnimation: Animation? = nil
+    #else
+    private static let barAnimation: Animation? = .snappy(duration: 0.2)
+    #endif
+
     /// The bar's contents laid out along its axis, at their natural length.
     private var bar: some View {
         stack {
@@ -80,8 +89,8 @@ struct ToolBarView: View {
 
             options
         }
-        .animation(.snappy(duration: 0.2), value: tools.current)
-        .animation(.snappy(duration: 0.2), value: tools.layout.visibleItems)
+        .animation(Self.barAnimation, value: tools.current)
+        .animation(Self.barAnimation, value: tools.layout.visibleItems)
         .padding(isVertical ? .vertical : .horizontal, style == .floating ? 12 : 16)
         .padding(isVertical ? .horizontal : .vertical, style == .floating ? 6 : 0)
     }
@@ -179,8 +188,7 @@ struct ToolBarView: View {
         .accessibilityHint(reopens ? String(localized: "다시 누르면 지우개 옵션을 엽니다") : "")
         .accessibilityAddTraits(tools.current == tool ? .isSelected : [])
         .popover(isPresented: tool == .eraser ? $showsEraserOptions : .constant(false)) { eraserOptions }
-        // ⌘1 pen, ⌘2 highlighter, ⌘3 eraser, ⌘4 lasso (hardware keyboard).
-        .keyboardShortcut(KeyEquivalent(Character("\(ToolKind.allCases.firstIndex(of: tool)! + 1)")), modifiers: .command)
+        // ⌘1 pen, ⌘2 highlighter, ⌘3 eraser, ⌘4 lasso come from the Tools menu (`OpenInkCommands`).
     }
 
     /// The pen shows the pen type in use. Tapping it while it's already
@@ -208,7 +216,6 @@ struct ToolBarView: View {
         .accessibilityLabel("\(ToolKind.pen.label): \(tools.settings.pen.inkType.penLabel)")
         .accessibilityHint(selected ? String(localized: "다시 누르면 펜 종류를 고릅니다") : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .keyboardShortcut("1", modifiers: .command)
         .popover(isPresented: $showsPenTypes) { penTypePicker }
     }
 

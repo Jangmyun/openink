@@ -13,30 +13,45 @@ struct SettingsView: View {
 
     private let repository = URL(string: "https://github.com/Jangmyun/openink")!
 
+    #if targetEnvironment(macCatalyst)
+    private static let deviceSymbol = "laptopcomputer"
+    #else
+    private static let deviceSymbol = "ipad"
+    #endif
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
+                    // On the Mac the mouse or trackpad always draws and there are no finger taps.
+                    #if !targetEnvironment(macCatalyst)
                     Toggle(isOn: $settings.fingerDrawing) {
                         Label("손가락으로 그리기", systemImage: "hand.point.up.left")
                     }
+                    #endif
                     Toggle(isOn: $settings.shapeSnapping) {
                         Label("그리고 멈추면 도형으로 보정", systemImage: "triangle")
                     }
+                    #if !targetEnvironment(macCatalyst)
                     Toggle(isOn: $settings.fingerTapUndo) {
                         Label("두 손가락 탭 실행 취소 · 세 손가락 탭 다시 실행", systemImage: "hand.tap")
                     }
+                    #endif
                 } header: {
                     Text("필기")
                 } footer: {
+                    #if targetEnvironment(macCatalyst)
+                    Text("마우스나 트랙패드로 끌어서 쓰고, 스크롤해서 화면을 움직입니다.")
+                    #else
                     Text("손가락으로 그리기를 끄면 Apple Pencil로만 쓰고 손가락으로는 화면을 움직입니다.")
+                    #endif
                 }
 
                 Section {
                     Label {
                         Text(library.isCloud ? String(localized: "iCloud Drive에 저장하고 다른 기기와 동기화합니다") : String(localized: "이 기기에만 저장합니다"))
                     } icon: {
-                        Image(systemName: library.isCloud ? "icloud" : "ipad")
+                        Image(systemName: library.isCloud ? "icloud" : Self.deviceSymbol)
                     }
                 } header: {
                     Text("저장 위치")
@@ -82,7 +97,11 @@ struct SettingsView: View {
                 } header: {
                     Text("백업")
                 } footer: {
+                    #if targetEnvironment(macCatalyst)
+                    Text("모든 노트를 폴더 하나로 원하는 위치(iCloud Drive 등)에 저장합니다. 복원하면 백업에 있고 지금 없는 노트만 추가되며, 기존 노트는 바뀌지 않습니다.")
+                    #else
                     Text("모든 노트를 폴더 하나로 파일 앱(iCloud Drive 등)에 저장합니다. 복원하면 백업에 있고 지금 없는 노트만 추가되며, 기존 노트는 바뀌지 않습니다.")
+                    #endif
                 }
 
                 Section("정보") {

@@ -9,6 +9,8 @@ struct NoteEditorView: View {
     let library: Library
     /// Called when the note no longer exists (not even in Recently Deleted).
     var onMissing: (() -> Void)? = nil
+    /// The editor the menu bar and keyboard commands act on (the outlined pane in a split).
+    var isActive = true
 
     @State private var document: NoteDocument?
     @State private var loadError: String?
@@ -16,7 +18,7 @@ struct NoteEditorView: View {
     var body: some View {
         Group {
             if let document {
-                NoteEditorContent(document: document, library: library)
+                NoteEditorContent(document: document, library: library, isActive: isActive)
             } else if let loadError {
                 ContentUnavailableView("노트를 열 수 없습니다", systemImage: "exclamationmark.triangle", description: Text(loadError))
             } else {
@@ -72,7 +74,10 @@ struct NoteEditorView: View {
 private struct NoteEditorContent: View {
     @Bindable var document: NoteDocument
     @Bindable var library: Library
+    let isActive: Bool
     @Environment(\.scenePhase) private var scenePhase
+    /// File > Export as PDF (the save panel on the Mac, the Files picker on iPad).
+    @State private var exportsPDF = false
     @State private var showsPaperSettings = false
     @State private var tools = ToolController()
     @State private var confirmsPageDelete = false
@@ -597,6 +602,31 @@ private struct NoteEditorContent: View {
         }
     }
 
+    /// What the menu bar and keyboard shortcuts do in this note (`OpenInkCommands`).
+    private var commands: NoteCommands {
+        let infinite = document.pages == nil
+        let tools = tools
+        var commands = NoteCommands(
+            zoom: { (factor: CGFloat) in viewCommand = CanvasViewCommand(kind: .zoom(factor)) },
+            actualSize: { viewCommand = CanvasViewCommand(kind: .actualSize) },
+            fitInk: { viewCommand = CanvasViewCommand(kind: .fitInk) },
+            toggleMinimap: nil,
+            showsMinimap: storedShowsMinimap,
+            showPages: nil,
+            exportPDF: { exportsPDF = true },
+            selectTool: { (tool: ToolKind) in tools.select(tool) }
+        )
+        if infinite {
+            commands.toggleMinimap = { storedShowsMinimap.toggle() }
+        } else {
+            commands.showPages = {
+                pagesSearching = false
+                showsPages = true
+            }
+        }
+        return commands
+    }
+
     var body: some View {
         EditorToolbarHost(tools: tools, paper: document.paper) {
             InfiniteCanvasView(
@@ -952,6 +982,9 @@ private struct NoteEditorContent: View {
                 document.addImage(image, at: center)
             }
         }
+        .focusedSceneValue(\.noteCommands, isActive ? commands : nil)
+        .fileExporter(isPresented: $exportsPDF, item: document.export, contentTypes: [.pdf],
+                      defaultFilename: document.title) { _ in }
         .sheet(isPresented: $showsPages) {
             PageOverviewView(document: document, startsSearching: pagesSearching)
                 .presentationSizing(.page)

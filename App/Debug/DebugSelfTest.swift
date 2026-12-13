@@ -8,7 +8,12 @@ import PencilKit
 /// the user's notes.
 @MainActor
 enum DebugSelfTest {
+    private static var didRun = false
+
     static func runIfRequested(library: Library) {
+        // Once per launch, not once per window (the system may restore several).
+        guard !didRun else { return }
+        didRun = true
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-debugSelfTest") { Task { await run() } }
         if arguments.contains("-debugOCR") { Task { await recognizeLibrary(library) } }

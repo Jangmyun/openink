@@ -20,6 +20,7 @@ struct OpenInkApp: App {
             }
             .modifier(DebugWindowSize())
         }
+        .commands { OpenInkCommands() }
 
         // A note in its own window, e.g. side by side with another.
         WindowGroup("노트", id: "note", for: UUID.self) { $id in
@@ -75,6 +76,7 @@ private struct NoteWindow: View {
         } else {
             NavigationStack {
                 NoteEditorView(id: id, library: library) { showsLibrary = true }
+                    .focusedSceneValue(\.closeNote, CloseNoteAction { showsLibrary = true })
                     .toolbar {
                         ToolbarItem(placement: .navigation) {
                             Button { showsLibrary = true } label: {

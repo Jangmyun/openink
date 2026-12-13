@@ -1378,6 +1378,15 @@ final class CanvasContainerView: UIView {
             canvas.contentOffset = CGPoint(x: point.x * canvas.zoomScale - bounds.width / 2,
                                            y: point.y * canvas.zoomScale - bounds.height / 2)
             syncPaper()
+        case .zoom(let factor):
+            // About the middle of the view (View > Zoom In / Zoom Out).
+            let center = CGPoint(x: (canvas.contentOffset.x + bounds.width / 2) / canvas.zoomScale,
+                                 y: (canvas.contentOffset.y + bounds.height / 2) / canvas.zoomScale)
+            canvas.zoomScale = min(max(canvas.zoomScale * factor, canvas.minimumZoomScale), canvas.maximumZoomScale)
+            centerPages()
+            canvas.contentOffset = CGPoint(x: center.x * canvas.zoomScale - bounds.width / 2,
+                                           y: center.y * canvas.zoomScale - bounds.height / 2)
+            syncPaper()
         case .actualSize:
             let center = CGPoint(x: (canvas.contentOffset.x + bounds.width / 2) / canvas.zoomScale,
                                  y: (canvas.contentOffset.y + bounds.height / 2) / canvas.zoomScale)
@@ -1434,7 +1443,7 @@ struct PageJump: Equatable {
 }
 
 struct CanvasViewCommand: Equatable {
-    enum Kind: Equatable { case fitInk, actualSize, center(CGPoint), fit(CGRect) }
+    enum Kind: Equatable { case fitInk, actualSize, center(CGPoint), fit(CGRect), zoom(CGFloat) }
     let id = UUID()
     let kind: Kind
 }

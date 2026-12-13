@@ -29,6 +29,8 @@ struct NoteWorkspaceView: View {
         .background(Color(white: 0.08))
         .onChange(of: library.notes.map(\.id)) { _, ids in tabs.keep(only: Set(ids)) }
         .onChange(of: tabs.selected) { choosing = nil }
+        // File › Close Tab (⇧⌘W): the note in use.
+        .focusedSceneValue(\.closeNote, tabs.focused.map { id in CloseNoteAction { tabs.close(id) } })
     }
 
     /// The split button, the way a browser does it: with one open note, pick
@@ -126,7 +128,7 @@ struct NoteWorkspaceView: View {
         // While choosing the other note, the chooser is the pane in use.
         let focused = split && tabs.right != nil && tabs.focused == id
         return NavigationStack {
-            NoteEditorView(id: id, library: library) { tabs.close(id) }
+            NoteEditorView(id: id, library: library, onMissing: { tabs.close(id) }, isActive: tabs.focused == id)
                 .toolbar {
                     ToolbarItemGroup(placement: .navigation) {
                         if side != .right {
@@ -281,7 +283,7 @@ private struct TabStrip: View {
                     .allowsHitTesting(false)
             }
         }
-        .draggable(tab.notes[0].uuidString)
+        .draggableExceptOnMac(tab.notes[0].uuidString)
         .dropDestination(for: String.self) { items, _ in
             guard let id = items.first.flatMap(UUID.init(uuidString:)),
                   let from = tabs.tabs.firstIndex(where: { $0.notes.contains(id) }) else { return false }

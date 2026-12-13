@@ -2,6 +2,126 @@
   "sourceLanguage": "ko",
   "strings": {
     "": {},
+    "설정…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings…"
+          }
+        }
+      }
+    },
+    "새 무한 노트": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Infinite Note"
+          }
+        }
+      }
+    },
+    "새 페이지 노트…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Page Note…"
+          }
+        }
+      }
+    },
+    "가져오기…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import…"
+          }
+        }
+      }
+    },
+    "PDF로 내보내기…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export as PDF…"
+          }
+        }
+      }
+    },
+    "확대": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom In"
+          }
+        }
+      }
+    },
+    "축소": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoom Out"
+          }
+        }
+      }
+    },
+    "페이지 보기": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Pages"
+          }
+        }
+      }
+    },
+    "도구": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tools"
+          }
+        }
+      }
+    },
+    "마우스나 트랙패드로 끌어서 쓰고, 스크롤해서 화면을 움직입니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag with the mouse or trackpad to write; scroll to move around."
+          }
+        }
+      }
+    },
+    "모든 노트를 폴더 하나로 원하는 위치(iCloud Drive 등)에 저장합니다. 복원하면 백업에 있고 지금 없는 노트만 추가되며, 기존 노트는 바뀌지 않습니다.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves all notes as one folder wherever you choose (iCloud Drive and so on). Restoring adds only the notes in the backup that aren’t here now; existing notes are not changed."
+          }
+        }
+      }
+    },
+    "노트를 Control-클릭해 즐겨찾기에 추가하세요.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control-click a note to add it to Favorites."
+          }
+        }
+      }
+    },
     "폴더 꾸미기": {
       "localizations": {
         "en": {

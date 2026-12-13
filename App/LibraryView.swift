@@ -147,7 +147,16 @@ struct LibraryView: View {
             Text(library.errorMessage ?? "")
         }
         .task { await start() }
+        .focusedSceneValue(\.libraryCommands, LibraryCommands(
+            newInfiniteNote: { create(.infinite) },
+            newPageNote: { showsNewPageNote = true },
+            importFiles: { importsPDF = true },
+            showSettings: { showsSettings = true }
+        ))
     }
+
+    /// Set by the first window to appear (see `start()`).
+    @MainActor private static var launchArgumentsHandled = false
 
     /// The library: sidebar and the grid of notes.
     private var librarySplit: some View {
@@ -210,12 +219,16 @@ struct LibraryView: View {
     /// First appearance: index handwriting, run debug launch arguments, reopen the last note.
     private func start() async {
         library.indexHandwriting()
-        await runDebugLaunch()
-        if DebugLaunch.ui == "newWindow", let title = DebugLaunch.openTitle,
+        // Debug launch arguments act on the first window only: a window opened
+        // later (File › New Window, a second Stage Manager window) starts at the library.
+        let debugLaunch = !Self.launchArgumentsHandled
+        Self.launchArgumentsHandled = true
+        if debugLaunch { await runDebugLaunch() }
+        if debugLaunch, DebugLaunch.ui == "newWindow", let title = DebugLaunch.openTitle,
            let note = library.notes.first(where: { $0.title == title }) {
             try? await Task.sleep(for: .milliseconds(800))
             openWindow(id: "note", value: note.id)
-        } else if ["@page", "@darkPage", "@marginPage", "@darkMarginPage"].contains(DebugLaunch.openTitle) {
+        } else if debugLaunch, ["@page", "@darkPage", "@marginPage", "@darkMarginPage"].contains(DebugLaunch.openTitle) {
             // A new blank A4 page note (debug, sample library), light or dark paper; ruled with a margin line.
             let dark = DebugLaunch.openTitle?.hasPrefix("@dark") == true
             let margin: Bool? = DebugLaunch.openTitle?.lowercased().contains("margin") == true ? true : nil
@@ -226,7 +239,7 @@ struct LibraryView: View {
                 try? await Task.sleep(for: .milliseconds(800))
                 open(id)
             }
-        } else if let title = DebugLaunch.openTitle, let note = library.notes.first(where: { $0.title == title }) {
+        } else if debugLaunch, let title = DebugLaunch.openTitle, let note = library.notes.first(where: { $0.title == title }) {
             try? await Task.sleep(for: .milliseconds(800))
             open(note.id)
             if DebugLaunch.ui == "tabs" || DebugLaunch.ui == "split" {
@@ -236,7 +249,7 @@ struct LibraryView: View {
                 tabs.open(note.id)
                 if DebugLaunch.ui == "split", let other = others.first { tabs.split(with: other) }
             }
-        } else if DebugLaunch.openFirstNote, !showsNotes, let first = library.notes.first {
+        } else if debugLaunch, DebugLaunch.openFirstNote, !showsNotes, let first = library.notes.first {
             try? await Task.sleep(for: .milliseconds(800))
             open(first.id)
         } else if !showsNotes, let restoredNote, let id = UUID(uuidString: restoredNote),
@@ -608,7 +621,7 @@ private struct NoteGrid: View {
                      selected: picking.isActive ? picking.notes.contains(note.id) : nil)
         }
         .buttonStyle(.plain)
-        .draggable(dragPayload(note: note.id)) {
+        .draggableExceptOnMac(dragPayload(note: note.id)) {
             NoteCard(note: note, thumbnailURL: library.store.thumbnailURL(for: note.id))
                 .frame(width: 180)
                 .overlay(alignment: .topLeading) { dragCount(for: note.id, isFolder: false) }
@@ -624,7 +637,7 @@ private struct NoteGrid: View {
                        selected: picking.isActive ? picking.folders.contains(folder.id) : nil)
         }
         .buttonStyle(.plain)
-        .draggable(dragPayload(folder: folder.id)) {
+        .draggableExceptOnMac(dragPayload(folder: folder.id)) {
             FolderCard(folder: folder, count: library.noteCount(in: folder.id))
                 .frame(width: 160)
                 .overlay(alignment: .topLeading) { dragCount(for: folder.id, isFolder: true) }
@@ -818,7 +831,7 @@ private struct NoteGrid: View {
             ContentUnavailableView(
                 "즐겨찾기한 노트가 없습니다",
                 systemImage: "star",
-                description: Text("노트를 길게 눌러 즐겨찾기에 추가하세요.")
+                description: Text(Self.favoriteHint)
             )
         } else {
             ContentUnavailableView {
@@ -956,16 +969,20 @@ private struct NoteGrid: View {
         }
     }
 
+    #if targetEnvironment(macCatalyst)
+    private static let favoriteHint: LocalizedStringKey = "노트를 Control-클릭해 즐겨찾기에 추가하세요."
+    #else
+    private static let favoriteHint: LocalizedStringKey = "노트를 길게 눌러 즐겨찾기에 추가하세요."
+    #endif
+
     private var newNoteMenu: some View {
         Menu {
             Button { onCreate(.infinite) } label: {
                 Label("무한 노트", systemImage: "square.dashed")
             }
-            .keyboardShortcut("n", modifiers: .command)
             Button { onNewPageNote() } label: {
                 Label("페이지 노트…", systemImage: "doc")
             }
-            .keyboardShortcut("n", modifiers: [.command, .shift])
             Divider()
             Button { onImportPDF() } label: {
                 Label("가져오기 (PDF·이미지·문서)", systemImage: "square.and.arrow.down")
