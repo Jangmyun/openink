@@ -1227,6 +1227,13 @@ final class NoteDocument {
     /// Shows `note` (a merged or synced version) in place of what's on screen.
     /// Undo history is cleared: its steps refer to the replaced state.
     private func adopt(_ newNote: Note) {
+        // A recording the synced version no longer lists was deleted on another
+        // device (a merge keeps every recording it doesn't know was deleted):
+        // a part of it still kept pending here must not add it back.
+        let kept = Set(newNote.recordings.map(\.id))
+        for recording in note.recordings where !kept.contains(recording.id) && !PendingRecordings.claimed.contains(recording.id) {
+            PendingRecordings.remove(recording.id)
+        }
         note = newNote
         if title != newNote.title { title = newNote.title }
         if paper != newNote.paper { paper = newNote.paper }
