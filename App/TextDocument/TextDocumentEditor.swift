@@ -292,8 +292,10 @@ enum DocumentText {
             // line break (or last character) still says which paragraph it is.
             // Text typed or put back next to a strip can take its paragraph attributes, id
             // included: a paragraph without the strip is another block.
+            // Likewise the empty last paragraph's id, kept in the override, is that paragraph's only.
             func taken(_ id: BlockID) -> Bool {
                 seen.contains(id) || blockAt[id].map { !NSLocationInRange($0, full) } ?? false
+                    || (override.map { $0.info.id == id && $0.location != full.location } ?? false)
             }
             if taken(info.id), full.length > 1, let own = infoAt(NSMaxRange(full) - 1), !taken(own.id) {
                 info = own
