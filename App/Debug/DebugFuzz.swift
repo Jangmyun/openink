@@ -28,18 +28,22 @@ struct DebugFuzz {
         guard let index = arguments.firstIndex(of: "-debugFuzz"), index + 2 < arguments.count,
               let seed = UInt64(arguments[index + 1]), let steps = Int(arguments[index + 2]) else { return }
         let seeds = arguments.firstIndex(of: "-debugFuzzSeeds").flatMap { Int(arguments[$0 + 1]) } ?? 1
+        // `-debugFuzzList 33,52,163`: just these seeds (in place of the range).
+        let list = arguments.firstIndex(of: "-debugFuzzList").flatMap { index in
+            arguments[index + 1].split(separator: ",").compactMap { UInt64($0) }
+        }
         Task {
             let sort = UserDefaults.standard.string(forKey: "librarySort")
             let foldersFirst = UserDefaults.standard.object(forKey: "libraryFoldersFirst")
             var passed = 0, failed = 0
             let start = Date()
-            for s in seed..<(seed + UInt64(seeds)) {
+            for s in list ?? Array(seed..<(seed + UInt64(seeds))) {
                 let run = DebugFuzz(seed: s)
                 if await run.run(steps: steps) { passed += 1 } else { failed += 1 }
             }
             UserDefaults.standard.set(sort, forKey: "librarySort")
             UserDefaults.standard.set(foldersFirst, forKey: "libraryFoldersFirst")
-            fuzzLog("[OpenInk] fuzz DONE seeds \(seed)..<\(seed + UInt64(seeds)) steps \(steps): \(passed) PASS, \(failed) FAIL in \(Int(Date().timeIntervalSince(start))) s")
+            fuzzLog("[OpenInk] fuzz DONE seeds \(list.map { "\($0)" } ?? "\(seed)..<\(seed + UInt64(seeds))") steps \(steps): \(passed) PASS, \(failed) FAIL in \(Int(Date().timeIntervalSince(start))) s")
         }
     }
 
@@ -331,6 +335,8 @@ struct DebugFuzz {
         case "save": await saveAndReload()
         case "reopen":
             if let id = document?.note.id {
+                // Closing finishes the text box being edited (a blank one goes away), as saving does.
+                if let document, let editing = document.editingText { undo.beginUndoGrouping(); document.endText(editing); undo.endUndoGrouping() }
                 let before = document.map(State.init)
                 await open(id)
                 if let before, let document { compareLoaded(before, State(document), what: "reopen") }
@@ -697,14 +703,23 @@ struct DebugFuzz {
         func near(_ x: CGRect, _ y: CGRect, _ slop: CGFloat = 2.5) -> Bool {
             abs(x.minX - y.minX) <= slop && abs(x.minY - y.minY) <= slop && abs(x.maxX - y.maxX) <= slop && abs(x.maxY - y.maxY) <= slop
         }
-        if a.drawing.strokes.count != b.drawing.strokes.count {
-            return fail("\(what): strokes \(a.drawing.strokes.count) → \(b.drawing.strokes.count)")
+        // Ink is stored with lasso transforms applied to its points, which
+        // PencilKit draws a little differently (a scaled pen's width, a
+        // rotated pencil's grain): compare with that, so the check is about
+        // what's saved and nothing else.
+        let expected = PKDrawing(InkContent(a.drawing))
+        if expected.strokes.count < a.drawing.strokes.count {
+            return fail("\(what): storing the ink drops strokes \(a.drawing.strokes.count) → \(expected.strokes.count) (masked \(a.drawing.strokes.filter { $0.mask != nil }.count))")
+        }
+        if expected.strokes.count != b.drawing.strokes.count {
+            return fail("\(what): strokes \(expected.strokes.count) → \(b.drawing.strokes.count)")
         }
         var remaining = b.drawing.strokes.map(\.renderBounds)
-        for stroke in a.drawing.strokes {
+        for stroke in expected.strokes {
             let bounds = stroke.renderBounds
-            guard let index = remaining.firstIndex(where: { near($0, bounds, max(3, bounds.width * 0.02 + bounds.height * 0.02)) }) else {
-                return fail("\(what): stroke at \(bounds.integral) lost (\(a.drawing.strokes.count) strokes)")
+            guard let index = remaining.firstIndex(where: { near($0, bounds, 1) }) else {
+                let closest = remaining.min { abs($0.midX - bounds.midX) + abs($0.midY - bounds.midY) < abs($1.midX - bounds.midX) + abs($1.midY - bounds.midY) }
+                return fail("\(what): stroke at \(bounds.integral) lost (\(expected.strokes.count) strokes) closest \(closest.map { "\($0.integral)" } ?? "-") ink \(stroke.ink.inkType.rawValue) points \(stroke.path.count) size \(stroke.path.first.map { "\($0.size)" } ?? "-")")
             }
             remaining.remove(at: index)
         }
@@ -731,6 +746,10 @@ struct DebugFuzz {
         for image in document.images where !FileManager.default.fileExists(atPath: document.imageURL(image.file).path) {
             return fail("image \(image.file) on canvas has no file")
         }
+        // Each object once: a save stores blocks by id, so a repeated one is lost.
+        let ids = document.images.map(\.id) + document.texts.map(\.id) + document.tables.map(\.id) + document.maths.map(\.id)
+            + document.items.map(\.id) + document.tapes.map(\.id) + document.frames.map(\.id)
+        if Set(ids).count != ids.count { return fail("an object is on the canvas twice (same id)") }
         for image in document.images where !(image.frame.width.isFinite && image.frame.height.isFinite && image.frame.width > 0 && image.frame.height > 0) {
             return fail("image frame \(image.frame)")
         }
