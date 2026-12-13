@@ -105,7 +105,6 @@ Korean:
 • 지우개를 가림 테이프나 스탬프 위에 올리면 지워질 대상이 흐리게 표시됩니다(Apple Pencil 호버 포함).
 • 툴바를 아래에 두면 반쯤 가려지던 문제를 고쳤습니다.
 • 얇은 두께 버튼을 작은 점을 정확히 눌러야만 선택되던 문제를 고쳤습니다.
-• 작은 iPad에서 툴바가 화면 밖으로 넘치던 문제를 고쳤습니다(이제 스크롤됩니다).
 ```
 
 English:
@@ -117,13 +116,30 @@ English:
 • The eraser now shows which cover tapes and stamps it will remove, including while the Apple Pencil hovers.
 • Fixed the tool bar being half hidden when docked at the bottom.
 • Thin width buttons no longer need a tap right on their small dot.
-• On smaller iPads the tool bar no longer runs off screen; it scrolls.
 ```
 
 Notes with stamps need 0.3.0 to open (format 6).
 
 App Store Connect refuses emoji in What's New ("invalid characters"): name them in words. A new
 version starts with the previous version's notes in every language; replace them in each.
+
+## What's New, 0.3.1
+
+Korean:
+
+```
+• 작은 iPad에서 툴바가 화면 밖으로 넘치던 문제를 고쳤습니다. 이제 툴바를 밀어서 스크롤할 수 있습니다.
+• 플로팅 툴바도 화면보다 길어지지 않고 스크롤됩니다.
+• 오픈소스 라이선스를 AGPL-3.0으로 바꿨습니다.
+```
+
+English:
+
+```
+• On smaller iPads the tool bar no longer runs off screen: swipe it to scroll.
+• The floating tool bar stays within the screen and scrolls too.
+• The open-source license is now the AGPL-3.0.
+```
 
 ## Screenshots
 
@@ -158,4 +174,5 @@ Headlines must stay true for the screen they're on.
 | 2026-12-08 | 0.2.1 (4) | Exports match the screen, cover tape handles; submitted for review |
 | 2026-12-12 | 0.3.0 (5) | Stamps, lasso Style, margin-ruled pages, eraser preview over tapes, bottom tool bar fix; build uploaded |
 | 2026-12-12 | 0.3.0 (6) | Plus: tool bar buttons take taps anywhere on their square (thin width slots needed a tap on the dot); submitted for review with build 6 (Korean and English notes) |
-| 2026-12-13 | 0.3.0 (7) | Plus: the tool bar scrolls on smaller iPads (a tester couldn't reach the third width slot); build 6 withdrawn from review, build 7 submitted |
+| 2026-12-13 | 0.3.0 (6) | Approved and released before it could be withdrawn; build 7 as 0.3.0 was refused ("train 0.3.0 is closed") |
+| 2026-12-13 | 0.3.1 (7) | The tool bar scrolls on smaller iPads (a tester couldn't reach the third width slot); license now AGPL-3.0; submitted for review |
