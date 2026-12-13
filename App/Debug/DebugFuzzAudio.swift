@@ -107,6 +107,12 @@ enum DebugFuzzAudio {
         var trashed = false
         var copies: Set<UUID> = []
         var isPages = false
+        let startedAt = Date()
+        /// `-debugFuzzPace <f>` scales the waits between steps (long runs fit in one launch).
+        let pace: Double = {
+            let a = ProcessInfo.processInfo.arguments
+            return a.firstIndex(of: "-debugFuzzPace").flatMap { a.indices.contains($0 + 1) ? Double(a[$0 + 1]) : nil } ?? 1
+        }()
         let verbose = ProcessInfo.processInfo.arguments.contains("-debugFuzzVerbose")
 
         init(library: Library, seed: UInt64, steps: Int) {
@@ -257,7 +263,7 @@ enum DebugFuzzAudio {
         }
 
         func sleep(_ range: ClosedRange<Double>) async {
-            try? await Task.sleep(for: .milliseconds(Int(rng.double(range) * 1000)))
+            try? await Task.sleep(for: .milliseconds(Int(rng.double(range) * 1000 * pace)))
         }
 
         // MARK: Steps
@@ -278,7 +284,7 @@ enum DebugFuzzAudio {
             if !script.isEmpty { op = script.removeFirst() }
             trace.append(op)
             opCounts[op, default: 0] += 1
-            if verbose { print("[OpenInk] fuzz step \(step) \(op) rec \(editor?.audio.recorder.state ?? .idle) claimed \(PendingRecordings.claimed.count)") }
+            if verbose { print("[OpenInk] fuzz step \(step) t \(String(format: "%.1f", Date().timeIntervalSince(startedAt))) \(op) rec \(editor?.audio.recorder.state ?? .idle) claimed \(PendingRecordings.claimed.count)") }
             guard let e = editor else {
                 if !(await reopen()) { return }
                 return
