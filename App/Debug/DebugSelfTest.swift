@@ -17,6 +17,7 @@ enum DebugSelfTest {
         if arguments.contains("-debugInkStats") { inkStats(library) }
         if arguments.contains("-debugMarker") { markerLook() }
         if arguments.contains("-debugWidths") { widthSteps() }
+        if DebugLaunch.ui == "searchLanguages" { Task { await DebugSearchLanguages.run(library) } }
     }
 
     /// `-debugWidths`: the width PencilKit keeps for each requested pen

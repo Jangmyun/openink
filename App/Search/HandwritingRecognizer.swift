@@ -9,23 +9,36 @@ enum HandwritingRecognizer {
     /// Longest side of one rendered region, in pixels.
     private static let maxPixels: CGFloat = 3000
 
-    nonisolated static func recognize(_ drawing: PKDrawing, pages: PaperPages?) -> String {
+    /// The languages search reads handwriting in: the same as Convert to
+    /// Text (Settings › Handwriting Recognition, or the device's languages).
+    nonisolated static func languages() -> [String] {
+        InkTextRecognizer.resolution(choice: UserDefaults.standard.string(forKey: "textRecognitionLanguage") ?? "").languages
+    }
+
+    /// `languages`: nil reads in `languages()`. `retries`: also read with
+    /// each other language first (see `attempts`) and keep every reading's lines.
+    nonisolated static func recognize(_ drawing: PKDrawing, pages: PaperPages?, languages: [String]? = nil,
+                                      retries: Bool = true) -> String {
         guard !drawing.strokes.isEmpty else { return "" }
+        let languages = languages ?? Self.languages()
         if let pages {
-            return recognizePages(drawing, pages: pages).filter { !$0.isEmpty }.joined(separator: "\n")
+            return recognizePages(drawing, pages: pages, languages: languages, retries: retries)
+                .filter { !$0.isEmpty }.joined(separator: "\n")
         }
         return tiles(covering: drawing)
-            .map { recognize(drawing, in: $0) }
+            .map { recognize(drawing, in: $0, languages: languages, retries: retries) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
     }
 
     /// The handwriting on each page of a page note, "" for a page without ink.
-    nonisolated static func recognizePages(_ drawing: PKDrawing, pages: PaperPages) -> [String] {
-        (0..<pages.count).map { index in
+    nonisolated static func recognizePages(_ drawing: PKDrawing, pages: PaperPages, languages: [String]? = nil,
+                                           retries: Bool = true) -> [String] {
+        let languages = languages ?? Self.languages()
+        return (0..<pages.count).map { index in
             let page = CGRect(pages.layout.frame(ofPage: index))
             guard drawing.strokes.contains(where: { $0.renderBounds.intersects(page) }) else { return "" }
-            return recognize(drawing, in: page)
+            return recognize(drawing, in: page, languages: languages, retries: retries)
         }
     }
 
@@ -50,7 +63,12 @@ enum HandwritingRecognizer {
         return result
     }
 
-    private static func recognize(_ drawing: PKDrawing, in region: CGRect) -> String {
+    /// Reads a region with the languages in order. Vision reads mixed scripts
+    /// well only in its first language (and only the first of several Chinese,
+    /// Japanese or Korean languages), so with `retries` the region is also read
+    /// with each other language first (up to `maxReadings` passes) and every
+    /// reading's lines are kept for search.
+    private static func recognize(_ drawing: PKDrawing, in region: CGRect, languages: [String], retries: Bool) -> String {
         let scale = min(maxPixels / max(region.width, region.height), 2)
         var ink = UIImage()
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
@@ -67,23 +85,33 @@ enum HandwritingRecognizer {
         }
         guard let cgImage = image.cgImage else { return "" }
 
+        let orders = retries ? Array(RecognitionLanguages.attempts(languages).prefix(maxReadings)) : [languages]
+        let readings = orders.map { order in
+            // Top to bottom, then left to right (Vision's y axis points up).
+            read(cgImage, languages: order)
+                .sorted { a, b in
+                    abs(a.boundingBox.midY - b.boundingBox.midY) > 0.01
+                        ? a.boundingBox.midY > b.boundingBox.midY
+                        : a.boundingBox.minX < b.boundingBox.minX
+                }
+                .compactMap { $0.topCandidates(1).first?.string }
+        }
+        return RecognitionLanguages.mergeReadings(readings).joined(separator: "\n")
+    }
+
+    /// Readings per region at most (each costs one Vision pass).
+    private static let maxReadings = 3
+
+    private static func read(_ cgImage: CGImage, languages: [String]) -> [VNRecognizedTextObservation] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["ko-KR", "en-US"]
+        request.recognitionLanguages = languages
         request.usesLanguageCorrection = true
         do {
             try VNImageRequestHandler(cgImage: cgImage).perform([request])
         } catch {
-            return ""
+            return []
         }
-        // Top to bottom, then left to right (Vision's y axis points up).
-        let lines = (request.results ?? [])
-            .sorted { a, b in
-                abs(a.boundingBox.midY - b.boundingBox.midY) > 0.01
-                    ? a.boundingBox.midY > b.boundingBox.midY
-                    : a.boundingBox.minX < b.boundingBox.minX
-            }
-            .compactMap { $0.topCandidates(1).first?.string }
-        return lines.joined(separator: "\n")
+        return request.results ?? []
     }
 }

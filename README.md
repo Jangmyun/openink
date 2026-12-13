@@ -45,7 +45,7 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Library**: nested folders (breadcrumbs, collapsible sidebar, move a folder by
   menu or drag, a color and an SF Symbol or emoji icon per folder), selection mode to move, favorite or delete many notes at once
   (or drag them onto a folder), favorites, sorting, and search across titles,
-  handwriting (Vision, Korean and English) and PDF text.
+  handwriting (Vision, in the same languages as Convert to Text; the index is read again gradually when they change) and PDF text.
 - **Math**: typed LaTeX formulas, typeset sharp on the canvas and in PDFs, with a live-preview editor; function graphs, charts, mind maps, flowcharts, sticky notes, and tables that work as small databases (typed columns, sort, filter).
 - **Tabs and side by side**, the way a browser does it: open notes stay as tabs; two notes can share a
   tab side by side (a joined pair in the tab strip), with a handle to change their widths.

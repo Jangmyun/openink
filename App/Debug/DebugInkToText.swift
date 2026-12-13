@@ -79,7 +79,7 @@ extension LassoController {
 
     /// Strokes tracing the outlines of `text` set in a system font, the
     /// baseline's left end at `origin` (canvas points).
-    private static func glyphStrokes(_ text: String, at origin: CGPoint, size: CGFloat = 46) -> [PKStroke] {
+    static func glyphStrokes(_ text: String, at origin: CGPoint, size: CGFloat = 46) -> [PKStroke] {
         let attributed = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: size, weight: .regular)])
         let line = CTLineCreateWithAttributedString(attributed)
         let ink = PKInk(.pen, color: .black)
