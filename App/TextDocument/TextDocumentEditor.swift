@@ -220,6 +220,12 @@ enum DocumentText {
         var seen: Set<BlockID> = []
         var location = 0
         let length = string.length
+        // Where each strip or table is: only the paragraph holding it may have its id.
+        var blockAt: [BlockID: Int] = [:]
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: length)) { value, range, _ in
+            guard let block = value as? DocumentBlockAttachment else { return }
+            for index in range.location..<NSMaxRange(range) where string.character(at: index) == 0xFFFC { blockAt[block.blockID] = index }
+        }
         while location <= length {
             // The text ends in a paragraph only when it is empty or ends with a line break.
             if location == length, length > 0, string.character(at: length - 1) != 10 { break }
@@ -236,11 +242,16 @@ enum DocumentText {
             if let override, override.location == full.location { info = override.info }
             // Text typed at a paragraph's start takes the paragraph before's attributes; its
             // line break (or last character) still says which paragraph it is.
-            if seen.contains(info.id), full.length > 1, let own = infoAt(NSMaxRange(full) - 1), !seen.contains(own.id) {
+            // Text typed or put back next to a strip can take its paragraph attributes, id
+            // included: a paragraph without the strip is another block.
+            func taken(_ id: BlockID) -> Bool {
+                seen.contains(id) || blockAt[id].map { !NSLocationInRange($0, full) } ?? false
+            }
+            if taken(info.id), full.length > 1, let own = infoAt(NSMaxRange(full) - 1), !taken(own.id) {
                 info = own
             }
             var fresh = false
-            if seen.contains(info.id) {
+            if taken(info.id) {
                 // The second half of a split: a new block; after a heading, a plain paragraph.
                 let style: TextStyle = [.heading1, .heading2, .heading3].contains(info.style) ? .paragraph : info.style
                 info = info.with(id: BlockID(), style: style, checked: false)
