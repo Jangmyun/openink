@@ -491,12 +491,19 @@ struct DocumentTextView: UIViewRepresentable {
             dropStrayAttachments()
             var items = DocumentText.items(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
             var restored = false
-            for (index, item) in before.enumerated() {
+            func isBlock(_ item: DocumentItem) -> Bool {
                 switch item.content {
-                case .sketch, .table: break
-                default: continue
+                case .sketch, .table: true
+                default: false
                 }
-                guard !items.contains(where: { $0.id == item.id }) else { continue }
+            }
+            for (index, item) in before.enumerated() where isBlock(item) {
+                guard !items.contains(where: { $0.id == item.id && isBlock($0) }) else { continue }
+                // A rewrite over the strip's place takes its paragraph attributes, its id
+                // included: that text is another block.
+                if let taken = items.firstIndex(where: { $0.id == item.id }) {
+                    items[taken] = DocumentItem(id: BlockID(), content: items[taken].content)
+                }
                 let anchor = before[..<index].reversed().first { previous in items.contains { $0.id == previous.id } }
                 let at = anchor.flatMap { previous in items.firstIndex { $0.id == previous.id } }.map { $0 + 1 } ?? 0
                 items.insert(item, at: at)
