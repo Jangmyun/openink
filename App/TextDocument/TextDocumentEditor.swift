@@ -532,9 +532,11 @@ struct DocumentTextView: UIViewRepresentable {
             if !replaying { separateBlocks() }
             var paragraphs = DocumentText.paragraphs(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
             let cursor = textView.selectedRange.location
-            // An empty paragraph has no characters to hold its id and style: keep them here.
+            // An empty last paragraph has no characters to hold its id and style: keep them here.
+            // (Any other empty paragraph has its line break; taking the one override from the
+            // last paragraph would give that one a new id.)
             if let empty = paragraphs.last(where: { $0.range.location <= cursor }), empty.range.length == 0,
-               emptyOverride?.location != empty.range.location || empty.fresh {
+               empty.range.location == storage.length, emptyOverride?.location != empty.range.location || empty.fresh {
                 emptyOverride = (empty.range.location, empty.info)
                 paragraphs = DocumentText.paragraphs(of: textView.attributedText, typing: typingInfo, override: emptyOverride)
             }
