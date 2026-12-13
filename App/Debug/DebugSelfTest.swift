@@ -215,6 +215,7 @@ enum DebugSelfTest {
         runResize()
         runShapeCorners()
         runToolbarLayout()
+        runLibraryMove()
         runVectorInk()
         await runPDFPages()
     }
@@ -810,6 +811,47 @@ enum DebugSelfTest {
             print("[OpenInk] selftest pencil texture \(ok ? "PASS" : "FAIL"): dark pixels original \(before), reloaded \(percent(after))%, PDF \(percent(pdf))%, old saving \(percent(old))%")
         } catch {
             print("[OpenInk] selftest pencil texture FAIL: \(error)")
+        }
+    }
+
+    /// Moving several notes and folders at once (selection mode), favoriting
+    /// and deleting several: what's written survives reopening the library,
+    /// a folder never moves into its own subfolder, and nothing else changes.
+    private static func runLibraryMove() {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-library-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let top = Folder(name: "A"), inner = Folder(name: "B", parentID: top.id), other = Folder(name: "C")
+            try store.saveFolders([top, inner, other])
+            var ids: [UUID] = []
+            for index in 0..<6 {
+                var note = Note(title: "n\(index)", kind: .infinite, paper: .default, folderID: index < 3 ? inner.id : nil)
+                note.updatedAt = Date(timeIntervalSince1970: 1_000_000 + Double(index))
+                try store.save(note)
+                ids.append(note.id)
+            }
+            let library = Library(store: store)
+            let plan = library.move(notes: [ids[0], ids[1], ids[3]], folders: [inner.id], to: other.id)
+            let refused = library.move(notes: [UUID](), folders: [other.id], to: inner.id)
+            library.setFavorite([ids[0], ids[4]], to: true)
+            library.delete([ids[5]])
+            let reopened = Library(store: store)
+            func folderOf(_ id: UUID) -> UUID?? { reopened.notes.first { $0.id == id }.map(\.folderID) }
+            let notesOK = folderOf(ids[0]) == .some(other.id) && folderOf(ids[1]) == .some(other.id)
+                && folderOf(ids[2]) == .some(inner.id) && folderOf(ids[3]) == .some(other.id) && folderOf(ids[4]) == .some(nil)
+            let foldersOK = reopened.folder(inner.id)?.parentID == other.id && reopened.folder(top.id)?.parentID == nil && reopened.folder(other.id)?.parentID == nil
+                && reopened.folders.count == 3
+            let favorites = Set(reopened.notes.filter(\.isFavorite).map(\.id))
+            let datesKept = reopened.notes.allSatisfy { meta in
+                ids.firstIndex(of: meta.id).map { meta.updatedAt == Date(timeIntervalSince1970: 1_000_000 + Double($0)) } ?? false
+            }
+            let ok = notesOK && foldersOK && plan.notes.count == 3 && plan.folders == [inner.id]
+                && refused.isEmpty && refused.refused == [other.id] && favorites == [ids[0], ids[4]]
+                && reopened.notes.count == 5 && reopened.trash.map(\.note.id) == [ids[5]] && datesKept
+            print("[OpenInk] selftest library move \(ok ? "PASS" : "FAIL"): notes \(notesOK), folders \(foldersOK), refused \(refused.refused.count), favorites \(favorites.count), trash \(reopened.trash.count), dates kept \(datesKept)")
+        } catch {
+            print("[OpenInk] selftest library move FAIL: \(error)")
         }
     }
 

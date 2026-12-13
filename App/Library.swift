@@ -195,8 +195,7 @@ final class Library {
     }
 
     func subfolders(of parent: UUID?) -> [Folder] {
-        folders.filter { $0.parentID == parent }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        folders.children(of: parent)
     }
 
     func folder(_ id: UUID) -> Folder? { folders.first { $0.id == id } }
@@ -208,16 +207,8 @@ final class Library {
     }
 
     /// Folders as a flat, indented list, for menus and the sidebar.
-    func folderTree() -> [(folder: Folder, depth: Int)] {
-        var result: [(Folder, Int)] = []
-        func walk(_ parent: UUID?, _ depth: Int) {
-            for folder in subfolders(of: parent) {
-                result.append((folder, depth))
-                walk(folder.id, depth + 1)
-            }
-        }
-        walk(nil, 0)
-        return result
+    func folderTree(collapsed: Set<UUID> = []) -> [(folder: Folder, depth: Int)] {
+        folders.tree(collapsed: collapsed)
     }
 
     // MARK: Folders
@@ -262,23 +253,50 @@ final class Library {
         }
     }
 
-    /// Moves a folder under another one (or to the top level).
+    /// Moves a folder under another one (or to the top level). Never into
+    /// itself or a folder inside it.
     func moveFolder(_ id: UUID, to parent: UUID?) {
-        guard let index = folders.firstIndex(where: { $0.id == id }),
-              parent.map({ !folders.subtree(of: id).contains($0) }) ?? true else { return }
-        var updated = folders
-        updated[index].parentID = parent
-        perform {
-            try store.saveFolders(updated)
-            folders = updated
-        }
+        move(notes: [], folders: [id], to: parent)
     }
 
     // MARK: Notes
 
     func move(_ noteID: UUID, to folderID: UUID?) {
-        guard notes.first(where: { $0.id == noteID })?.folderID != folderID else { return }
-        perform { didSave(try store.update(noteID) { $0.folderID = folderID }, keepOrder: true) }
+        move(notes: [noteID], to: folderID)
+    }
+
+    /// Moves notes and folders into `destination` (nil: the top level) as one
+    /// operation: each moved note is written once, the folder list at most
+    /// once, and the list on screen updates once. Folders are never moved
+    /// into themselves (the plan's `refused`). Returns what was planned.
+    @discardableResult
+    func move(notes noteIDs: some Collection<UUID>, folders folderIDs: some Collection<UUID> = [UUID](),
+              to destination: UUID?) -> LibraryMove {
+        let plan = LibraryMove(notes: notes, folders: folders, movingNotes: noteIDs,
+                               movingFolders: folderIDs, to: destination)
+        var saved: [NoteMetadata] = []
+        for id in plan.notes {
+            if let meta = perform({ try store.update(id) { $0.folderID = destination } }) { saved.append(meta) }
+        }
+        didSave(saved, keepOrder: true)
+        if !plan.folders.isEmpty {
+            let updated = plan.apply(to: folders)
+            perform {
+                try store.saveFolders(updated)
+                folders = updated
+            }
+        }
+        return plan
+    }
+
+    /// Favorites (or unfavorites) several notes, writing only those that change.
+    func setFavorite(_ noteIDs: some Collection<UUID>, to isFavorite: Bool) {
+        let ids = Set(noteIDs)
+        var saved: [NoteMetadata] = []
+        for note in notes where ids.contains(note.id) && note.isFavorite != isFavorite {
+            if let meta = perform({ try store.update(note.id) { $0.isFavorite = isFavorite } }) { saved.append(meta) }
+        }
+        didSave(saved, keepOrder: true)
     }
 
     /// Every tag in use with its note count, by name.
@@ -427,11 +445,15 @@ final class Library {
 
     /// Moves a note to Recently Deleted.
     func delete(_ id: UUID) {
-        perform {
-            try store.trash(id)
-            notes.removeAll { $0.id == id }
-            trash = try store.listTrash()
-        }
+        delete([id])
+    }
+
+    /// Moves notes to Recently Deleted, reading the trash back once.
+    func delete(_ ids: some Collection<UUID>) {
+        var trashed: Set<UUID> = []
+        for id in ids where perform({ try store.trash(id) }) != nil { trashed.insert(id) }
+        notes.removeAll { trashed.contains($0.id) }
+        perform { trash = try store.listTrash() }
     }
 
     func restoreFromTrash(_ id: UUID) {
@@ -453,13 +475,23 @@ final class Library {
     /// Organizing a note (moving, favoriting) doesn't count as editing it, so
     /// those keep the stored edit date.
     func didSave(_ meta: NoteMetadata, keepOrder: Bool = false) {
-        var meta = meta
-        if keepOrder, let old = notes.first(where: { $0.id == meta.id }) {
-            meta.updatedAt = old.updatedAt
+        didSave([meta], keepOrder: keepOrder)
+    }
+
+    /// Several saves at once: the list is rebuilt and sorted once.
+    func didSave(_ metas: [NoteMetadata], keepOrder: Bool = false) {
+        guard !metas.isEmpty else { return }
+        var list = notes
+        for var meta in metas {
+            if let index = list.firstIndex(where: { $0.id == meta.id }) {
+                if keepOrder { meta.updatedAt = list[index].updatedAt }
+                list[index] = meta
+            } else {
+                list.append(meta)
+            }
         }
-        notes.removeAll { $0.id == meta.id }
-        notes.append(meta)
-        notes.sort { $0.updatedAt > $1.updatedAt }
+        list.sort { $0.updatedAt > $1.updatedAt }
+        notes = list
     }
 
     private func defaultTitle() -> String {

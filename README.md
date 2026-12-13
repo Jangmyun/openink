@@ -41,7 +41,9 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
   Apple device through Universal Clipboard.
 - **Photo editing**: crop (non-destructive, can be reset), opacity, a border, rounded corners, and free rotation
   with a handle above the picture (snaps to right angles) — the same on screen, in exports and thumbnails.
-- **Library**: nested folders, favorites, sorting, and search across titles,
+- **Library**: nested folders (breadcrumbs, collapsible sidebar, move a folder by
+  menu or drag), selection mode to move, favorite or delete many notes at once
+  (or drag them onto a folder), favorites, sorting, and search across titles,
   handwriting (Vision, Korean and English) and PDF text.
 - **Math**: typed LaTeX formulas, typeset sharp on the canvas and in PDFs, with a live-preview editor; function graphs, charts, mind maps, flowcharts, sticky notes, and tables that work as small databases (typed columns, sort, filter).
 - **Tabs and side by side**, the way a browser does it: open notes stay as tabs; two notes can share a

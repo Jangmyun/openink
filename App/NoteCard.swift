@@ -6,6 +6,8 @@ struct NoteCard: View {
     let thumbnailURL: URL
     /// Handwriting or PDF text that matched a search, shown under the title.
     var match: Match? = nil
+    /// In selection mode: whether the card is picked (nil outside it).
+    var selected: Bool? = nil
 
     struct Match {
         let text: String
@@ -44,6 +46,14 @@ struct NoteCard: View {
                         .padding(8)
                         .accessibilityLabel("즐겨찾기")
                 }
+            }
+            .overlay {
+                if selected == true {
+                    RoundedRectangle(cornerRadius: 12).strokeBorder(Color.accentColor, lineWidth: 3)
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if let selected { SelectionMark(isSelected: selected) }
             }
 
             VStack(alignment: .leading, spacing: 2) {
