@@ -419,21 +419,22 @@ struct DocumentTextView: UIViewRepresentable {
                 apply(paragraph.info.with(style: .paragraph, indent: 0, checked: false), to: paragraph.range, undoName: nil)
                 return false
             }
-            // The text view's undo of a deletion puts the characters back without their
-            // paragraph style and marks: keep the attributes around it (see `textDidChange`).
-            if range.length > 0, textView.undoManager?.isUndoing == false, textView.undoManager?.isRedoing == false {
+            // The text view's undo and redo put characters back without their paragraph style
+            // and marks (and typing can restyle its whole paragraph): keep the attributes
+            // around the edit (see `textDidChange`); while composing, before its first step only.
+            if textView.undoManager?.isUndoing == false, textView.undoManager?.isRedoing == false, !attributesAfterEdit || textView.markedTextRange == nil {
                 registerUndo(restoring: NSAttributedString(attributedString: textView.attributedText), selection: textView.selectedRange,
                              override: emptyOverride, name: nil)
-                attributesBeforeEdit = true
+                attributesAfterEdit = true
             }
             return true
         }
 
-        /// Set when an edit that deletes text registered the attributes before it; the
-        /// attributes after it are registered once the edit is done. Undo then runs: the
-        /// attributes after (as they were), the text view's own step (the characters), the
-        /// attributes before — and redo the reverse.
-        private var attributesBeforeEdit = false
+        /// Set when the text view is about to edit the text, the attributes before it
+        /// registered; the attributes after it are registered once the edit is done. Undo
+        /// then runs: the attributes after (as they were), the text view's own step (the
+        /// characters), the attributes before — and redo the reverse.
+        private var attributesAfterEdit = false
 
         func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
             if case .textAttachment(let attachment) = textItem.content, let table = attachment as? TableAttachment {
@@ -585,8 +586,8 @@ struct DocumentTextView: UIViewRepresentable {
                 textView.typingAttributes = typing
             }
             sync()
-            if attributesBeforeEdit {
-                attributesBeforeEdit = false
+            if attributesAfterEdit {
+                attributesAfterEdit = false
                 registerUndo(restoring: NSAttributedString(attributedString: textView.attributedText), selection: textView.selectedRange,
                              override: emptyOverride, name: nil)
             }
