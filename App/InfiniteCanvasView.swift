@@ -131,6 +131,9 @@ struct InfiniteCanvasView: UIViewRepresentable {
         if DebugLaunch.ui == "tapeErase" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.debugEraserHover() }
         }
+        if DebugLaunch.ui == "blockTapMenu" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { context.coordinator.debugBlockTapMenu() }
+        }
         if DebugLaunch.ui == "tapeLasso" {
             // Everything on screen selected, for a touch test that drags the box.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugSelectVisible() }
@@ -363,6 +366,57 @@ struct InfiniteCanvasView: UIViewRepresentable {
             tap.delegate = self
             tap.cancelsTouchesInView = false
             container.addGestureRecognizer(tap)
+
+            blockTapGate.consumes = { [weak self, weak container] point in
+                guard let self, let container else { return false }
+                return consumesFingerTap(at: point, in: container)
+            }
+            container.addGestureRecognizer(blockTapGate)
+            DispatchQueue.main.async { [weak self, weak container] in
+                guard let self, let container else { return }
+                gatePencilKitTapMenu(in: container.canvas)
+            }
+        }
+
+        // MARK: PencilKit's repeated-tap menu
+
+        /// Recognizes a finger tap that `tapOutside` acts on (a block, a tape, a
+        /// stamp, ending text editing, …); PencilKit's repeated-tap menu (Select
+        /// All, Insert Space) waits for it to fail, so it never opens over a block
+        /// being opened. On empty canvas it fails as the finger lands.
+        let blockTapGate = BlockTapGate()
+        /// PencilKit recognizers already made to wait for `blockTapGate`.
+        private var gatedPencilKitRecognizers: Set<ObjectIdentifier> = []
+
+        /// PencilKit's repeated-tap recognizers in `view`'s subtree.
+        static func pencilKitTapMenuRecognizers(in view: UIView) -> [UIGestureRecognizer] {
+            (view.gestureRecognizers ?? []).filter { $0.name == "com.apple.PencilKit.progressiveTaps" }
+                + view.subviews.flatMap { pencilKitTapMenuRecognizers(in: $0) }
+        }
+
+        /// Makes PencilKit's repeated-tap recognizers wait for `blockTapGate`.
+        /// PencilKit may add them late (they are looked up again on tool changes).
+        func gatePencilKitTapMenu(in canvas: PKCanvasView) {
+            for recognizer in Self.pencilKitTapMenuRecognizers(in: canvas)
+            where gatedPencilKitRecognizers.insert(ObjectIdentifier(recognizer)).inserted {
+                recognizer.require(toFail: blockTapGate)
+            }
+        }
+
+        /// Whether a finger tap at `point` (in the container) is one `tapOutside`
+        /// acts on; it must match the cases there.
+        func consumesFingerTap(at point: CGPoint, in container: CanvasContainerView) -> Bool {
+            if container.textEditor.editing != nil || container.shapeEditor.isActive || tools.current == .stamp
+                || container.selectionView.selection != nil {
+                return true
+            }
+            let location = canvasLocation(point, in: container)
+            return tapes.contains { $0.contains(location) }
+                || texts.contains { $0.frame.insetBy(dx: -8, dy: -8).contains(location) }
+                || maths.contains { $0.frame.contains(location) }
+                || items.contains { $0.frame.contains(location) }
+                || tables.contains { $0.frame.contains(location) }
+                || image(at: point, in: container) != nil
         }
 
         private func image(at point: CGPoint, in container: CanvasContainerView) -> CanvasImage? {
@@ -846,6 +900,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
                 pencilKitTapMenu = !tape
                 setPencilKitTapMenu(enabled: !tape, in: canvas)
             }
+            gatePencilKitTapMenu(in: canvas)
             if canvas.drawingGestureRecognizer.isEnabled == active { canvas.drawingGestureRecognizer.isEnabled = !active }
         }
 
@@ -1026,6 +1081,41 @@ struct InfiniteCanvasView: UIViewRepresentable {
             if let stamp = items.first(where: \.content.isStamp) { ids.formUnion(erasedMarks(along: [CGPoint(x: stamp.frame.midX, y: stamp.frame.midY)])) }
             container.tapeLayer.markErasing(ids)
             print("[OpenInk] eraser hover \(ids.contains(tape.id) && ids.count == 2 ? "PASS" : "FAIL"): marked \(ids.count) of \(tapes.count) tapes + stamp")
+        }
+
+        /// `-debugUI blockTapMenu`: lists the canvas's gesture recognizers and
+        /// checks that PencilKit's repeated-tap menu waits for `blockTapGate`,
+        /// which claims a finger tap on a sticky note but not on empty canvas.
+        func debugBlockTapMenu() {
+            guard let container else { return }
+            tools.select(.pen)
+            DispatchQueue.main.async { [self] in
+                @MainActor func dump(_ view: UIView, depth: Int) {
+                    for recognizer in view.gestureRecognizers ?? [] {
+                        let types = recognizer.allowedTouchTypes.map(\.intValue)
+                        print("[OpenInk] block tap menu recognizer: \(String(repeating: "  ", count: depth))\(type(of: view)) "
+                              + "\(type(of: recognizer)) name=\(recognizer.name ?? "-") enabled=\(recognizer.isEnabled) touches=\(types)")
+                    }
+                    for sub in view.subviews { dump(sub, depth: depth + 1) }
+                }
+                dump(container, depth: 0)
+                let canvas = container.canvas
+                let menus = Self.pencilKitTapMenuRecognizers(in: canvas)
+                let gated = menus.allSatisfy { gatedPencilKitRecognizers.contains(ObjectIdentifier($0)) }
+                let toScreen: (CGPoint) -> CGPoint = { CGPoint(x: $0.x * canvas.zoomScale - canvas.contentOffset.x,
+                                                               y: $0.y * canvas.zoomScale - canvas.contentOffset.y) }
+                guard let sticky = items.first else { print("[OpenInk] block tap menu FAIL: no sticky note"); return }
+                let onSticky = consumesFingerTap(at: toScreen(CGPoint(x: sticky.frame.midX, y: sticky.frame.midY)), in: container)
+                let empty = toScreen(CGPoint(x: sticky.frame.midX, y: sticky.frame.maxY + 250))
+                let onEmpty = consumesFingerTap(at: empty, in: container)
+                let attached = blockTapGate.view === container && blockTapGate.isEnabled
+                let enabled = menus.allSatisfy(\.isEnabled)
+                let ok = !menus.isEmpty && gated && enabled && attached && onSticky && !onEmpty
+                let hosts = menus.map { "\(type(of: $0)) on \($0.view.map { String(describing: type(of: $0)) } ?? "-")" }
+                print("[OpenInk] block tap menu \(ok ? "PASS" : "FAIL"): \(menus.count) progressiveTaps recognizers "
+                      + "(\(hosts.joined(separator: ", "))), wait for gate \(gated), enabled with pen \(enabled), "
+                      + "gate attached \(attached), tap on sticky claimed \(onSticky), tap on empty canvas claimed \(onEmpty)")
+            }
         }
 
         /// `-debugUI tapeShape`: a wobbly circle and a wobbly line drawn with
@@ -1421,6 +1511,52 @@ final class CanvasContainerView: UIView {
         paperView.paper = paper
         canvas.overrideUserInterfaceStyle = paper.inkStyle
     }
+}
+
+/// Recognizes a one-finger tap where `consumes` says OpenInk acts on it (see
+/// `Coordinator.blockTapGate`); fails at once anywhere else, or when the finger
+/// moves or a second one lands. It never blocks or is blocked by other
+/// recognizers and passes every touch on.
+final class BlockTapGate: UIGestureRecognizer {
+    /// Whether a tap at a point in the recognizer's view is OpenInk's.
+    var consumes: ((CGPoint) -> Bool)?
+    private var start: CGPoint = .zero
+
+    init() {
+        super.init(target: nil, action: nil)
+        name = "io.github.jangmyun.openink.blockTapGate"
+        allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard state == .possible else { return }
+        guard numberOfTouches == 1, touches.count == 1, let touch = touches.first, let view,
+              consumes?(touch.location(in: view)) == true else {
+            state = .failed
+            return
+        }
+        start = touch.location(in: view)
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard state == .possible, let touch = touches.first, let view else { return }
+        let location = touch.location(in: view)
+        if hypot(location.x - start.x, location.y - start.y) > 12 { state = .failed }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if state == .possible { state = .ended }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        if state == .possible { state = .failed }
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 }
 
 struct DrawingReplacement: Equatable {

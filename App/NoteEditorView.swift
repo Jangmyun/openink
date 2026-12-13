@@ -396,7 +396,7 @@ private struct NoteEditorContent: View {
             }
         }
         #endif
-        if DebugLaunch.ui == "sticky" {
+        if DebugLaunch.ui == "sticky" || DebugLaunch.ui == "blockTapMenu" {
             try? await Task.sleep(for: .milliseconds(1200))
             let center = tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000)
             for (i, text) in ["시험 범위\n3장–5장", "과제 금요일까지", "질문: 고유벡터?"].enumerated() {
