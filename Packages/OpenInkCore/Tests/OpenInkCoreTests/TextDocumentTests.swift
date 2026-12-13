@@ -170,4 +170,23 @@ import Testing
         }
         #expect(texts == ["a remote", "a local", "b"])
     }
+
+    @Test func sketchStripsRoundTripAndClampHeight() throws {
+        var note = sample()
+        let stroke = InkStroke(tool: .pen, color: "#000000FF", width: 2,
+                               points: [InkPoint(location: Point(x: 10, y: 20)), InkPoint(location: Point(x: 30, y: 40))])
+        let sketch = DocumentItem(content: .sketch(SketchContent(height: 300, ink: InkContent(strokes: [stroke]))))
+        note.setDocument(Array(note.documentItems.prefix(2)) + [sketch] + note.documentItems.dropFirst(2))
+        let decoded = try JSONDecoder().decode(Note.self, from: JSONEncoder().encode(note))
+        #expect(decoded == note)
+        #expect(decoded.documentItems[2].id == sketch.id)
+        #expect(decoded.documentSketches.first?.ink.strokes.count == 1)
+        #expect(decoded.formatVersion == 9)
+        #expect(SketchContent(height: 5).height == SketchContent.heightRange.lowerBound)
+        let defaults = try JSONDecoder().decode(SketchContent.self, from: Data("{}".utf8))
+        #expect(defaults.height == SketchContent.defaultHeight && defaults.ink.strokes.isEmpty)
+        // The editor dropping a sketch removes it.
+        note.setDocument(note.documentItems.filter { $0.id != sketch.id })
+        #expect(note[sketch.id] == nil)
+    }
 }

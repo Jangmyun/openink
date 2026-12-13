@@ -85,6 +85,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
     case stamp(StampContent)
     /// A paragraph of a text document (0033, proposed).
     case textBlock(TextBlockContent)
+    /// A sketch strip of a text document (0033, proposed).
+    case sketch(SketchContent)
     /// A block kind from a newer version, kept as it was read.
     case unknown(kind: String, payload: JSONValue)
 
@@ -133,6 +135,8 @@ public enum BlockContent: Codable, Hashable, Sendable {
             self = .tape(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(TapeContent.self, forKey: ._0))
         case "stamp":
             self = .stamp(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(StampContent.self, forKey: ._0))
+        case "sketch":
+            self = .sketch(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(SketchContent.self, forKey: ._0))
         case "textBlock":
             self = .textBlock(try outer.nestedContainer(keyedBy: Fields.self, forKey: key).decode(TextBlockContent.self, forKey: ._0))
         case "textBox":
@@ -193,6 +197,9 @@ public enum BlockContent: Codable, Hashable, Sendable {
         case .stamp(let stamp):
             var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("stamp"))
             try c.encode(stamp, forKey: ._0)
+        case .sketch(let sketch):
+            var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("sketch"))
+            try c.encode(sketch, forKey: ._0)
         case .textBlock(let text):
             var c = outer.nestedContainer(keyedBy: Fields.self, forKey: Key("textBlock"))
             try c.encode(text, forKey: ._0)

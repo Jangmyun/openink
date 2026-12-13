@@ -158,7 +158,10 @@ extension Note {
         let wanted = Set(items.map(\.id))
         for child in root.children {
             guard let block = blocks[child], !wanted.contains(child) else { continue }
-            if case .textBlock = block.content { try? remove(child) }
+            switch block.content {
+            case .textBlock, .sketch: try? remove(child)
+            default: break
+            }
         }
         let kept = root.children.filter { !wanted.contains($0) }
         for item in items {
@@ -170,6 +173,11 @@ extension Note {
         }
         blocks[rootID]?.children = items.map(\.id) + kept
         return blocks != before
+    }
+
+    /// The document's sketch strips, in order.
+    public var documentSketches: [SketchContent] {
+        documentItems.compactMap { if case .sketch(let sketch) = $0.content { sketch } else { nil } }
     }
 
     /// The document as plain text, one line per paragraph (for search and export).

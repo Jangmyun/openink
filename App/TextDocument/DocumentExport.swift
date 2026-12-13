@@ -11,10 +11,12 @@ enum DocumentRender {
     /// A4 in points, with 56 pt margins.
     static let pageSize = CGSize(width: 595.28, height: 841.89)
     static let margin: CGFloat = 56
+    /// The strip width sketches are exported at (ink outside it is cut off).
+    static let sketchReferenceWidth: CGFloat = 768
 
     /// The document as attributed text for printing: an optional title, then the
     /// paragraphs with their list markers typed out ("•\t…").
-    static func printableText(_ note: Note, title: Bool) -> NSAttributedString {
+    static func printableText(_ note: Note, title: Bool, column: CGFloat) -> NSAttributedString {
         let text = NSMutableAttributedString(attributedString: DocumentText.attributedText(note.documentItems))
         let paragraphs = DocumentText.paragraphs(of: text, typing: nil)
         let markers = DocumentText.markers(paragraphs.map(\.info))
@@ -38,6 +40,16 @@ enum DocumentRender {
             text.insert(NSAttributedString(string: note.title + "\n", attributes: DocumentText.attributes(heading, marks: [], link: nil)), at: 0)
         }
         text.removeAttribute(.openInkParagraph, range: NSRange(location: 0, length: text.length))
+        // Sketch strips as pictures, drawn at the editor's reference width and scaled to the column.
+        var strips: [(NSRange, SketchAttachment)] = []
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            if let strip = value as? SketchAttachment { strips.append((range, strip)) }
+        }
+        for (range, strip) in strips {
+            let picture = NSTextAttachment(image: strip.image(width: sketchReferenceWidth))
+            picture.bounds = CGRect(x: 0, y: 0, width: column, height: strip.sketch.height * column / sketchReferenceWidth)
+            text.addAttribute(.attachment, value: picture, range: range)
+        }
         return text
     }
 
@@ -62,7 +74,7 @@ enum DocumentRender {
     static func pdf(_ note: Note) -> (data: Data, pages: Int) {
         var result = (Data(), 0)
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            let text = printableText(note, title: true)
+            let text = printableText(note, title: true, column: pageSize.width - margin * 2)
             let area = CGSize(width: pageSize.width - margin * 2, height: pageSize.height - margin * 2)
             let (layout, containers, storage) = paginate(text, size: area, maxPages: 2000)
             let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: pageSize))
@@ -86,7 +98,7 @@ enum DocumentRender {
         trimmed.setDocument(Array(note.documentItems.prefix(30)))
         var data = Data()
         UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            let text = printableText(trimmed, title: false)
+            let text = printableText(trimmed, title: false, column: 600 - 64)
             // A page column 600 pt wide, shown at the card's 400 pt width.
             let scale = Thumbnail.size.width / 600
             let area = CGSize(width: 600 - 64, height: Thumbnail.size.height / scale - 48)

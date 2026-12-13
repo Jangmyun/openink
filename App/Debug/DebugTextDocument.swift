@@ -1,5 +1,6 @@
 #if DEBUG
 import OpenInkCore
+import PencilKit
 import UIKit
 
 /// `-sampleLibrary -debugUI textDocument` (0033 spike): makes a text document,
@@ -45,6 +46,40 @@ enum DebugTextDocument {
         await pause()
         let redone = boldRuns()
 
+        // A sketch strip after the second paragraph, drawn on through its canvas.
+        textView.selectedRange = NSRange(location: (textView.text as NSString).range(of: "오늘 안건").location, length: 0)
+        coordinator.insertSketch(height: 200)
+        await pause()
+        textView.layoutIfNeeded()
+        await pause()
+        var strip: SketchAttachment?
+        textView.textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textView.textStorage.length)) { value, _, _ in
+            if let value = value as? SketchAttachment { strip = value }
+        }
+        // The canvas appears once TextKit lays the strip out on screen.
+        for _ in 0..<10 where strip?.canvas == nil {
+            textView.scrollRangeToVisible(NSRange(location: 0, length: 1))
+            textView.setNeedsLayout()
+            coordinator.layoutSketches()
+            textView.layoutIfNeeded()
+            await pause()
+        }
+        let canvasLoaded = strip?.canvas != nil
+        print("[OpenInk] text document sketch: strip \(strip != nil), canvas \(canvasLoaded), items \(model.note.documentItems.map { item -> String in if case .sketch = item.content { "sketch" } else { "text" } })")
+        let points = (0..<20).map { i in
+            PKStrokePoint(location: CGPoint(x: 40 + Double(i) * 10, y: 60 + Double(i % 5) * 8), timeOffset: Double(i) * 0.01,
+                          size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        let stroke = PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        if let canvas = strip?.canvas {
+            canvas.drawing = PKDrawing(strokes: [stroke])
+            if strip?.sketch.ink.strokes.isEmpty == true { canvas.delegate?.canvasViewDrawingDidChange?(canvas) }
+        }
+        await pause()
+        let sketchItem = model.note.documentItems.count > 2 ? model.note.documentItems[2] : nil
+        var sketchOK = false
+        if case .sketch(let sketch)? = sketchItem?.content { sketchOK = sketch.height == 200 && sketch.ink.strokes.count == 1 }
+
         let expected: [(TextStyle, String)] = [(.heading1, "회의록"), (.paragraph, "오늘 안건"), (.bullet, "첫째"), (.bullet, "둘째"),
                                                (.numbered, "하나"), (.checklist, "할 일"), (.quote, "인용"), (.code, "let x = 1")]
         let blocks = model.note.documentItems.compactMap { item -> TextBlockContent? in
@@ -59,7 +94,9 @@ enum DebugTextDocument {
         let store = library.store
         let id = model.note.id
         let loaded = try? store.load(id)
-        let reloaded = loaded?.documentItems == model.note.documentItems
+        // Ink points are stored as Float32 (0019): compare with the note as it encodes.
+        let encoded = (try? JSONEncoder().encode(model.note)).flatMap { try? JSONDecoder().decode(Note.self, from: $0) }
+        let reloaded = loaded?.documentItems == encoded?.documentItems
         let format = loaded?.formatVersion ?? -1
         let meta = library.notes.first { $0.id == id }
         let searchable = meta?.recognizedText?.contains("안건") == true
@@ -68,11 +105,11 @@ enum DebugTextDocument {
         var refused = false
         do { _ = try older.load(id) } catch NoteError.newerFormat(let version) { refused = version == 9 } catch {}
 
-        let ok = stylesOK && checked && bolded == 1 && undone == 0 && redone == 1 && reloaded && format == 9
+        let ok = stylesOK && sketchOK && canvasLoaded && checked && bolded == 1 && undone == 0 && redone == 1 && reloaded && format == 9
             && meta?.formatVersion == 9 && searchable && refused
         print("[OpenInk] text document \(ok ? "PASS" : "FAIL"): styles \(got.map { "\($0.0.rawValue):\($0.1)" }), checked \(checked), "
               + "bold \(bolded)/undo \(undone)/redo \(redone), reloaded \(reloaded), format \(format) meta \(meta?.formatVersion ?? -1), "
-              + "searchable \(searchable), refused by format-7 reader \(refused)")
+              + "searchable \(searchable), refused by format-7 reader \(refused), sketch \(sketchOK) canvas \(canvasLoaded)")
         // Thumbnail and exports.
         let thumbURL = store.thumbnailURL(for: id)
         let thumb = (try? Data(contentsOf: thumbURL)).flatMap(UIImage.init(data:))
@@ -85,7 +122,7 @@ enum DebugTextDocument {
         })
         let longPDF = DocumentRender.pdf(long)
         let markdown = model.note.documentMarkdown, plain = model.note.documentPlainText
-        let exportOK = thumb != nil && pdf.pages == 1 && pdfDocument?.numberOfPages == 1 && pdf.data.starts(with: Data("%PDF".utf8))
+        let exportOK = thumb != nil && pdf.pages >= 1 && pdfDocument?.numberOfPages == pdf.pages && pdf.data.starts(with: Data("%PDF".utf8))
             && longPDF.pages >= 4 && CGPDFDocument(CGDataProvider(data: longPDF.data as CFData)!)?.numberOfPages == longPDF.pages
             && markdown.contains("- [x] 할 일") && plain.contains("☑ 할 일")
         print("[OpenInk] text document export \(exportOK ? "PASS" : "FAIL"): thumbnail \(thumb.map { "\($0.size.width)x\($0.size.height)" } ?? "none"), "

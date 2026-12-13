@@ -143,13 +143,27 @@ enum DocumentText {
     /// The text blocks as attributed text, one paragraph per block.
     static func attributedText(_ items: [DocumentItem]) -> NSAttributedString {
         let text = NSMutableAttributedString()
-        let blocks = items.compactMap { item -> (BlockID, TextBlockContent)? in
-            if case .textBlock(let block) = item.content { (item.id, block) } else { nil }
+        let blocks = items.filter {
+            switch $0.content {
+            case .textBlock, .sketch: true
+            default: false
+            }
         }
-        for (index, (id, block)) in blocks.enumerated() {
-            let info = ParagraphInfo(id: id, style: block.style, indent: block.indent, checked: block.checked)
-            for run in block.runs {
-                text.append(NSAttributedString(string: run.text, attributes: attributes(info, marks: run.marks, link: run.link)))
+        for (index, item) in blocks.enumerated() {
+            let info: ParagraphInfo
+            switch item.content {
+            case .textBlock(let block):
+                info = ParagraphInfo(id: item.id, style: block.style, indent: block.indent, checked: block.checked)
+                for run in block.runs {
+                    text.append(NSAttributedString(string: run.text, attributes: attributes(info, marks: run.marks, link: run.link)))
+                }
+            case .sketch(let sketch):
+                info = ParagraphInfo(id: item.id)
+                let strip = NSMutableAttributedString(attachment: SketchAttachment(blockID: item.id, sketch: sketch))
+                strip.addAttributes(attributes(info, marks: [], link: nil), range: NSRange(location: 0, length: strip.length))
+                text.append(strip)
+            default:
+                continue
             }
             if index < blocks.count - 1 {
                 text.append(NSAttributedString(string: "\n", attributes: attributes(info, marks: [], link: nil)))
@@ -199,16 +213,27 @@ enum DocumentText {
     /// The text view's content as document items.
     static func items(of text: NSAttributedString, typing: ParagraphInfo?,
                       override: (location: Int, info: ParagraphInfo)? = nil) -> [DocumentItem] {
-        paragraphs(of: text, typing: typing, override: override).map { paragraph in
+        paragraphs(of: text, typing: typing, override: override).flatMap { paragraph -> [DocumentItem] in
+            // Sketch strips become their own blocks; text typed beside one stays a paragraph after it.
+            var sketches: [DocumentItem] = []
             var runs: [TextRun] = []
             if paragraph.range.length > 0 {
                 text.enumerateAttributes(in: paragraph.range) { attributes, range, _ in
+                    if let strip = attributes[.attachment] as? SketchAttachment {
+                        sketches.append(DocumentItem(id: strip.blockID, content: .sketch(strip.sketch)))
+                        return
+                    }
                     let link = (attributes[.link] as? URL)?.absoluteString ?? attributes[.link] as? String
-                    runs.append(TextRun(text.attributedSubstring(from: range).string, marks: marks(in: attributes), link: link))
+                    let string = text.attributedSubstring(from: range).string.replacingOccurrences(of: "\u{FFFC}", with: "")
+                    runs.append(TextRun(string, marks: marks(in: attributes), link: link))
                 }
             }
             let info = paragraph.info
-            return DocumentItem(id: info.id, content: .textBlock(TextBlockContent(info.style, runs: runs, indent: info.indent, checked: info.checked)))
+            let paragraphItem = DocumentItem(id: info.id, content: .textBlock(TextBlockContent(info.style, runs: runs, indent: info.indent, checked: info.checked)))
+            if sketches.isEmpty { return [paragraphItem] }
+            let rest = TextBlockContent(info.style, runs: runs, indent: info.indent, checked: info.checked)
+            let restID = sketches.contains { $0.id == info.id } ? BlockID() : info.id
+            return sketches + (rest.text.isEmpty ? [] : [DocumentItem(id: restID, content: .textBlock(rest))])
         }
     }
 }
@@ -239,6 +264,7 @@ struct DocumentTextView: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {
         if context.coordinator.loadedRevision != model.revision { context.coordinator.load() }
+        Task { @MainActor [coordinator = context.coordinator] in coordinator.layoutSketches() }
     }
 
     @MainActor
@@ -259,6 +285,8 @@ struct DocumentTextView: UIViewRepresentable {
             let text = NSMutableAttributedString(attributedString: DocumentText.attributedText(items))
             DocumentText.stampMarkers(text, DocumentText.paragraphs(of: text, typing: nil))
             textView.attributedText = text
+            watchSketches()
+            Task { @MainActor [weak self] in self?.layoutSketches() }
             let lastInfo = items.last.map { item -> ParagraphInfo in
                 if case .textBlock(let block) = item.content {
                     return ParagraphInfo(id: item.id, style: block.style, indent: block.indent, checked: block.checked)
@@ -359,6 +387,41 @@ struct DocumentTextView: UIViewRepresentable {
             sync()
         }
 
+        /// Saves a sketch's ink when it is drawn on.
+        private func watchSketches() {
+            guard let storage = textView?.textStorage else { return }
+            storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+                (value as? SketchAttachment)?.onChange = { [weak self] _ in self?.sync() }
+            }
+        }
+
+        /// Inserts an empty sketch strip after the paragraph holding the cursor, with an
+        /// empty paragraph after it when it ends the document.
+        func insertSketch(height: Double = SketchContent.defaultHeight) {
+            guard let textView, let paragraph = currentParagraph() else { return }
+            let storage = textView.textStorage
+            let id = BlockID()
+            let info = ParagraphInfo(id: id)
+            let strip = NSMutableAttributedString(string: "\n", attributes: DocumentText.attributes(paragraph.info, marks: [], link: nil))
+            let attachment = SketchAttachment(blockID: id, sketch: SketchContent(height: height))
+            attachment.onChange = { [weak self] _ in self?.sync() }
+            let picture = NSMutableAttributedString(attachment: attachment)
+            picture.addAttributes(DocumentText.attributes(info, marks: [], link: nil), range: NSRange(location: 0, length: picture.length))
+            strip.append(picture)
+            let end = NSMaxRange(paragraph.range)
+            let atEnd = end >= storage.length
+            if atEnd {
+                let after = ParagraphInfo()
+                strip.append(NSAttributedString(string: "\n", attributes: DocumentText.attributes(info, marks: [], link: nil)))
+                emptyOverride = (end + strip.length, after)
+            }
+            perform(undoName: String(localized: "스케치")) {
+                storage.insert(strip, at: end)
+                textView.selectedRange = NSRange(location: min(end + strip.length + (atEnd ? 0 : 1), storage.length), length: 0)
+            }
+            sync()
+        }
+
         /// Refreshes list markers and hands the paragraphs to the model.
         private func sync() {
             guard let textView else { return }
@@ -367,18 +430,22 @@ struct DocumentTextView: UIViewRepresentable {
             DocumentText.stampMarkers(storage, DocumentText.paragraphs(of: storage, typing: typingInfo, override: emptyOverride))
             storage.endEditing()
             model.update(DocumentText.items(of: textView.attributedText, typing: typingInfo, override: emptyOverride))
+            // Canvases follow their strips once the text view has laid out the change.
+            Task { @MainActor [weak self] in self?.layoutSketches() }
         }
 
         /// Sets a paragraph's info and its attributes, keeping each run's marks.
         private func restyle(_ range: NSRange, info: ParagraphInfo) {
             guard let storage = textView?.textStorage, range.length > 0 else { return }
-            var runs: [(NSRange, Set<TextMark>, String?)] = []
+            var runs: [(NSRange, Set<TextMark>, String?, NSTextAttachment?)] = []
             storage.enumerateAttributes(in: range) { attributes, range, _ in
                 let link = (attributes[.link] as? URL)?.absoluteString
-                runs.append((range, DocumentText.marks(in: attributes), link))
+                runs.append((range, DocumentText.marks(in: attributes), link, attributes[.attachment] as? NSTextAttachment))
             }
-            for (range, marks, link) in runs {
-                storage.setAttributes(DocumentText.attributes(info, marks: marks, link: link), range: range)
+            for (range, marks, link, attachment) in runs {
+                var attributes = DocumentText.attributes(info, marks: marks, link: link)
+                attributes[.attachment] = attachment       // a sketch strip stays one
+                storage.setAttributes(attributes, range: range)
             }
         }
 
@@ -556,6 +623,7 @@ struct TextDocumentEditorView: View {
                         Button("취소선", systemImage: "strikethrough") { coordinator?.toggle(.strike) }
                     }
                     Section {
+                        Button("스케치 추가", systemImage: "scribble") { coordinator?.insertSketch() }
                         Button("체크 표시", systemImage: "checkmark.square") { coordinator?.toggleChecked() }
                         Button("들여쓰기", systemImage: "increase.indent") { coordinator?.indent(by: 1) }
                         Button("내어쓰기", systemImage: "decrease.indent") { coordinator?.indent(by: -1) }
@@ -596,7 +664,12 @@ struct TextDocumentEditorView: View {
 final class ListMarkerLayout: NSObject, NSTextLayoutManagerDelegate {
     func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: NSTextLocation,
                            in textElement: NSTextElement) -> NSTextLayoutFragment {
-        ListMarkerFragment(textElement: textElement, range: textElement.elementRange)
+        // A sketch strip's paragraph keeps the plain fragment, which hosts attachment views.
+        if let paragraph = textElement as? NSTextParagraph, paragraph.attributedString.length > 0,
+           paragraph.attributedString.attribute(.attachment, at: 0, effectiveRange: nil) is SketchAttachment {
+            return NSTextLayoutFragment(textElement: textElement, range: textElement.elementRange)
+        }
+        return ListMarkerFragment(textElement: textElement, range: textElement.elementRange)
     }
 }
 

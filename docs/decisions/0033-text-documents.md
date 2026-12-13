@@ -140,6 +140,16 @@ takes 8, the other 9. The spike reads every format up to 9, so on its own it wou
 note (format 8) without knowing its recordings; when the branches meet, `formatVersion` must
 return the highest rule of both and the reader must know both features before reading 9.
 
+### What the spike learned (2026-12-13)
+
+- `NSTextList` in the paragraph style makes `UITextView` insert marker characters on Return, which
+  breaks the paragraph ↔ block mapping. The spike draws list markers itself in a layout fragment.
+- An empty paragraph has no characters to hold its id and style; the editor keeps them aside until
+  text is typed.
+- A TextKit 2 attachment view provider for sketch strips was created but never loaded its view in
+  `UITextView` on iPadOS 26. The spike's strip is an attachment that reserves the area, and the
+  editor lays a `PKCanvasView` over it after each layout; ink is stored relative to the strip.
+
 ## Consequences if accepted
 
 - A third editor next to the canvas; `NoteDocument` branches on `kind == .document` rather than
