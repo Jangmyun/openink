@@ -373,6 +373,7 @@ private struct NoteEditorContent: View {
             }
         }
         #if DEBUG
+        if DebugLaunch.fuzzAudio != nil { DebugFuzzAudio.editor = (document, audio, tools) }
         if DebugLaunch.ui == "exportCompare" {
             await DebugExportCompare.run(document: document, tools: tools)
         }
@@ -1035,6 +1036,9 @@ private struct NoteEditorContent: View {
             audio.recorder.stop()
             audio.close()
             document.close()
+            #if DEBUG
+            if DebugFuzzAudio.editor?.document === document { DebugFuzzAudio.editor = nil }
+            #endif
             // The note counts as open until its last save is on disk, so an editor
             // opening it next (another tab, pane or window) reads what was written.
             let id = document.note.id

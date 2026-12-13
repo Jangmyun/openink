@@ -36,6 +36,12 @@ enum DebugLaunch {
     /// Adds a sample note with this many handwriting-like strokes and
     /// measures opening and panning it (with `-sampleLibrary`).
     static let stress = value(for: "debugStress").flatMap(Int.init)
+    /// `-debugFuzzAudio <seed> <steps>` (with `-sampleLibrary`): random recording, playback and note operations.
+    static let fuzzAudio: (seed: UInt64, steps: Int)? = {
+        guard let index = arguments.firstIndex(of: "-debugFuzzAudio"), index + 2 < arguments.count,
+              let seed = UInt64(arguments[index + 1]), let steps = Int(arguments[index + 2]) else { return nil }
+        return (seed, steps)
+    }()
     /// Lays the app out in a smaller window, "WIDTHxHEIGHT" in points (e.g.
     /// `834x1194`, an 11-inch iPad upright), to check layouts of other iPads.
     static let windowSize: CGSize? = value(for: "debugWindowSize").flatMap { text in

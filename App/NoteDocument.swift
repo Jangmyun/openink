@@ -973,6 +973,8 @@ final class NoteDocument {
     #if DEBUG
     /// Makes this many next saves fail (debug checks).
     @ObservationIgnored var debugFailSaves = 0
+    /// Unsaved changes (debug checks).
+    var isDirtyForChecks: Bool { isDirty }
     #endif
 
     /// Waits for the saves started so far, then whether the note on disk lists recording `id`.

@@ -266,6 +266,11 @@ struct LibraryView: View {
         if DebugLaunch.ui == "newPageNote" { showsNewPageNote = true }
         #if DEBUG
         await runLibraryDebugUI()
+        if DebugLaunch.fuzzAudio != nil {
+            DebugFuzzAudio.openNote = { open($0) }
+            DebugFuzzAudio.closeNotes = { showsNotes = false }
+            Task { await DebugFuzzAudio.run(library) }
+        }
         if DebugLaunch.ui == "importImages" {
             // Three generated images, imported as one note.
             let urls = DebugImport.sampleImages()

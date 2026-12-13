@@ -158,6 +158,23 @@ final class AudioRecorder {
         wasInterrupted = true
     }
 
+    #if DEBUG
+    /// Forgets the part being written as if the app had been terminated:
+    /// it stays pending, nothing is added (debug checks).
+    func debugAbandon() -> PendingRecording? {
+        guard let part, let sink else { return nil }
+        sink.stop()
+        self.sink = nil
+        self.part = nil
+        PendingRecordings.recording.remove(part.id)
+        ticker?.cancel()
+        ticker = nil
+        state = .idle
+        wasInterrupted = false
+        return part
+    }
+    #endif
+
     private static func microphoneAllowed() async -> Bool {
         switch AVAudioApplication.shared.recordPermission {
         case .granted: return true
