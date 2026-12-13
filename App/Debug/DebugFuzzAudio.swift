@@ -201,6 +201,8 @@ enum DebugFuzzAudio {
 
         /// Waits for encodes and saves in flight.
         func waitIdle() async {
+            // Let tasks started by the last step (a part's encode) begin.
+            try? await Task.sleep(for: .milliseconds(100))
             for _ in 0..<100 where !PendingRecordings.claimed.isEmpty {
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -281,6 +283,8 @@ enum DebugFuzzAudio {
                 } else if recorder.state == .idle {
                     let parts = PendingRecordings.all().count
                     recorder.startSession()
+                    sessionParts = []
+                    lastElapsed = 0
                     if recorder.state != .idle || PendingRecordings.all().count != parts { fail("started with low space") }
                 }
                 free = 2_000_000_000
@@ -555,7 +559,9 @@ enum DebugFuzzAudio {
                 // With the note open and nothing in flight, no part of it waits unlisted.
                 for part in PendingRecordings.all() where part.noteID == noteID && part.id != recorder.currentPartID
                     && !PendingRecordings.claimed.contains(part.id) && !ids.contains(part.id) && !deleted.contains(part.id) {
-                    fail("part \(part.id.uuidString.prefix(8)) left pending while the note is open")
+                    let caf = (try? PendingRecordings.readLayout(PendingRecordings.audioURL(part.id))).map { Double($0.frames) / $0.rate } ?? -1
+                    fail("part \(part.id.uuidString.prefix(8)) left pending while the note is open (attached \(part.attachedAt != nil), caf \(caf) s, "
+                         + "sink \(sinks[part.id]?.currentTime ?? -1), problem \(recorder.problem ?? "-"))")
                 }
                 for id in remoteAdded.keys where !deleted.contains(id) && !ids.contains(id) { fail("remote recording \(id.uuidString.prefix(8)) lost") }
                 // Save → reload.
