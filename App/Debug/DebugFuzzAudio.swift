@@ -225,6 +225,9 @@ enum DebugFuzzAudio {
                 deleted.subtract(e.document.recordings.map(\.id))
                 closeMayLoseEdits = false
             }
+            if verbose {
+                print("[OpenInk] fuzz pending at reopen: \(PendingRecordings.all().filter { $0.noteID == noteID }.map { "\($0.id.uuidString.prefix(8)) att \($0.attachedAt != nil)" })")
+            }
             if ProcessInfo.processInfo.arguments.contains("-debugFuzzVerbose"), let e = editor {
                 let disk = try? store.load(noteID)
                 print("[OpenInk] fuzz reopen step \(step): disk text \(disk?.transcriptText ?? "-") recs \(disk?.recordings.map { "\($0.id.uuidString.prefix(4)):\($0.transcriptFile != nil)" } ?? []) | doc text \(e.document.note.transcriptText ?? "-") dirty \(e.document.isDirtyForChecks) recs \(e.document.recordings.map { "\($0.id.uuidString.prefix(4)):\($0.transcriptFile != nil)" })")
@@ -517,6 +520,10 @@ enum DebugFuzzAudio {
             e.audio.showsPanel = true
             e.document.deleteRecording(id)
             deleted.insert(id)
+            if verbose {
+                let p = PendingRecordings.all().first { $0.id == id }
+                print("[OpenInk] fuzz delete \(id.uuidString.prefix(8)) pending \(p != nil) attached \(p?.attachedAt != nil) claimed \(PendingRecordings.claimed.contains(id)) sink \(sinks[id] != nil) remote \(remoteAdded[id] != nil)")
+            }
         }
 
         /// The app is terminated mid-recording: the part's CAF is left unclosed, and the editor
