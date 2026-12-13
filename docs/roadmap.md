@@ -57,6 +57,8 @@ Gate: writing latency validated in a beta
 ### Organizing and search
 - ✅ Library (thumbnail grid, rename, duplicate, delete, Recently Deleted)
 - ✅ Nested folders, favorites, title search, sorting
+- ✅ Select many notes and folders to move, favorite or delete; move folders into folders; breadcrumbs
+- ✅ Folder colors and icons (SF Symbols or emoji) ([0029](decisions/0029-folder-colors-and-icons.md))
 - ✅ Tags
 - ✅ Handwriting search (Vision recognition, Korean and English)
 - ✅ PDF text search
