@@ -122,10 +122,13 @@ final class AudioRecorder {
     /// Starts recording without asking for the microphone (the sink decides).
     func startSession() {
         guard state == .idle else { return }
+        // A refused start (no room, no microphone) leaves the last session's time shown.
+        let previous = (recordedBefore, elapsed, wasInterrupted)
         recordedBefore = 0
         elapsed = 0
         wasInterrupted = false
         beginPart()
+        if state == .idle { (recordedBefore, elapsed, wasInterrupted) = previous }
     }
 
     func pause() {

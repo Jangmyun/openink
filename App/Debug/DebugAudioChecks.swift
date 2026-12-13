@@ -324,8 +324,15 @@ extension DebugAudio {
         if !started || !stopped { problems.append("started \(started) stopped \(stopped)") }
         if kept < 1.4 || kept > 3 { problems.append("kept \(f(kept)) s") }
         if pending() != 0 { problems.append("\(pending()) left pending") }
+        // A refused start after that session leaves its time shown.
         audio.recorder.problem = nil
-        print("[OpenInk] audio low space \(problems.isEmpty ? "PASS" : "FAIL"): refused at start \(refused), stopped while recording \(stopped), kept \(f(kept)) s"
+        let shown = audio.recorder.elapsed
+        audio.recorder.startSession()
+        let keptTime = audio.recorder.state == .idle && audio.recorder.problem != nil && audio.recorder.elapsed == shown && shown > 1
+        if !keptTime { problems.append("refused start: elapsed \(f(shown)) → \(f(audio.recorder.elapsed))") }
+        audio.recorder.freeSpace = { 2_000_000_000 }
+        audio.recorder.problem = nil
+        print("[OpenInk] audio low space \(problems.isEmpty ? "PASS" : "FAIL"): refused at start \(refused), stopped while recording \(stopped), kept \(f(kept)) s, refused start keeps time \(keptTime)"
               + (problems.isEmpty ? "" : " — " + problems.joined(separator: "; ")))
     }
 
