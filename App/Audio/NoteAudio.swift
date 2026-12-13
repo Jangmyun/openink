@@ -137,6 +137,13 @@ final class NoteAudio {
         // A part attached in the background that this note already lists is left for the launch sweep to clear.
         for pending in PendingRecordings.all() where pending.noteID == id && pending.id != recorder.currentPartID
             && !(pending.attachedAt != nil && listed.contains(pending.id)) {
+            // The editor that just closed on this note may still be encoding it
+            // (it then leaves it pending): wait for it to let go.
+            while PendingRecordings.claimed.contains(pending.id), !isClosing, document?.note.id == id {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            // It may have been saved and let go meanwhile.
+            guard FileManager.default.fileExists(atPath: PendingRecordings.audioURL(pending.id).path(percentEncoded: false)) else { continue }
             if let recording = await add(pending, transcribe: false) { recovered.append(recording) }
         }
         return recovered
