@@ -134,9 +134,14 @@ final class NoteAudio {
         guard let id = document?.note.id else { return [] }
         var recovered: [Recording] = []
         let listed = Set(recordings.map(\.id))
-        // A part attached in the background that this note already lists is left for the launch sweep to clear.
-        for pending in PendingRecordings.all() where pending.noteID == id && pending.id != recorder.currentPartID
-            && !(pending.attachedAt != nil && listed.contains(pending.id)) {
+        for pending in PendingRecordings.all() where pending.noteID == id && pending.id != recorder.currentPartID {
+            // A part kept after it was attached (by the launch sweep, or after a save that
+            // wasn't confirmed) that the note on disk lists is safe in the note now: it goes.
+            // Kept, it would add the recording back if another device deletes it later.
+            if pending.attachedAt != nil, listed.contains(pending.id) {
+                if let document, await document.savedNoteLists(pending.id) { PendingRecordings.remove(pending.id) }
+                continue
+            }
             // The editor that just closed on this note may still be encoding it
             // (it then leaves it pending): wait for it to let go.
             while PendingRecordings.claimed.contains(pending.id), !isClosing, document?.note.id == id {

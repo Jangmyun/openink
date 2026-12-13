@@ -1064,17 +1064,23 @@ final class NoteDocument {
         pendingRecognition?.cancel()
         pendingRecognition = nil
         saveNow()
-        if !removedRecordings.isEmpty {
+        // Parts kept after their save wasn't confirmed (marked attached) that the
+        // saved note now lists are safe in it: they go, so a later deletion (also
+        // on another device) isn't undone by adding them back.
+        let kept = PendingRecordings.all().filter { $0.noteID == note.id && $0.attachedAt != nil && !PendingRecordings.claimed.contains($0.id) }.map(\.id)
+        if !removedRecordings.isEmpty || !kept.isEmpty {
             // Deleted recordings' files go once the note on disk no longer lists
             // them: if this last save fails, the recording stays with its audio.
             let previous = lastWrite, store = store, id = note.id
             lastWrite = Task {
                 await previous?.value
-                await Task.detached(priority: .utility) {
-                    guard let saved = try? store.load(id) else { return }
+                let confirmed = await Task.detached(priority: .utility) { () -> [UUID] in
+                    guard let saved = try? store.load(id) else { return [] }
                     let listed = Set(saved.recordingFiles)
                     for file in removedRecordings where !listed.contains(file) { store.removeAttachment(file, of: id) }
+                    return kept.filter { part in saved.recordings.contains { $0.id == part } }
                 }.value
+                for part in confirmed where !PendingRecordings.claimed.contains(part) { PendingRecordings.remove(part) }
             }
         }
         guard recognitionIsStale else { return }
