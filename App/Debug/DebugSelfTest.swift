@@ -210,6 +210,7 @@ enum DebugSelfTest {
         await runSyncMerge()
         await runHandwritingPages()
         runPencilTexture()
+        runTurnedInk()
         await runPages()
         await runImages()
         await runPageUndo()
@@ -820,6 +821,30 @@ enum DebugSelfTest {
         } catch {
             print("[OpenInk] selftest pencil texture FAIL: \(error)")
         }
+    }
+
+    /// A marker or fountain pen stroke turned with the lasso keeps the slant
+    /// of its nib when saved: ink is stored with the turn applied to its
+    /// points, and the nib (azimuth) has to turn with them.
+    private static func runTurnedInk() {
+        var worst = 0.0
+        for ink in [PKInk.InkType.marker, .fountainPen] {
+            let points = (0..<30).map { i in
+                PKStrokePoint(location: CGPoint(x: 100 + Double(i) * 10, y: 200 + sin(Double(i) / 3) * 20), timeOffset: Double(i) * 0.01,
+                              size: CGSize(width: 12, height: 12), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            let stroke = PKStroke(ink: PKInk(ink, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+            for angle in [Double.pi / 4, .pi / 2, 2.5] {
+                let center = CGPoint(x: 250, y: 200)
+                let turn = CGAffineTransform(translationX: -center.x, y: -center.y).concatenating(CGAffineTransform(rotationAngle: angle))
+                    .concatenating(CGAffineTransform(translationX: center.x, y: center.y))
+                let turned = LassoController.transformed(stroke, by: turn)
+                guard let stored = PKDrawing(InkContent(PKDrawing(strokes: [turned]))).strokes.first else { worst = .infinity; continue }
+                let a = turned.renderBounds, b = stored.renderBounds
+                worst = max(worst, abs(a.minX - b.minX), abs(a.minY - b.minY), abs(a.maxX - b.maxX), abs(a.maxY - b.maxY))
+            }
+        }
+        print("[OpenInk] selftest turned ink \(worst <= 2 ? "PASS" : "FAIL"): bounds move by up to \(String(format: "%.1f", worst)) pt when saved")
     }
 
     /// Moving several notes and folders at once (selection mode), favoriting

@@ -23,6 +23,10 @@ extension InkStroke {
     static func strokes(from stroke: PKStroke) -> [InkStroke] {
         let transform = stroke.transform
         let sizeScale = sqrt(abs(transform.a * transform.d - transform.b * transform.c))
+        // A turned stroke (lasso rotate) turns its nib too: a marker or
+        // fountain pen keeps its slant instead of snapping back to the
+        // unturned one when the points are stored transformed.
+        let turn = atan2(transform.b, transform.a)
         let convert = { (p: PKStrokePoint) in
             let location = p.location.applying(transform)
             return InkPoint(
@@ -31,7 +35,7 @@ extension InkStroke {
                 size: Size(width: p.size.width * sizeScale, height: p.size.height * sizeScale),
                 opacity: p.opacity,
                 pressure: p.force,
-                azimuth: p.azimuth,
+                azimuth: turn == 0 ? p.azimuth : (p.azimuth + turn).truncatingRemainder(dividingBy: 2 * .pi),
                 altitude: p.altitude,
                 // The tilted pencil's shading width and the ink texture: without
                 // these a pencil stroke reloads as a thin line.
