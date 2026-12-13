@@ -107,6 +107,7 @@ enum DebugFuzzAudio {
         var trashed = false
         var copies: Set<UUID> = []
         var isPages = false
+        let verbose = ProcessInfo.processInfo.arguments.contains("-debugFuzzVerbose")
 
         init(library: Library, seed: UInt64, steps: Int) {
             self.library = library
@@ -214,6 +215,10 @@ enum DebugFuzzAudio {
                 return false
             }
             configure()
+            if closeMayLoseEdits, let e = editor {
+                deleted.subtract(e.document.recordings.map(\.id))
+                closeMayLoseEdits = false
+            }
             if ProcessInfo.processInfo.arguments.contains("-debugFuzzVerbose"), let e = editor {
                 let disk = try? store.load(noteID)
                 print("[OpenInk] fuzz reopen step \(step): disk text \(disk?.transcriptText ?? "-") recs \(disk?.recordings.map { "\($0.id.uuidString.prefix(4)):\($0.transcriptFile != nil)" } ?? []) | doc text \(e.document.note.transcriptText ?? "-") dirty \(e.document.isDirtyForChecks) recs \(e.document.recordings.map { "\($0.id.uuidString.prefix(4)):\($0.transcriptFile != nil)" })")
@@ -226,7 +231,11 @@ enum DebugFuzzAudio {
             return true
         }
 
+        /// The note closed while saves were failing: its last edits (deletions too) may be lost, but never a recording's audio.
+        var closeMayLoseEdits = false
+
         func closeEditor() {
+            if let e = editor, e.document.debugFailSaves > 0 || e.document.isDirtyForChecks { closeMayLoseEdits = e.document.debugFailSaves > 0 }
             DebugFuzzAudio.closeNotes?()
         }
 
@@ -269,6 +278,7 @@ enum DebugFuzzAudio {
             if !script.isEmpty { op = script.removeFirst() }
             trace.append(op)
             opCounts[op, default: 0] += 1
+            if verbose { print("[OpenInk] fuzz step \(step) \(op) rec \(editor?.audio.recorder.state ?? .idle) claimed \(PendingRecordings.claimed.count)") }
             guard let e = editor else {
                 if !(await reopen()) { return }
                 return
