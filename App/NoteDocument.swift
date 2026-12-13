@@ -296,6 +296,7 @@ final class NoteDocument {
 
     func mathMoved(_ id: BlockID, from start: CGPoint) {
         guard let index = maths.firstIndex(where: { $0.id == id }), maths[index].origin != start else { return }
+        finishEditingText()
         var before = canvasState
         before.maths[index].origin = start
         thumbnailIsStale = true
@@ -351,6 +352,7 @@ final class NoteDocument {
 
     func itemMoved(_ id: BlockID, from start: CGPoint) {
         guard let index = items.firstIndex(where: { $0.id == id }), items[index].origin != start else { return }
+        finishEditingText()
         var before = canvasState
         before.items[index].origin = start
         thumbnailIsStale = true
@@ -519,6 +521,7 @@ final class NoteDocument {
 
     func tableMoved(_ id: BlockID, from start: CGPoint) {
         guard let index = tables.firstIndex(where: { $0.id == id }), tables[index].origin != start else { return }
+        finishEditingText()
         var before = canvasState
         before.tables[index].origin = start
         thumbnailIsStale = true
@@ -625,6 +628,10 @@ final class NoteDocument {
     }
 
     private func apply(_ state: CanvasState, undoName: String, registersUndo: Bool = true) {
+        var state = state
+        if let editing = editingText, finishEditingText(), !texts.contains(where: { $0.id == editing }) {
+            state.texts.removeAll { $0.id == editing }   // an empty box went away
+        }
         let before = canvasState
         if state.drawing != drawing {
             drawing = state.drawing
@@ -645,6 +652,18 @@ final class NoteDocument {
         thumbnailIsStale = true
         scheduleSave()
         if registersUndo { registerUndo(undoName) { $0.apply(before, undoName: undoName) } }
+    }
+
+    /// Finishes the text box being edited as its own undo step before
+    /// another edit takes a snapshot for undo. Otherwise that snapshot held
+    /// the unfinished box, and undoing everything brought back a box whose
+    /// adding had already been undone (`-debugFuzz`). Not while undoing or
+    /// redoing, whose steps restore what they recorded. Returns whether it did.
+    @discardableResult
+    private func finishEditingText() -> Bool {
+        guard let editingText, let manager = undoManager(), !manager.isUndoing, !manager.isRedoing else { return false }
+        endText(editingText)
+        return true
     }
 
     /// Everything a page edit changes, so undo puts the pages back exactly (decision 0010).
@@ -695,6 +714,7 @@ final class NoteDocument {
     /// Moves a page to a new position, carrying its ink.
     func movePage(_ page: Int, to target: Int) {
         guard page != target, (0..<pageCount).contains(page), (0..<pageCount).contains(target) else { return }
+        finishEditingText()
         let before = pageState
         editPDFPages { $0.insert($0.remove(at: page), at: target) }
         var order = Array(0..<pageCount)
@@ -726,6 +746,7 @@ final class NoteDocument {
     /// Inserts a blank page after `page`, moving later ink down.
     func insertPage(after page: Int) {
         guard pageLayout != nil else { return }
+        finishEditingText()
         let before = pageState
         editPDFPages { $0.insert(nil, at: min(page + 1, $0.endIndex)) }
         rearrangePages { index in index > page ? index + 1 : index }
@@ -737,6 +758,7 @@ final class NoteDocument {
     /// A PDF page is only hidden; the PDF file is left as imported.
     func deletePage(_ page: Int) {
         guard pageCount > 1 else { return }
+        finishEditingText()
         let before = pageState
         editPDFPages { $0.remove(at: page) }
         rearrangePages { index in index == page ? nil : (index > page ? index - 1 : index) }

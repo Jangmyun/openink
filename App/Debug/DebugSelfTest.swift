@@ -212,6 +212,7 @@ enum DebugSelfTest {
         await runPages()
         await runImages()
         await runPageUndo()
+        runTextUndo()
         await runImageEdits()
         runUndo()
         runResize()
@@ -1172,6 +1173,39 @@ enum DebugSelfTest {
             print("[OpenInk] selftest images \(ok ? "PASS" : "FAIL"): page \(onPage), frame \(frame) → \(back), file \(fileExists), after page delete y \(afterDelete)")
         } catch {
             print("[OpenInk] selftest images FAIL: \(error)")
+        }
+    }
+
+    /// A text box still being edited when another edit happens (a sticky
+    /// note added, a table moved) is finished as its own step first, so
+    /// undoing everything leaves no text box, and redoing brings both back.
+    static func runTextUndo() {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-textundo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let note = Note(title: "text undo", kind: .infinite)
+            try store.save(note)
+            let undo = UndoManager()
+            undo.groupsByEvent = false
+            let document = NoteDocument(note: note, store: store) { _ in }
+            document.undoManager = { undo }
+            func step(_ action: () -> Void) { undo.beginUndoGrouping(); action(); undo.endUndoGrouping() }
+            step {
+                document.addText(at: CGPoint(x: 300, y: 300))
+                if let id = document.editingText { document.changeText(id, to: "typed") }
+            }
+            step { _ = document.addItem(.sticky(StickyContent(text: "s")), at: CGPoint(x: 800, y: 300), undoName: "sticky") }
+            let editing = document.editingText
+            var undone = 0
+            while undo.canUndo, undone < 10 { undo.undo(); undone += 1 }
+            let bottom = (document.texts.count, document.items.count)
+            while undo.canRedo { undo.redo() }
+            let top = (document.texts.map(\.text), document.items.count)
+            let ok = editing == nil && bottom == (0, 0) && top.0 == ["typed"] && top.1 == 1
+            print("[OpenInk] selftest text undo \(ok ? "PASS" : "FAIL"): editing after next edit \(editing == nil ? "ended" : "still on"), undo all → texts \(bottom.0) items \(bottom.1), redo all → \(top.0) items \(top.1)")
+        } catch {
+            print("[OpenInk] selftest text undo FAIL: \(error)")
         }
     }
 
