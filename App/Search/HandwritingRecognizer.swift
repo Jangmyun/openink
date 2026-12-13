@@ -3,6 +3,23 @@ import PencilKit
 import UIKit
 import Vision
 
+/// Ink drawn dark on white for Vision, as paths into a bitmap of our own
+/// (see `VectorInk.drawForReading`), not through PencilKit's image.
+enum InkReading {
+    nonisolated static func image(of drawing: PKDrawing, in region: CGRect, scale: CGFloat) -> CGImage? {
+        let width = max(Int((region.width * scale).rounded()), 1), height = max(Int((region.height * scale).rounded()), 1)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        // CGContext is y-up; the ink is drawn y-down like the canvas.
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        VectorInk.drawForReading(drawing, in: region, scale: scale, context: context, minWidth: 1.5)
+        return context.makeImage()
+    }
+}
+
 /// Turns handwriting into searchable text with Vision. Runs off the main
 /// thread; the ink is rendered dark-on-white whatever the paper looks like.
 enum HandwritingRecognizer {
@@ -100,20 +117,7 @@ enum HandwritingRecognizer {
 
     private static func recognizeRegion(_ drawing: PKDrawing, in region: CGRect, languages: [String], retries: Bool) -> String {
         let scale = min(maxPixels / max(region.width, region.height), 2)
-        var ink = UIImage()
-        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            ink = drawing.image(from: region, scale: scale)
-        }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let size = CGSize(width: region.width * scale, height: region.height * scale)
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
-            UIColor.white.setFill()
-            context.fill(CGRect(origin: .zero, size: size))
-            ink.draw(in: CGRect(origin: .zero, size: size))
-        }
-        guard let cgImage = image.cgImage, !Task.isCancelled else { return "" }
+        guard let cgImage = InkReading.image(of: drawing, in: region, scale: scale), !Task.isCancelled else { return "" }
 
         let several = retries && RecognitionLanguages.needsSeveralReadings(languages)
         let orders = several ? Array(RecognitionLanguages.attempts(languages).prefix(maxReadings)) : [languages]

@@ -145,14 +145,30 @@ enum VectorInk {
         return CGFloat(sum) / 255
     }
 
+    /// The ink as solid black paths at least `minWidth` points wide, for
+    /// reading handwriting: Vision needs dark shapes on white, not
+    /// PencilKit's look, and drawing PencilKit's own image of the ink off
+    /// the main thread sometimes found its surface without memory and
+    /// crashed (`-debugFuzz`: SIGSEGV in `vConvert_PermuteChannels_ARGB8888`
+    /// under `HandwritingRecognizer.recognize`). Draws into `context` with
+    /// `region`'s corner at its origin, y down.
+    nonisolated static func drawForReading(_ drawing: PKDrawing, in region: CGRect, scale: CGFloat, context: CGContext,
+                                           minWidth: CGFloat) {
+        for stroke in drawing.strokes where stroke.renderBounds.intersects(region) {
+            draw(stroke, in: region, scale: scale, context: context, dark: false, solidBlack: minWidth)
+        }
+    }
+
     nonisolated private static func draw(_ stroke: PKStroke, in region: CGRect, scale: CGFloat,
-                                         context: CGContext, dark: Bool, widthFactor: CGFloat = 1) {
+                                         context: CGContext, dark: Bool, widthFactor: CGFloat = 1,
+                                         solidBlack minWidth: CGFloat? = nil) {
         let points = Array(stroke.path.interpolatedPoints(by: .distance(1)))
         guard let first = points.first else { return }
-        var color = stroke.ink.color
+        var color = minWidth == nil ? stroke.ink.color : .black
         if dark { color = PKInkingTool.convertColor(color, from: .light, to: .dark) }
         var alpha: CGFloat = 1
         color.getRed(nil, green: nil, blue: nil, alpha: &alpha)
+        let thinnest = minWidth ?? 0.1
 
         context.saveGState()
         // Canvas → page: move to the region's corner and scale; then the stroke's own transform.
@@ -166,18 +182,18 @@ enum VectorInk {
         }
         // One transparency layer per stroke so a translucent stroke doesn't
         // darken where its own segments overlap.
-        context.setAlpha(alpha * CGFloat(first.opacity))
+        context.setAlpha(minWidth == nil ? alpha * CGFloat(first.opacity) : 1)
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         context.setStrokeColor(color.withAlphaComponent(1).cgColor)
         context.setFillColor(color.withAlphaComponent(1).cgColor)
         context.setLineCap(.round)
         context.setLineJoin(.round)
         if points.count == 1 {
-            let r = max(first.size.width, first.size.height) / 2 * widthFactor
+            let r = max(max(first.size.width, first.size.height) * widthFactor, thinnest) / 2
             context.fillEllipse(in: CGRect(x: first.location.x - r, y: first.location.y - r, width: 2 * r, height: 2 * r))
         } else {
             for (a, b) in zip(points, points.dropFirst()) {
-                context.setLineWidth(max((a.size.width + b.size.width) / 2 * widthFactor, 0.1))
+                context.setLineWidth(max((a.size.width + b.size.width) / 2 * widthFactor, thinnest))
                 context.move(to: a.location)
                 context.addLine(to: b.location)
                 context.strokePath()

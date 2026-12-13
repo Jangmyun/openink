@@ -90,20 +90,7 @@ enum InkTextRecognizer {
     /// The ink dark on white, at up to 2 pixels per point.
     private nonisolated static func render(_ drawing: PKDrawing, in region: CGRect) -> CGImage? {
         let scale = min(maxPixels / max(region.width, region.height), 2)
-        var ink = UIImage()
-        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            ink = drawing.image(from: region, scale: scale)
-        }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let size = CGSize(width: (region.width * scale).rounded(), height: (region.height * scale).rounded())
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
-            UIColor.white.setFill()
-            context.fill(CGRect(origin: .zero, size: size))
-            ink.draw(in: CGRect(origin: .zero, size: size))
-        }
-        return image.cgImage
+        return InkReading.image(of: drawing, in: region, scale: scale)
     }
 
     /// The text Vision finds in a rendered region, in canvas points.
