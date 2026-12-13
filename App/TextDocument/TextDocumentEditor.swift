@@ -238,7 +238,12 @@ enum DocumentText {
             func infoAt(_ index: Int) -> ParagraphInfo? {
                 index >= 0 && index < text.length ? text.attribute(.openInkParagraph, at: index, effectiveRange: nil) as? ParagraphInfo : nil
             }
-            var info = infoAt(full.location) ?? infoAt(full.location - 1) ?? typing ?? ParagraphInfo()
+            // Composed text (marked, then committed) can come with no info at all: then the
+            // paragraph's own line break, unless that is the one before's (a split), says which.
+            var lineBreakInfo: ParagraphInfo?
+            if full.length > 1, string.character(at: NSMaxRange(full) - 1) == 10, let own = infoAt(NSMaxRange(full) - 1),
+               !seen.contains(own.id) { lineBreakInfo = own }
+            var info = infoAt(full.location) ?? lineBreakInfo ?? infoAt(full.location - 1) ?? typing ?? ParagraphInfo()
             if let override, override.location == full.location { info = override.info }
             // Text typed at a paragraph's start takes the paragraph before's attributes; its
             // line break (or last character) still says which paragraph it is.
