@@ -18,7 +18,7 @@ enum Thumbnail {
     /// A 4:3 PNG of the note's ink on its own paper. An empty note shows a
     /// patch of paper from the middle of the canvas. Safe off the main thread.
     nonisolated static func png(for drawing: PKDrawing, paper: PaperStyle, pages: PaperPages? = nil, pdf: URL? = nil,
-                                images: [(frame: CGRect, url: URL)] = [], texts: [CanvasText] = [],
+                                images: [PlacedImage] = [], texts: [CanvasText] = [],
                                 tables: [CanvasTable] = [], pictures: [(frame: CGRect, rendered: VectorPicture)] = [],
                                 tapes: [CanvasTape] = [], stamps: [CanvasItem] = []) -> Data {
         var area: CGRect
@@ -30,7 +30,7 @@ enum Thumbnail {
             area = CGRect(x: center.x - 400, y: center.y - 300, width: 800, height: 600)
         } else {
             let ink = drawing.strokes.isEmpty ? CGRect.null : drawing.bounds
-            area = (images.map(\.frame) + texts.map(\.frame) + tables.map(\.frame) + pictures.map(\.frame)).reduce(ink) { $0.union($1) }.insetBy(dx: -40, dy: -40)
+            area = (images.map(PictureRenderer.bounds) + texts.map(\.frame) + tables.map(\.frame) + pictures.map(\.frame)).reduce(ink) { $0.union($1) }.insetBy(dx: -40, dy: -40)
         }
 
         let targetAspect = size.width / size.height
@@ -83,12 +83,8 @@ enum Thumbnail {
         }
     }
 
-    /// Draws pictures that overlap `region` into the current UIKit context.
-    nonisolated static func drawImages(_ images: [(frame: CGRect, url: URL)], in region: CGRect, scale: CGFloat) {
-        for image in images where image.frame.intersects(region) {
-            guard let picture = UIImage(contentsOfFile: image.url.path(percentEncoded: false)) else { continue }
-            picture.draw(in: CGRect(x: (image.frame.minX - region.minX) * scale, y: (image.frame.minY - region.minY) * scale,
-                                    width: image.frame.width * scale, height: image.frame.height * scale))
-        }
+    /// Draws pictures that overlap `region` into the current UIKit context, with their edits.
+    nonisolated static func drawImages(_ images: [PlacedImage], in region: CGRect, scale: CGFloat) {
+        PictureRenderer.draw(images, in: region, scale: scale)
     }
 }

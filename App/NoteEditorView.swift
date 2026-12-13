@@ -87,6 +87,7 @@ private struct NoteEditorContent: View {
     @State private var editingTable: BlockID?
     @State private var editingMath: BlockID?
     @State private var editingItem: BlockID?
+    @State private var editingImage: BlockID?
     @State private var renamingFrame: BlockID?
     @State private var frameTitle = ""
     @State private var showsZoomWindow = false
@@ -192,6 +193,22 @@ private struct NoteEditorContent: View {
                 document.setMath(selection.id, content)
             } onDelete: {
                 document.deleteMath(selection.id)
+            }
+        }
+    }
+
+    private var imageSheet: Binding<ImageEditSelection?> {
+        Binding(get: { editingImage.map(ImageEditSelection.init) }, set: { editingImage = $0?.id })
+    }
+
+    @ViewBuilder
+    private func imageEditor(_ selection: ImageEditSelection) -> some View {
+        if let image = document.images.first(where: { $0.id == selection.id }) {
+            ImageEditorView(picture: UIImage(contentsOfFile: document.imageURL(image.file).path(percentEncoded: false)),
+                            frameSize: image.frame.size, edits: image.edits) { edits in
+                document.setImageEdits(selection.id, edits)
+            } onDelete: {
+                document.deleteImage(selection.id)
             }
         }
     }
@@ -357,6 +374,26 @@ private struct NoteEditorContent: View {
         #if DEBUG
         if DebugLaunch.ui == "exportCompare" {
             await DebugExportCompare.run(document: document, tools: tools)
+        }
+        if DebugLaunch.ui == "imageEdit" {
+            await DebugImageEdit.run(document: document, store: library.store,
+                                     center: { tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000) })
+        }
+        if DebugLaunch.ui == "imageEditor" {
+            // An edited, turned picture, then its editor.
+            try? await Task.sleep(for: .milliseconds(1200))
+            document.addImage(DebugImageEdit.sample(), at: tools.canvas?.visibleCenter ?? CGPoint(x: 10_000, y: 10_000))
+            if let id = document.selectedImage {
+                document.setImageEdits(id, ImageEdits(crop: Rect(x: 0.2, y: 0.1, width: 0.6, height: 0.8), opacity: 0.8, rotation: 12,
+                                                      border: ImageBorder(color: ImageBorder.colors[2], width: 4), cornerRadius: 0.1))
+                try? await Task.sleep(for: .milliseconds(500))
+                editingImage = id
+                let titles = [String(localized: "사진 편집"), String(localized: "자르기 초기화"), String(localized: "모서리를 끌어 자르기"),
+                              String(localized: "불투명도"), String(localized: "테두리"), String(localized: "얇게"),
+                              String(localized: "모서리 둥글기"), String(localized: "사진 회전"), String(localized: "편집"),
+                              String(localized: "파랑"), String(localized: "빨강"), String(localized: "주황")]
+                print("[OpenInk] image editor open: \(titles.joined(separator: " | "))")
+            }
         }
         #endif
         if DebugLaunch.ui == "sticky" {
@@ -571,6 +608,9 @@ private struct NoteEditorContent: View {
                 onChangeImage: { document.moveImage($0, to: $1) },
                 onDeleteImage: { document.deleteImage($0) },
                 onCommitImage: { document.imageMoved($0, from: $1) },
+                onEditImage: { editingImage = $0 },
+                onRotateImage: { document.rotateImage($0, to: $1) },
+                onImageRotated: { document.imageRotated($0, from: $1) },
                 texts: document.texts, editingText: document.editingText,
                 onEditText: { document.editText($0) },
                 onChangeText: { document.changeText($0, to: $1) },
@@ -919,6 +959,7 @@ private struct NoteEditorContent: View {
         .sheet(item: tableSheet, content: tableEditor)
         .sheet(item: mathSheet, content: mathEditor)
         .sheet(item: itemSheet, content: itemEditor)
+        .sheet(item: imageSheet, content: imageEditor)
         .task { await runDebugUI() }
         .onReceive(NotificationCenter.default.publisher(for: .openInkSyncedFilesChanged)) { _ in
             document.reloadIfChangedOnDisk()
@@ -947,6 +988,11 @@ private struct TableSelection: Identifiable {
 
 /// Identifies the graph, chart, diagram or sticky note whose editor sheet is open.
 private struct ItemSelection: Identifiable {
+    let id: BlockID
+}
+
+/// Identifies the picture whose editor sheet is open.
+private struct ImageEditSelection: Identifiable {
     let id: BlockID
 }
 

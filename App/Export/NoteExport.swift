@@ -27,7 +27,7 @@ struct NoteSnapshot: Sendable {
     let paper: PaperStyle
     let pages: PaperPages?
     let pdf: URL?
-    var images: [(frame: CGRect, url: URL)] = []
+    var images: [PlacedImage] = []
     var texts: [CanvasText] = []
     var tables: [CanvasTable] = []
     var pictures: [(frame: CGRect, rendered: VectorPicture)] = []
@@ -130,7 +130,7 @@ extension NoteSnapshot {
             return pageImage(page, width: CGFloat(pages.layout.pageSize.width) * 2)?.pngData()
         }
         var content: CGRect? = drawing.strokes.isEmpty ? nil : drawing.bounds
-        for frame in images.map(\.frame) + texts.map(\.frame) {
+        for frame in images.map(PictureRenderer.bounds) + texts.map(\.frame) {
             content = content?.union(frame) ?? frame
         }
         let region = self.region ?? (content ?? CGRect(x: 0, y: 0, width: 800, height: 600)).insetBy(dx: -40, dy: -40)

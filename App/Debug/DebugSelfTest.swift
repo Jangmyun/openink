@@ -210,6 +210,7 @@ enum DebugSelfTest {
         runPencilTexture()
         await runPages()
         await runImages()
+        await runImageEdits()
         runUndo()
         runResize()
         runShapeCorners()
@@ -826,6 +827,79 @@ enum DebugSelfTest {
             && future?.visibleItems.contains(.pen) == true && future?.visibleItems.contains(.ruler) == false
             && reloaded == edited && reloaded?.visibleItems.first == .eraser && reloaded?.visibleItems.contains(.undo) == false
         print("[OpenInk] selftest toolbar layout \(ok ? "PASS" : "FAIL"): \(reloaded?.visibleItems.map(\.rawValue) ?? [])")
+    }
+
+    /// Picture edits (0028): an edited, turned picture saves as format 7 and
+    /// comes back the same, drawn right in exports; an old picture block
+    /// (no edits) loads and saves unchanged and keeps its format.
+    private static func runImageEdits() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-image-edits-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            // An old note, written as 0.3.x wrote it.
+            let oldJSON = #"{"image":{"file":"old.jpg","size":{"height":200,"width":300}}}"#
+            let oldContent = try JSONDecoder().decode(BlockContent.self, from: Data(oldJSON.utf8))
+            var old = Note(title: "old picture", kind: .infinite)
+            let oldID = BlockID()
+            try old.insert(Block(id: oldID, placement: .canvas(origin: Point(x: 100, y: 100)), content: oldContent))
+            try store.save(old)
+            var oldSaved = false
+            let oldDocument = NoteDocument(note: try store.load(old.id), store: store) { _ in oldSaved = true }
+            let oldImage = oldDocument.images.first
+            oldDocument.moveImage(oldID, to: CGRect(x: 120, y: 100, width: 300, height: 200))
+            oldDocument.saveNow()
+            for _ in 0..<100 where !oldSaved { try await Task.sleep(for: .milliseconds(50)) }
+            let oldLoaded = try store.load(old.id)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let oldBack = try oldLoaded.blocks[oldID].map { String(decoding: try encoder.encode($0.content), as: UTF8.self) } ?? ""
+            let oldMeta = try store.list().first { $0.id == old.id }?.formatVersion
+            let oldOK = oldImage?.edits == ImageEdits() && oldBack == oldJSON && oldLoaded.formatVersion == 2 && oldMeta == 2
+
+            // A new picture, edited and turned.
+            let note = Note(title: "edited picture", kind: .infinite)
+            try store.save(note)
+            var saved = false
+            let document = NoteDocument(note: note, store: store) { _ in saved = true }
+            document.addImage(DebugImageEdit.sample(), at: CGPoint(x: 1000, y: 1000))
+            guard let id = document.images.first?.id else { throw CocoaError(.featureUnsupported) }
+            var problems = await DebugImageEdit.apply(to: document, id: id, pause: false)
+            document.saveNow()
+            for _ in 0..<100 where !saved { try await Task.sleep(for: .milliseconds(50)) }
+            let loaded = try store.load(note.id)
+            let meta = try store.list().first { $0.id == note.id }?.formatVersion
+            let reopened = NoteDocument(note: loaded, store: store) { _ in }
+            if reopened.images != document.images { problems.append("reloaded \(reopened.images) ≠ \(document.images)") }
+            if loaded.formatVersion != 7 || meta != 7 { problems.append("format \(loaded.formatVersion) meta \(String(describing: meta))") }
+            if let image = reopened.images.first {
+                let placed: PlacedImage = (image.frame, reopened.imageURL(image.file), image.edits)
+                problems += await Task.detached { DebugImageEdit.checkDrawing(placed) }.value
+            }
+            // Undo and redo a turn and an editor change (reset crop and style).
+            let manager = UndoManager()
+            manager.groupsByEvent = false
+            reopened.undoManager = { manager }
+            let edited = reopened.images
+            manager.beginUndoGrouping()
+            reopened.rotateImage(id, to: 180)
+            reopened.imageRotated(id, from: 90)
+            manager.endUndoGrouping()
+            manager.beginUndoGrouping()
+            reopened.setImageEdits(id, ImageEdits(rotation: 180))
+            manager.endUndoGrouping()
+            let reset = reopened.images
+            if reset.first?.edits != ImageEdits(rotation: 180) || reset.first?.frame.width != 420 { problems.append("reset \(reset)") }
+            manager.undo(); manager.undo()
+            if reopened.images != edited { problems.append("undo → \(reopened.images)") }
+            manager.redo(); manager.redo()
+            if reopened.images != reset { problems.append("redo → \(reopened.images)") }
+            let ok = oldOK && problems.isEmpty
+            print("[OpenInk] selftest image edits \(ok ? "PASS" : "FAIL"): old \(oldOK) format \(oldLoaded.formatVersion)/\(String(describing: oldMeta)), "
+                  + "edited format \(loaded.formatVersion)/\(String(describing: meta))" + (problems.isEmpty ? "" : " — " + problems.joined(separator: "; ")))
+        } catch {
+            print("[OpenInk] selftest image edits FAIL: \(error)")
+        }
     }
 
     /// A picture added to a page note is saved on its page and comes back

@@ -82,6 +82,40 @@ final class NoteDocument {
         registerUndo(String(localized: "사진 이동")) { $0.setImageFrame(id, redo, redo: frame) }
     }
 
+    /// Live turn while the rotation handle is dragged; `imageRotated` records the finished turn.
+    func rotateImage(_ id: BlockID, to degrees: Double) {
+        guard let index = images.firstIndex(where: { $0.id == id }) else { return }
+        images[index].edits.rotation = ImageGeometry.normalized(degrees)
+        imagesChanged()
+    }
+
+    func imageRotated(_ id: BlockID, from start: Double) {
+        guard let degrees = images.first(where: { $0.id == id })?.edits.rotation else { return }
+        registerUndo(String(localized: "사진 회전")) { $0.setImageRotation(id, start, redo: degrees) }
+    }
+
+    private func setImageRotation(_ id: BlockID, _ degrees: Double, redo: Double) {
+        rotateImage(id, to: degrees)
+        registerUndo(String(localized: "사진 회전")) { $0.setImageRotation(id, redo, redo: degrees) }
+    }
+
+    /// The picture editor's result: crop, opacity, border and corners (one
+    /// undo step). A new crop keeps the picture's scale, and the part that
+    /// stays keeps its place on the canvas (decision 0028).
+    func setImageEdits(_ id: BlockID, _ edits: ImageEdits) {
+        guard let index = images.firstIndex(where: { $0.id == id }), images[index].edits != edits else { return }
+        var state = canvasState
+        let old = state.images[index]
+        var edits = edits
+        if edits.crop == ImageEdits.fullCrop { edits.crop = nil }
+        if edits.cropRect != old.edits.cropRect {
+            state.images[index].frame = CGRect(ImageGeometry.recropped(Rect(old.frame), from: old.edits.cropRect, to: edits.cropRect,
+                                                                       rotation: old.edits.rotation))
+        }
+        state.images[index].edits = edits
+        apply(state, undoName: String(localized: "사진 편집"))
+    }
+
     /// Removes a picture. Its file stays until the note closes, so undo can bring it back.
     func deleteImage(_ id: BlockID) {
         guard let index = images.firstIndex(where: { $0.id == id }) else { return }
@@ -642,7 +676,7 @@ final class NoteDocument {
     /// The current state for rendering page thumbnails and exports.
     var snapshot: NoteSnapshot {
         NoteSnapshot(title: title, drawing: drawing, paper: paper, pages: pages, pdf: pdfURL,
-                     images: images.map { (frame: $0.frame, url: imageURL($0.file)) }, texts: texts, tables: tables,
+                     images: images.map { (frame: $0.frame, url: imageURL($0.file), edits: $0.edits) }, texts: texts, tables: tables,
                      pictures: renderedPictures, tapes: tapes, stamps: stamps)
     }
 
@@ -998,7 +1032,7 @@ final class NoteDocument {
         let stamps = stamps
         let renderedPictures = renderedPictures
         let frames = frames
-        let imageFiles = images.map { (frame: $0.frame, url: imageURL($0.file)) }
+        let imageFiles = images.map { (frame: $0.frame, url: imageURL($0.file), edits: $0.edits) }
         lastWrite = Task {
             await previous?.value
             // Start from the blocks the previous save wrote, so tiles and pages keep their ids.
@@ -1116,7 +1150,7 @@ final class NoteDocument {
     private static func loadImages(from note: Note) -> [CanvasImage] {
         let layout = note.kind == .page ? note.pageLayout : nil
         return note.blocks.values.compactMap { block -> CanvasImage? in
-            guard case .image(let file, let size, _) = block.content else { return nil }
+            guard case .image(let file, let size, let edits) = block.content else { return nil }
             let origin: CGPoint
             switch block.placement {
             case .canvas(let point):
@@ -1127,7 +1161,8 @@ final class NoteDocument {
             case .flow:
                 return nil
             }
-            return CanvasImage(id: block.id, file: file, frame: CGRect(origin: origin, size: CGSize(width: size.width, height: size.height)))
+            return CanvasImage(id: block.id, file: file, frame: CGRect(origin: origin, size: CGSize(width: size.width, height: size.height)),
+                               edits: edits)
         }
         .sorted { $0.id.description < $1.id.description }
     }
@@ -1324,7 +1359,8 @@ final class NoteDocument {
                 placement = .canvas(origin: Point(x: image.frame.minX, y: image.frame.minY))
             }
             try note.insert(Block(id: image.id, placement: placement,
-                                  content: .image(file: image.file, size: Size(width: image.frame.width, height: image.frame.height))))
+                                  content: .image(file: image.file, size: Size(width: image.frame.width, height: image.frame.height),
+                                                  edits: image.edits)))
         }
     }
 }

@@ -73,7 +73,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Tools/` | The tool bar (`ToolBarView`, `EditorToolbarHost`), tool state (`ToolController`, `ToolSettings`), color editing, favorite pens, shape snapping, paste on the canvas (`CanvasPaste`: edit menu and ⌘V) |
 | `Paper/` | Paper rendering (Metal `PaperMetalView` and `PaperShader`, CPU `PaperRenderer`), PDF page tiles, PDF outline, paper settings |
 | `Sync/` | iCloud library location and first-run move (`CloudStorage`), download and conflict handling (`CloudSync`) |
-| `Images/` | Photo layer and selection (`CanvasImages`), text boxes (`CanvasTexts`), frames (`CanvasFrames`), excerpt and frame overlay |
+| `Images/` | Photo layer, selection with the rotation handle and export drawing (`CanvasImages`), photo editor (`ImageEditorView`, crop/opacity/border/corners, 0028), text boxes (`CanvasTexts`), frames (`CanvasFrames`), excerpt and frame overlay |
 | `Export/` | PDF and PNG export, region images (`NoteSnapshot`) |
 | `Search/` | Vision handwriting recognition for search |
 | `Settings/` | App settings, backup export and restore |

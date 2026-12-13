@@ -35,6 +35,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
     var onDeleteImage: ((BlockID) -> Void)? = nil
     /// A move or resize finished, with the frame it started from.
     var onCommitImage: ((BlockID, CGRect) -> Void)? = nil
+    /// Opens the picture editor; the rotation handle turns a picture live, then commits with the angle it started from.
+    var onEditImage: ((BlockID) -> Void)? = nil
+    var onRotateImage: ((BlockID, Double) -> Void)? = nil
+    var onImageRotated: ((BlockID, Double) -> Void)? = nil
     /// Typed text boxes and the one being edited.
     var texts: [CanvasText] = []
     var editingText: BlockID? = nil
@@ -266,10 +270,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
         selection.onChange = onChangeImage
         selection.onDelete = onDeleteImage
         selection.onCommit = onCommitImage
+        selection.onEdit = onEditImage
+        selection.onRotate = onRotateImage
+        selection.onRotateCommit = onImageRotated
         selection.onDeselect = { onSelectImage?(nil) }
         let selected = selectedImage.flatMap { id in images.first { $0.id == id } }
         // Keep the live frame while a drag is in progress.
-        if selected?.id != selection.selection?.id || selected.map({ $0.frame != selection.selection?.frame }) == true {
+        if selected != selection.selection {
             selection.select(selected)
         }
         if let viewCommand, viewCommand.id != context.coordinator.appliedCommand {
@@ -362,7 +369,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
             let canvas = container.canvas
             let location = CGPoint(x: (point.x + canvas.contentOffset.x) / canvas.zoomScale,
                                    y: (point.y + canvas.contentOffset.y) / canvas.zoomScale)
-            return images.last { $0.frame.contains(location) }
+            return images.last { $0.contains(location) }
         }
 
         /// While a formula or table is dragged the canvas stays put; otherwise it
@@ -1046,7 +1053,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
             lassoRecognizer.lassoView = container.lassoView
             lasso.objectFrames = { [weak self] in
                 guard let self else { return [] }
-                return images.map { (LassoObjectKind.image, $0.id, $0.frame) }
+                return images.map { (LassoObjectKind.image, $0.id, $0.bounds) }
                     + texts.map { (LassoObjectKind.text, $0.id, $0.frame) }
                     + tables.map { (LassoObjectKind.table, $0.id, $0.frame) }
                     + maths.map { (LassoObjectKind.math, $0.id, $0.frame) }

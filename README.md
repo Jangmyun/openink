@@ -39,6 +39,8 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
 - **Photos and text boxes** on notes, with undo, font sizes, and the box kept above the keyboard.
   Touch and hold an empty spot (or press ⌘V) to paste a picture, text or copied ink there, including from another
   Apple device through Universal Clipboard.
+- **Photo editing**: crop (non-destructive, can be reset), opacity, a border, rounded corners, and free rotation
+  with a handle above the picture (snaps to right angles) — the same on screen, in exports and thumbnails.
 - **Library**: nested folders, favorites, sorting, and search across titles,
   handwriting (Vision, Korean and English) and PDF text.
 - **Math**: typed LaTeX formulas, typeset sharp on the canvas and in PDFs, with a live-preview editor; function graphs, charts, mind maps, flowcharts, sticky notes, and tables that work as small databases (typed columns, sort, filter).
