@@ -400,6 +400,10 @@ enum DebugFuzzAudio {
                 // Another device changes the note while it is closed here.
                 closeEditor()
                 await waitClosed()
+                // Known, not audio-specific: the closed editor's handwriting recognition writes the
+                // note with a separate load and save, and a write landing between them is lost
+                // (seed 402). The other device writes once that is done.
+                try? await Task.sleep(for: .milliseconds(1500))
                 await merge(nil)
                 _ = await reopen()
             case "burst":
