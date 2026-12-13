@@ -626,6 +626,12 @@ private final class DocumentFuzz {
         (try? JSONDecoder().decode(Note.self, from: JSONEncoder().encode(note))) ?? note
     }
 
+    /// A block's content as saved (ink points are stored as Float32, 0019): a note reloaded
+    /// from disk (a merge) has it so.
+    static func encoded(_ content: BlockContent) -> BlockContent {
+        (try? JSONDecoder().decode(BlockContent.self, from: JSONEncoder().encode(content))) ?? content
+    }
+
     func describe(_ item: DocumentItem) -> String {
         let id = String(item.id.description.prefix(4))
         switch item.content {
@@ -675,7 +681,7 @@ private final class DocumentFuzz {
         let after = attachments()
         for (id, content) in before {
             if let now = after[id] {
-                if now != content, !effects.changeable.contains(id) { throw FuzzFailure(message: "strip/table \(id.description.prefix(4)) changed") }
+                if now != content, Self.encoded(now) != Self.encoded(content), !effects.changeable.contains(id) { throw FuzzFailure(message: "strip/table \(id.description.prefix(4)) changed") }
             } else if !effects.removable.contains(id) {
                 throw FuzzFailure(message: "strip/table \(id.description.prefix(4)) lost")
             }
