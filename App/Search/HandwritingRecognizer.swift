@@ -9,6 +9,17 @@ enum HandwritingRecognizer {
     /// Longest side of one rendered region, in pixels.
     private static let maxPixels: CGFloat = 3000
 
+    /// Runs blocking recognition on a GCD queue instead of Swift's
+    /// cooperative thread pool. Several Vision reads started together on the
+    /// pool soon after launch (an open note's recognition, notes just closed,
+    /// the library indexer) could hang for good, and with the pool's few
+    /// threads stuck, a note's save then never ran (`-debugFuzz`, `-debugRenderRace`).
+    nonisolated static func offPool<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async { continuation.resume(returning: work()) }
+        }
+    }
+
     /// The languages search reads handwriting in: the same as Convert to
     /// Text (Settings › Handwriting Recognition, or the device's languages).
     nonisolated static func languages() -> [String] {

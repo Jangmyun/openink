@@ -1017,7 +1017,7 @@ final class NoteDocument {
         let drawing = drawing
         let pages = pages
         let typed = texts.map(\.text) + maths.map(\.content.latex) + items.map(\.content.searchText)
-        let result = await Task.detached(priority: .utility) { Self.recognize(drawing, pages: pages, typed: typed) }.value
+        let result = await HandwritingRecognizer.offPool { Self.recognize(drawing, pages: pages, typed: typed) }
         // Newer ink arrived while recognizing: that run will store its own text.
         guard !recognitionIsStale, note.recognizedText != result.text || note.recognizedPages != result.pages else { return }
         note.recognizedText = result.text
@@ -1047,9 +1047,9 @@ final class NoteDocument {
         let previous = lastWrite
         Task {
             await previous?.value
+            let recognized = await HandwritingRecognizer.offPool { Self.recognize(drawing, pages: pages, typed: typed) }
             let result = await Task.detached(priority: .utility) {
-                let recognized = Self.recognize(drawing, pages: pages, typed: typed)
-                return try store.update(id) {
+                try store.update(id) {
                     $0.recognizedText = recognized.text
                     $0.recognizedPages = recognized.pages
                 }
