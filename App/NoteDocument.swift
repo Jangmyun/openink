@@ -981,7 +981,11 @@ final class NoteDocument {
     }
 
     func drawingChanged(_ newDrawing: PKDrawing) {
-        let added = newDrawing.strokes.count == drawing.strokes.count + 1
+        // Undo and redo bring strokes back to where they were; only a stroke
+        // drawn now counts as writing on the last page (`-debugFuzz` seeds
+        // 257, 296, 326, 383, 385: undoing a delete added a page).
+        let replaying = undoManager()?.isUndoing == true || undoManager()?.isRedoing == true
+        let added = !replaying && newDrawing.strokes.count == drawing.strokes.count + 1
         drawing = newDrawing
         if added {
             // Writing on the last page adds a blank one after it (a pasted
