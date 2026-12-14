@@ -35,3 +35,4 @@ O código-fonte é licenciado sob a AGPL-3.0. Relatos de bugs e contribuições 
 # What's New, 0.4.1 (≤ 4000)
 • O OpenInk agora está disponível em português, além de japonês, chinês tradicional, alemão, francês, espanhol e italiano.
 • O ditado segue seu idioma preferido.
+• As duas borrachas agora apagam com a espessura escolhida, e um círculo ao redor da ponta mostra o tamanho.

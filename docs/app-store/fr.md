@@ -35,3 +35,4 @@ Le code source est publié sous licence AGPL-3.0. Signalements de bugs et contri
 # What's New, 0.4.1 (≤ 4000)
 • OpenInk parle désormais français, ainsi que japonais, chinois traditionnel, allemand, espagnol, portugais et italien.
 • La dictée suit votre langue préférée.
+• Les deux gommes effacent désormais à l’épaisseur choisie, avec un cercle autour de la pointe qui montre leur taille.
