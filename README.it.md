@@ -52,6 +52,8 @@ sincronizzazione dell'audio, ricerca nella scrittura a mano) e aggiunge una tela
   (o trascinarle su una cartella), Recenti, preferiti, ordinamento di cartelle e note per data o nome (cartelle in alto o miste)
   o in un ordine personalizzato tramite trascinamento, e ricerca in titoli, scrittura a mano (Vision, nelle stesse lingue di Converti in testo;
   l'indice viene riletto gradualmente quando cambiano) e testo dei PDF.
+- **Registrazione audio** sincronizzata con la scrittura: registra una lezione o una riunione mentre scrivi; in riproduzione viene evidenziato l’inchiostro scritto in quel momento, e toccando l’inchiostro si salta a quel punto. AAC leggero salvato nella nota, la registrazione può continuare a schermo bloccato e la dettatura sul dispositivo la rende testo ricercabile.
+- **Documenti di testo**: una nota digitata con titoli, elenchi, citazioni, tabelle e strisce di schizzi a mano in un’unica pagina continua, Strumenti di scrittura di Apple sui dispositivi compatibili, ed esportazione in PDF, Markdown o testo semplice.
 - **Matematica**: formule LaTeX digitate, composte in modo nitido sulla tela e nei PDF, con un editor con anteprima dal vivo; grafici di funzione, grafici, mappe mentali, diagrammi di flusso, note adesive e tabelle che funzionano come piccoli database (colonne tipizzate, ordinamento, filtro).
 - **Pannelli e vista affiancata**, come in un browser: le note aperte restano come pannelli; due note possono condividere un
   pannello affiancate (una coppia unita nella barra dei pannelli), con una maniglia per cambiarne la larghezza.

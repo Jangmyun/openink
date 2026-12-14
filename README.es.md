@@ -52,6 +52,8 @@ el audio sincronizado, la búsqueda en la escritura a mano) y añade un lienzo i
   (o arrastrarlas sobre una carpeta), Recientes, favoritos, orden de carpetas y notas por fecha o nombre (carpetas arriba o mezcladas)
   o en tu propio orden arrastrando, y búsqueda en títulos, escritura a mano (Vision, en los mismos idiomas que Convertir en texto;
   el índice se vuelve a leer poco a poco cuando cambian) y texto de PDF.
+- **Grabación de audio** sincronizada con la escritura: graba una clase o una reunión mientras escribes; al reproducirla se resalta la tinta escrita en ese momento y al tocar la tinta se salta a ese instante. AAC ligero guardado en la nota, la grabación puede seguir con la pantalla bloqueada y el dictado en el dispositivo la convierte en texto que se puede buscar.
+- **Documentos de texto**: una nota escrita con el teclado con títulos, listas, citas, tablas y franjas de bocetos a mano en una sola página continua, Herramientas de Escritura de Apple en los dispositivos compatibles, y exportación a PDF, Markdown o texto sin formato.
 - **Matemáticas**: fórmulas LaTeX escritas con el teclado, compuestas con nitidez en el lienzo y en los PDF, con un editor con vista previa en directo; gráficas de funciones, gráficos, mapas mentales, diagramas de flujo, notas adhesivas y tablas que funcionan como pequeñas bases de datos (columnas con tipo, ordenar, filtrar).
 - **Pestañas y vista lado a lado**, como en un navegador: las notas abiertas se quedan como pestañas; dos notas pueden compartir una
   pestaña lado a lado (una pareja unida en la barra de pestañas), con un tirador para cambiar su ancho.

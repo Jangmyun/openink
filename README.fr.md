@@ -52,6 +52,8 @@ synchronisation audio, recherche dans l’écriture manuscrite) et y ajoute une 
   (ou les faire glisser sur un dossier), Récents, favoris, tri des dossiers et des notes par date ou par nom (dossiers en haut ou mélangés)
   ou dans votre propre ordre par glisser, et recherche dans les titres, l’écriture manuscrite (Vision, dans les mêmes langues que Convertir en texte ;
   l’index est relu progressivement lorsqu’elles changent) et le texte des PDF.
+- **Enregistrement audio** synchronisé avec l’écriture : enregistrez un cours ou une réunion tout en écrivant ; à la lecture, l’encre écrite à ce moment est surlignée, et toucher l’encre y mène directement. AAC compact conservé dans la note, enregistrement possible écran verrouillé, et dictée sur l’appareil pour le rendre consultable par recherche.
+- **Documents texte** : une note saisie au clavier avec titres, listes, citations, tableaux et bandes de croquis manuscrits sur une seule page continue, Outils d’écriture d’Apple sur les appareils compatibles, export en PDF, Markdown ou texte brut.
 - **Maths** : formules LaTeX saisies au clavier, composées nettement sur la toile et dans les PDF, avec un éditeur à aperçu en direct ; graphes de fonctions, graphiques, cartes mentales, organigrammes, notes adhésives et tableaux qui fonctionnent comme de petites bases de données (colonnes typées, tri, filtre).
 - **Onglets et côte à côte**, comme dans un navigateur : les notes ouvertes restent en onglets ; deux notes peuvent partager un
   onglet côte à côte (une paire liée dans la barre d’onglets), avec une poignée pour ajuster leurs largeurs.
