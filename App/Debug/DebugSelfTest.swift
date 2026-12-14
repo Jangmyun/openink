@@ -232,6 +232,56 @@ enum DebugSelfTest {
         await runRankRenumber()
         runVectorInk()
         await runPDFPages()
+        await runTextDocument()
+        await runTextDocumentMerge()
+    }
+
+    /// Text document merge race (0033 spike): another device changed the file, and the user
+    /// typed again while the merging save ran. Both edits and the remote one survive. Also
+    /// text beside a sketch strip keeps one block id across passes.
+    private static func runTextDocumentMerge() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-textdoc-merge-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func paragraph(_ text: String) -> DocumentItem { DocumentItem(content: .textBlock(TextBlockContent(text: text))) }
+        func texts(_ note: Note) -> [String] {
+            note.documentItems.compactMap { if case .textBlock(let t) = $0.content { t.text } else { nil } }
+        }
+        do {
+            let store = try NoteStore(directory: dir, coordinated: true)
+            var note = Note.textDocument(title: "merge")
+            note.setDocument([paragraph("a")])
+            try store.save(note)
+            let model = TextDocumentModel(note: note, store: store) { _ in }
+            // Another device adds a paragraph.
+            try await Task.sleep(for: .milliseconds(50))
+            var remote = try store.load(note.id)
+            remote.setDocument(remote.documentItems + [paragraph("remote")])
+            remote.updatedAt = .now
+            try NoteStore(directory: dir, coordinated: true).save(remote)
+            // Typing here, then more typing while that save runs.
+            let base = model.note.documentItems
+            let local1 = paragraph("local 1"), local2 = paragraph("local 2")
+            model.update(base + [local1])
+            model.saveNow()
+            model.update(base + [local1, local2])
+            await model.waitForWrites()
+            model.saveNow()
+            await model.waitForWrites()
+            let saved = try store.load(note.id)
+            let all = Set(texts(saved))
+            let ok1 = all.isSuperset(of: ["a", "remote", "local 1", "local 2"]) && Set(texts(model.note)) == all
+
+            // Text typed beside a strip keeps its id.
+            let strip = DocumentItem(content: .sketch(SketchContent()))
+            let text = NSMutableAttributedString(attributedString: DocumentText.attributedText([strip]))
+            text.append(NSAttributedString(string: "beside", attributes: text.attributes(at: 0, effectiveRange: nil).filter { $0.key != .attachment }))
+            let first = DocumentText.items(of: text, typing: nil), second = DocumentText.items(of: text, typing: nil)
+            let ok2 = first.count == 2 && first.map(\.id) == second.map(\.id) && first[0].id == strip.id
+            print("[OpenInk] selftest text document merge \(ok1 && ok2 ? "PASS" : "FAIL"): saved \(texts(saved)), shown \(texts(model.note)), "
+                  + "beside-strip ids stable \(ok2)")
+        } catch {
+            print("[OpenInk] selftest text document merge FAIL: \(error)")
+        }
     }
 
     /// An infinite note saved in one ink block (before 0015) is split into
@@ -1410,6 +1460,57 @@ enum DebugSelfTest {
             print("[OpenInk] selftest page undo \(ok ? "PASS" : "FAIL"): \(results.joined(separator: ", "))")
         } catch {
             print("[OpenInk] selftest page undo FAIL: \(error)")
+
+    /// Text document (0033 spike): styled paragraphs survive the editor's
+    /// attributed text and a save through `TextDocumentModel`, the note is format 9
+    /// with a thumbnail, and an older note in the same store is left byte-identical.
+    private static func runTextDocument() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-textdoc-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            var old = Note(title: "old page", kind: .page)
+            try old.insert(Block(placement: .page(index: 0, origin: Point(x: 10, y: 10)),
+                                 content: .textBox(text: "kept", width: 200, fontSize: 17)))
+            try store.save(old)
+            let oldFolder = store.folder(for: old.id)
+            let oldBytes = try Data(contentsOf: oldFolder.appending(path: "note.json"))
+            let oldMeta = try Data(contentsOf: oldFolder.appending(path: "meta.json"))
+
+            var note = Note.textDocument(title: "self test document")
+            let first = note.documentItems[0].id
+            let items = [
+                DocumentItem(id: first, content: .textBlock(TextBlockContent(.heading1, text: "제목"))),
+                DocumentItem(content: .textBlock(TextBlockContent(.paragraph, runs: [TextRun("plain "), TextRun("bold", marks: [.bold]),
+                                                                                    TextRun(" under", marks: [.underline, .italic])]))),
+                DocumentItem(content: .textBlock(TextBlockContent(.bullet, text: "nested", indent: 2))),
+                DocumentItem(content: .textBlock(TextBlockContent(.checklist, text: "done", checked: true))),
+                DocumentItem(content: .textBlock(TextBlockContent(.code, text: "x = 1"))),
+            ]
+            note.setDocument(items)
+            try store.save(note)
+            // Through the editor's attributed text and back.
+            let mapped = DocumentText.items(of: DocumentText.attributedText(items), typing: nil)
+            let mappedOK = mapped == items
+
+            var saved: [NoteMetadata] = []
+            let model = TextDocumentModel(note: note, store: store) { saved.append($0) }
+            var edited = mapped
+            edited.append(DocumentItem(content: .textBlock(TextBlockContent(.quote, text: "added"))))
+            model.update(edited)
+            model.saveNow()
+            await model.waitForWrites()
+            let loaded = try store.load(note.id)
+            let reloaded = loaded.documentItems == edited
+            let thumbnail = FileManager.default.fileExists(atPath: store.thumbnailURL(for: note.id).path(percentEncoded: false))
+            let oldSame = try Data(contentsOf: oldFolder.appending(path: "note.json")) == oldBytes
+                && Data(contentsOf: oldFolder.appending(path: "meta.json")) == oldMeta
+                && store.load(old.id) == old && old.formatVersion == 2
+            let ok = mappedOK && reloaded && loaded.formatVersion == 9 && saved.last?.formatVersion == 9 && thumbnail && oldSame
+            print("[OpenInk] selftest text document \(ok ? "PASS" : "FAIL"): editor mapping \(mappedOK), reloaded \(reloaded) "
+                  + "(\(loaded.documentItems.count) blocks), format \(loaded.formatVersion), thumbnail \(thumbnail), old note unchanged \(oldSame)")
+        } catch {
+            print("[OpenInk] selftest text document FAIL: \(error)")
         }
     }
 

@@ -41,6 +41,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `Chart.swift` | `ChartContent`: kind, title and a data table read into entries |
 | `Diagram.swift` | `DiagramContent`: nodes and edges for mind maps and flowcharts, adding branches/steps, tree layout |
 | `Sticky.swift` | `StickyContent`: text, color, size |
+| `TextDocument.swift`, `Sketch.swift` | Text documents ([0033](decisions/0033-text-documents.md)): `SketchContent` (a strip's height and ink), `TextBlockContent` (paragraph style, indent, checked, runs with marks), typed shortcuts, `setDocument` (keeps paragraph ids), plain text and Markdown (tables as tab-separated lines and pipe tables); document notes are format 9 |
 | `Tape.swift` | `TapeContent`: a cover tape's points, width, color and whether it's revealed ([0023](decisions/0023-cover-tape.md)) |
 | `Graph.swift` | `GraphContent` and `MathExpression`, the expression parser/evaluator for function graphs |
 | `Math.swift` | `MathContent`: a formula's LaTeX, size and color; notes with one are format 4 |
@@ -68,6 +69,7 @@ Where the code is and how data flows through it. The reasons behind these choice
 | `LibraryOrganize.swift` | Selection mode state (`GridSelection`) and the folder picker used to move notes and folders |
 | `FolderStyle.swift` | Folder colors and icons: `FolderAppearance` (what every folder list, card, breadcrumb and menu shows), the color presets and the Customize sheet (`FolderStyleEditor`) |
 | `NoteDocument.swift` | Editing state, saving, undo and page edits for an open note |
+| `TextDocument/` | The text document editor ([0033](decisions/0033-text-documents.md)): `TextDocumentModel` (saving, merging), `DocumentTextView` (one TextKit 2 `UITextView`, a paragraph per block, list markers drawn by `ListMarkerFragment`, Writing Tools sessions), the format menu; `SketchStrip` (sketch strips: attachment plus an overlaid `PKCanvasView`), `TableStrip` (tables as attachments drawn by `CanvasTable`), `DocumentExport` (thumbnail, PDF, Markdown, plain text) |
 | `NoteEditorView.swift` | The editor: top menus (insert, view, export, pages), overlays, sheets |
 | `Images/CanvasTapes.swift` | Cover tape (0023): `CanvasTape`, `TapeLayerView` above the ink, `TapeRecognizer` (draw with the tape tool, pencil tap toggles), `EraserWatcher` (the eraser removes tapes it passes) |
 | `Images/CanvasItems.swift`, `Images/GraphEditorView.swift`, `Images/ChartBlock.swift`, `Images/DiagramBlock.swift`, `Images/StickyBlock.swift` | Drawn blocks of 0022 (`ItemContent`: graph, …), `ItemRenderer` (vector picture per item), `ItemLayerView`; the graph editor |

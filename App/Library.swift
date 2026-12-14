@@ -580,10 +580,12 @@ final class Library {
     }
 
     func create(_ kind: NoteKind, in folderID: UUID? = nil) -> UUID? {
-        var note = Note(title: defaultTitle(), kind: kind, paper: defaultPaper, folderID: folderID)
+        var note = kind == .document
+            ? Note.textDocument(title: defaultTitle(), folderID: folderID)   // 0033
+            : Note(title: defaultTitle(), kind: kind, paper: defaultPaper, folderID: folderID)
         note.rank = arrivalRanks(in: folderID, count: 1, always: false)?.first
         return perform {
-            try store.save(note)
+            try store.save(note, thumbnail: kind == .document ? .replace(DocumentRender.thumbnail(note)) : .keep)
             didSave(note.metadata)
             return note.id
         }

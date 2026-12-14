@@ -25,6 +25,9 @@ public struct NoteStore: Sendable {
     /// iCloud Drive syncs (decision 0016).
     public let coordinated: Bool
     var io: FileAccess { FileAccess(coordinated: coordinated) }
+    /// The newest note format this store opens; newer notes are refused with
+    /// `NoteError.newerFormat`. Lowered only by tests that play an older app.
+    public var newestReadableFormat = NoteMetadata.currentFormatVersion
 
     public init(directory: URL, coordinated: Bool = false) throws {
         self.directory = directory
@@ -63,7 +66,7 @@ public struct NoteStore: Sendable {
     public func load(_ id: UUID) throws -> Note {
         if let meta = try? io.read(folder(for: id).appending(path: Self.metaFile)),
            let version = try? JSONDecoder().decode(FormatVersion.self, from: meta).formatVersion,
-           version > NoteMetadata.currentFormatVersion {
+           version > newestReadableFormat {
             throw NoteError.newerFormat(version)
         }
         let data = try io.read(folder(for: id).appending(path: Self.noteFile))

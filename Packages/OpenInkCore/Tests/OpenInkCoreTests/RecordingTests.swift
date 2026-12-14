@@ -52,7 +52,7 @@ import Testing
         note.transcriptText = "선형대수 첫 시간"
         #expect(note.formatVersion == 8)
         #expect(note.metadata.formatVersion == 8)
-        #expect(NoteMetadata.currentFormatVersion == 8)
+        #expect(NoteMetadata.currentFormatVersion >= 8)
         try store.attach(Data([1, 2, 3]), as: names.audio, to: note.id)
         try store.attach(Data("{}".utf8), as: names.transcript, to: note.id)
         try store.save(note)

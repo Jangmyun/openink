@@ -216,6 +216,15 @@ struct LibraryView: View {
            let note = library.notes.first(where: { $0.title == title }) {
             try? await Task.sleep(for: .milliseconds(800))
             openWindow(id: "note", value: note.id)
+        } else if DebugLaunch.fuzzDocument != nil, DebugLaunch.sampleLibrary {
+            #if DEBUG
+            try? await Task.sleep(for: .milliseconds(800))
+            await DebugFuzzDocument.run()
+            #endif
+        } else if DebugLaunch.ui == "textDocument", DebugLaunch.sampleLibrary {
+            // A new text document (0033 spike); the editor runs the check.
+            try? await Task.sleep(for: .milliseconds(800))
+            create(.document)
         } else if ["@page", "@darkPage", "@marginPage", "@darkMarginPage"].contains(DebugLaunch.openTitle) {
             // A new blank A4 page note (debug, sample library), light or dark paper; ruled with a margin line.
             let dark = DebugLaunch.openTitle?.hasPrefix("@dark") == true
@@ -1114,6 +1123,10 @@ private struct NoteGrid: View {
                 Label("페이지 노트…", systemImage: "doc")
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button { onCreate(.document) } label: {
+                Label("새 문서", systemImage: "doc.richtext")
+            }
+            .keyboardShortcut("n", modifiers: [.command, .option])
             Divider()
             Button { onImportPDF() } label: {
                 Label("가져오기 (PDF·이미지·문서)", systemImage: "square.and.arrow.down")

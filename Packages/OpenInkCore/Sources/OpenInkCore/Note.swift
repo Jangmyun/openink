@@ -193,7 +193,8 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     /// block kinds they don't know (`BlockContent.unknown`), so new kinds
     /// no longer need a bump.
     /// 6: stamps (0024). 7: edited pictures (0028). 8: audio recordings (0031).
-    public static let currentFormatVersion = 8
+    /// 9: text documents (0033).
+    public static let currentFormatVersion = 9
 
     public var formatVersion: Int
     public let id: UUID
@@ -266,16 +267,19 @@ extension Note {
 }
 
 extension Note {
-    /// The oldest format that can read this note: 8 with a recording (0031), 7 with an edited picture
+    /// The oldest format that can read this note: 9 for a text document (0033), 8 with a recording (0031), 7 with an edited picture
     /// (crop, opacity, turn, border or corners; 0028), 6 with a stamp (0024), 5 with
     /// a graph, chart, diagram, sticky note or tape (0022, 0023), 4 with a
     /// formula, 3 with a table, else 2.
     public var formatVersion: Int {
+        // A text document is 9 whatever it holds: older apps would open it as an
+        // empty canvas (they draw nothing placed `.flow`) and could save it back.
+        if kind == .document { return 9 }
         if !recordings.isEmpty { return 8 }
         var version = 2
         for block in blocks.values {
             switch block.content {
-            case .image(_, _, let edits) where !edits.isDefault: return 7
+            case .image(_, _, let edits) where !edits.isDefault: version = max(version, 7)
             case .stamp: version = max(version, 6)
             case .graph, .chart, .diagram, .sticky, .tape: version = max(version, 5)
             case .math: version = max(version, 4)
