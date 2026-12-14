@@ -13,10 +13,22 @@ enum Dictation {
         case failed(String)
     }
 
-    /// The recognizer's locale: the app's language (Korean or English).
+    /// The recognizer's locale: the first of the user's preferred languages
+    /// that speech recognition supports, preferring one it can do on the
+    /// device (any UI language, not only Korean and English).
     static var locale: Locale {
-        let language = Bundle.main.preferredLocalizations.first ?? "ko"
-        return Locale(identifier: language.hasPrefix("en") ? "en-US" : "ko-KR")
+        let supported = SFSpeechRecognizer.supportedLocales()
+        func match(_ identifier: String) -> Locale? {
+            let wanted = Locale(identifier: identifier)
+            let language = wanted.language.languageCode?.identifier
+            return supported.first { $0.identifier.replacingOccurrences(of: "_", with: "-") == identifier }
+                ?? supported.first { $0.language.languageCode?.identifier == language && $0.region == wanted.region }
+                ?? supported.first { $0.language.languageCode?.identifier == language }
+        }
+        let candidates = Locale.preferredLanguages.compactMap(match)
+        return candidates.first { SFSpeechRecognizer(locale: $0)?.supportsOnDeviceRecognition == true }
+            ?? candidates.first
+            ?? Locale(identifier: "en-US")
     }
 
     static var isAuthorized: Bool { SFSpeechRecognizer.authorizationStatus() == .authorized }
