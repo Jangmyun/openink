@@ -321,3 +321,45 @@ final class EraserWatcher: UIGestureRecognizer {
         points = []
     }
 }
+
+/// A ring as wide as the eraser erases, around the pencil tip, while it
+/// erases or hovers: PencilKit shows no size for its eraser.
+final class EraserCursorView: UIView {
+    private let ring = CAShapeLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        ring.fillColor = UIColor.systemGray.withAlphaComponent(0.12).cgColor
+        ring.strokeColor = UIColor.systemGray.cgColor
+        ring.lineWidth = 1.5
+        ring.isHidden = true
+        layer.addSublayer(ring)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Shows the ring centred on `center` (this view's points), `diameter` across.
+    func show(at center: CGPoint, diameter: CGFloat) {
+        let size = max(diameter, 4)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.path = UIBezierPath(ovalIn: CGRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size)).cgPath
+        ring.isHidden = false
+        CATransaction.commit()
+    }
+
+    func hide() {
+        guard !ring.isHidden else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.isHidden = true
+        CATransaction.commit()
+    }
+
+    #if DEBUG
+    var debugIsShown: Bool { !ring.isHidden }
+    /// The ring's box, in this view's points.
+    var debugFrame: CGRect { ring.path?.boundingBox ?? .null }
+    #endif
+}

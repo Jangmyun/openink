@@ -29,6 +29,10 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
     /// The eraser's touches in the panel, in canvas points; the page's
     /// coordinator sets what they do (see `configureEraser`).
     let eraserWatcher = EraserWatcher(target: nil, action: nil)
+    /// A hovering pencil over the panel (Apple Pencil Pro, 2nd generation).
+    let eraserHover = UIHoverGestureRecognizer()
+    /// The eraser's size in the panel, over the writing area and clipped to it.
+    let eraserCursor = EraserCursorView()
 
     static let panelHeight: CGFloat = 250
     private static let boxWidth: CGFloat = 320
@@ -64,6 +68,11 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
         eraserWatcher.delaysTouchesEnded = false
         eraserWatcher.isEnabled = false
         canvas.addGestureRecognizer(eraserWatcher)
+        eraserHover.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        eraserHover.isEnabled = false
+        canvas.addGestureRecognizer(eraserHover)
+        eraserCursor.clipsToBounds = true
+        panel.addSubview(eraserCursor)
 
         controls = UIStackView(arrangedSubviews: [
             button("chevron.left", label: String(localized: "왼쪽으로")) { [weak self] in self?.step(-1) },
@@ -133,6 +142,7 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
                              width: bounds.width - controlsWidth - inset * 3, height: Self.panelHeight - 2 * inset)
         paper.frame = writing
         canvas.frame = writing
+        eraserCursor.frame = writing
         applyZoom()
         follow()
     }
@@ -269,10 +279,24 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
     func configureEraser(enabled: Bool, strokeEraser: Bool, touches: [NSNumber]) {
         eraserWatcher.allowedTouchTypes = touches
         if eraserWatcher.isEnabled != enabled { eraserWatcher.isEnabled = enabled }
+        if eraserHover.isEnabled != enabled { eraserHover.isEnabled = enabled }
+        if !enabled { hideEraserCursor() }
         if canvas.drawingGestureRecognizer.isEnabled == strokeEraser { canvas.drawingGestureRecognizer.isEnabled = !strokeEraser }
     }
 
+    /// The eraser's ring at `point` (canvas points), `width` across before the
+    /// panel's magnification, when the box shows it.
+    func showEraserCursor(atCanvas point: CGPoint, width: CGFloat) {
+        let zoom = zoom
+        guard box.insetBy(dx: -width / 2, dy: -width / 2).contains(point), zoom > 0 else { return hideEraserCursor() }
+        eraserCursor.show(at: CGPoint(x: (point.x - box.minX) * zoom, y: (point.y - box.minY) * zoom), diameter: width * zoom)
+    }
+
+    func hideEraserCursor() { eraserCursor.hide() }
+
     #if DEBUG
+    var debugZoom: CGFloat { zoom }
+
     /// Places the magnified box (canvas points), for `-debugUI eraserWidth`.
     func debugMoveBox(to origin: CGPoint) {
         setLine(around: origin)

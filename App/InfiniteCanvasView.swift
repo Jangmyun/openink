@@ -134,6 +134,12 @@ struct InfiniteCanvasView: UIViewRepresentable {
         if DebugLaunch.ui == "blockTapMenu" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { context.coordinator.debugBlockTapMenu() }
         }
+        if DebugLaunch.ui == "eraserCursor" {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2.5))
+                await context.coordinator.debugEraserCursor()
+            }
+        }
         if DebugLaunch.ui == "eraserWidth" {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2.5))
@@ -226,7 +232,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
                                            strokeEraser: strokeEraser, finger: lassoFinger, canvas: container.canvas)
         context.coordinator.eraserWatcher.isEnabled = tools.current == .eraser
         context.coordinator.eraserHover.isEnabled = tools.current == .eraser
-        if tools.current != .eraser { container.tapeLayer.markErasing([]) }
+        if tools.current != .eraser {
+            container.tapeLayer.markErasing([])
+            context.coordinator.hideEraserCursor()
+        }
         let eraserTouches = lassoFinger
             ? [NSNumber(value: UITouch.TouchType.pencil.rawValue), NSNumber(value: UITouch.TouchType.direct.rawValue)]
             : [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
@@ -1018,19 +1027,53 @@ struct InfiniteCanvasView: UIViewRepresentable {
                 window.eraserWatcher.onMove = eraserWatcher.onMove
                 window.eraserWatcher.onEnd = eraserWatcher.onEnd
                 window.eraserWatcher.onCancel = eraserWatcher.onCancel
+                window.eraserHover.addTarget(self, action: #selector(eraserHoveredInZoomWindow(_:)))
             }
             window.configureEraser(enabled: eraser, strokeEraser: strokeEraser, touches: touches)
         }
 
         @objc private func eraserHovered(_ recognizer: UIHoverGestureRecognizer) {
             guard let container else { return }
-            switch recognizer.state {
-            case .began, .changed:
-                let point = canvasLocation(recognizer.location(in: container), in: container)
+            let hovering = recognizer.state == .began || recognizer.state == .changed
+            eraserHovering(atCanvas: hovering ? canvasLocation(recognizer.location(in: container), in: container) : nil)
+        }
+
+        @objc private func eraserHoveredInZoomWindow(_ recognizer: UIHoverGestureRecognizer) {
+            guard let window = container?.zoomWindow else { return }
+            let hovering = recognizer.state == .began || recognizer.state == .changed
+            eraserHovering(atCanvas: hovering ? window.canvasPoint(recognizer.location(in: window.panel)) : nil)
+        }
+
+        /// The pencil hovers with the eraser at `point` (canvas points), or has
+        /// gone (nil): the tapes and stamps it would take fade, and the ring shows its size.
+        func eraserHovering(atCanvas point: CGPoint?) {
+            guard let container else { return }
+            if let point {
                 container.tapeLayer.markErasing(erasedMarks(along: [point]))
-            default:
+                showEraserCursor(atCanvas: point)
+            } else {
                 container.tapeLayer.markErasing([])
+                hideEraserCursor()
             }
+        }
+
+        /// A ring as wide as the eraser erases, centred on `point` (canvas
+        /// points): on the page, and in the zoom window when it shows the spot.
+        /// PencilKit shows no size for its eraser.
+        func showEraserCursor(atCanvas point: CGPoint) {
+            guard let container, tools.current == .eraser else { return hideEraserCursor() }
+            let canvas = container.canvas
+            let width = tools.eraserWidth
+            // In the drawing's points, so it grows with the zoom like ink.
+            container.eraserCursor.show(at: CGPoint(x: point.x * canvas.zoomScale - canvas.contentOffset.x,
+                                                    y: point.y * canvas.zoomScale - canvas.contentOffset.y),
+                                        diameter: width * canvas.zoomScale)
+            container.zoomWindow?.showEraserCursor(atCanvas: point, width: width)
+        }
+
+        func hideEraserCursor() {
+            container?.eraserCursor.hide()
+            container?.zoomWindow?.hideEraserCursor()
         }
         /// A tape snapped to a shape while the touch is still down.
         private var tapeShape: (original: RecognizedShape, current: RecognizedShape, hold: Point)?
@@ -1141,11 +1184,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
                 guard let self else { return }
                 eraseStrokes(along: points)
                 container?.tapeLayer.markErasing(erasedMarks(along: points))
+                if let last = points.last { showEraserCursor(atCanvas: last) } else { hideEraserCursor() }
             }
             eraserWatcher.onEnd = { [weak self, weak container] points in
                 guard let self else { return }
                 eraseStrokes(along: points)
                 container?.tapeLayer.markErasing([])
+                hideEraserCursor()
                 // Strokes and tapes registered in the same event: one undo step.
                 finishStrokeErasing(commit: true)
                 let ids = erasedMarks(along: points)
@@ -1155,6 +1200,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
             }
             eraserWatcher.onCancel = { [weak self, weak container] in
                 container?.tapeLayer.markErasing([])
+                self?.hideEraserCursor()
                 self?.finishStrokeErasing(commit: false)
             }
             container.canvas.addGestureRecognizer(eraserWatcher)
@@ -1416,10 +1462,12 @@ final class CanvasContainerView: UIView {
     let textEditor = TextEditingView()
     /// Paste's edit menu and ⌘V (takes no touches).
     let pasteView = CanvasPasteView()
+    /// The eraser's size around the pencil tip while erasing or hovering (takes no touches).
+    let eraserCursor = EraserCursorView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        for view in [paperView, pdfView, imageView, tableLayer, itemLayer, mathLayer, textLayer, canvas, audioLayer, tapeLayer, frameLayer, shapeEditor, lassoView, selectionView, textEditor, pasteView] as [UIView] {
+        for view in [paperView, pdfView, imageView, tableLayer, itemLayer, mathLayer, textLayer, canvas, audioLayer, tapeLayer, frameLayer, shapeEditor, lassoView, selectionView, textEditor, pasteView, eraserCursor] as [UIView] {
             view.frame = bounds
             view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(view)

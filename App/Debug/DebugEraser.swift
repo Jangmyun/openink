@@ -126,6 +126,15 @@ extension InfiniteCanvasView.Coordinator {
             sofar.append(point)
             guard i % 4 == 3 || i == fed.count - 1 else { continue }
             watcher.onMove?(sofar)
+            // The ring follows the tip in the zoom window's panel, magnified.
+            if let window, i == 3 {
+                let ring = window.eraserCursor.debugFrame
+                let center = CGPoint(x: (point.x - window.box.minX) * window.debugZoom, y: (point.y - window.box.minY) * window.debugZoom)
+                if !window.eraserCursor.debugIsShown || abs(ring.width - width * window.debugZoom) > 0.5
+                    || hypot(ring.midX - center.x, ring.midY - center.y) > 0.5 {
+                    failures.append("zoom window ring \(ring) for width \(width) × \(window.debugZoom) at \(center)")
+                }
+            }
             // Past the crossing stroke: it's gone from the canvas already, but not yet from the note.
             if !goneMidway, point.x > start.x + length / 2 + reach + 6 {
                 goneMidway = !present(canvas.drawing)[4]
@@ -133,6 +142,7 @@ extension InfiniteCanvasView.Coordinator {
             }
         }
         watcher.onEnd?(sofar)
+        if container.eraserCursor.debugIsShown || window?.eraserCursor.debugIsShown == true { failures.append("ring still shown on lift") }
         if !goneMidway { failures.append("crossing stroke still there as the tip passed") }
         if reportedMidway { failures.append("note told of the drawing mid-pass") }
         if drawingChanges == changes { failures.append("note not told of the drawing on lift") }
@@ -194,6 +204,66 @@ extension InfiniteCanvasView.Coordinator {
         print("[OpenInk] eraser width bench: \(before.strokes.count) strokes, \(erased) erased in \(times.count) moves, "
               + "\(String(format: "%.1f", times.reduce(0, +) / Double(max(times.count, 1)))) ms a move on average, "
               + "\(String(format: "%.1f", times.max() ?? 0)) ms at most; cancel put them back \(restored)")
+    }
+
+    /// `-debugUI eraserCursor`: the eraser's ring, for the stroke and the
+    /// pixel eraser at two zooms, while hovering and while erasing: as wide on
+    /// screen as the eraser's width times the zoom, centred on the tip, gone
+    /// when the pencil lifts or leaves and on another tool. Leaves the ring
+    /// showing in the middle of the screen for a screenshot. Logs
+    /// `eraser cursor PASS/FAIL`.
+    func debugEraserCursor() async {
+        guard let container else { return print("[OpenInk] eraser cursor FAIL: no canvas") }
+        let canvas = container.canvas
+        let startZoom = canvas.zoomScale
+        tools.select(.eraser)
+        tools.setEraserReturnsToPrevious(false)
+        var failures: [String] = []
+        var checked: [String] = []
+        let check = { (what: String, point: CGPoint, width: CGFloat) in
+            let ring = container.eraserCursor.debugFrame
+            let center = CGPoint(x: point.x * canvas.zoomScale - canvas.contentOffset.x, y: point.y * canvas.zoomScale - canvas.contentOffset.y)
+            let expected = max(width * canvas.zoomScale, 4)
+            if !container.eraserCursor.debugIsShown || abs(ring.width - expected) > 0.5 || abs(ring.height - expected) > 0.5
+                || hypot(ring.midX - center.x, ring.midY - center.y) > 0.5 {
+                failures.append("\(what): ring \(container.eraserCursor.debugIsShown ? "\(ring)" : "hidden"), expected \(expected) at \(center)")
+            }
+        }
+        for mode in [EraserMode.stroke, .pixel] {
+            tools.setEraserMode(mode)
+            tools.setWidthIndex(1)
+            try? await Task.sleep(for: .milliseconds(300))
+            let width = tools.eraserWidth
+            for zoom in [startZoom, min(startZoom * 2, canvas.maximumZoomScale)] {
+                canvas.setZoomScale(zoom, animated: false)
+                container.syncPaper()
+                try? await Task.sleep(for: .milliseconds(200))
+                let corner = debugEmptySpot(CGSize(width: width * 2, height: width * 2))
+                let point = CGPoint(x: corner.x + width, y: corner.y + width)
+                let name = "\(mode) \(width) pt at zoom \(String(format: "%.2f", canvas.zoomScale))"
+                eraserHovering(atCanvas: point)
+                check("\(name) hovering", point, width)
+                eraserHovering(atCanvas: nil)
+                if container.eraserCursor.debugIsShown { failures.append("\(name): ring kept after hover") }
+                eraserWatcher.onMove?([point])
+                check("\(name) erasing", point, width)
+                eraserWatcher.onEnd?([point])
+                if container.eraserCursor.debugIsShown { failures.append("\(name): ring kept on lift") }
+                checked.append("\(name): \(String(format: "%.1f", width * canvas.zoomScale)) pt ring")
+            }
+        }
+        canvas.setZoomScale(startZoom, animated: false)
+        container.syncPaper()
+        eraserHovering(atCanvas: canvas.visibleCenter)
+        tools.select(.pen)
+        try? await Task.sleep(for: .milliseconds(300))
+        if container.eraserCursor.debugIsShown { failures.append("ring kept with the pen") }
+        tools.select(.eraser)
+        try? await Task.sleep(for: .milliseconds(300))
+        // For a screenshot: the pixel eraser's middle slot hovering mid-screen.
+        eraserHovering(atCanvas: canvas.visibleCenter)
+        print("[OpenInk] eraser cursor \(failures.isEmpty ? "PASS" : "FAIL"): \(checked.joined(separator: ", "))"
+              + (failures.isEmpty ? "" : "; " + failures.joined(separator: "; ")))
     }
 
     /// The top-left corner of a spot on screen (canvas points) with no ink,
