@@ -294,6 +294,8 @@ import Testing
         try store.trash(old.id, at: Date(timeIntervalSinceNow: -40 * 86_400))
         #expect(try store.list().isEmpty)
         #expect(try store.listTrash().map(\.note.title) == ["kept", "old"])
+        #expect(try store.loadTrashed(kept.id) == kept)
+        #expect((try? store.loadTrashed(UUID())) == nil)
 
         #expect(try store.emptyTrash(before: Date(timeIntervalSinceNow: -30 * 86_400)) == 1)
         try store.restoreFromTrash(kept.id)

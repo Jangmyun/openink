@@ -982,7 +982,16 @@ final class NoteDocument {
         // note's text is older than its ink, and saving it would write the
         // old text over the new one. Read the ink here too.
         if Self.closedRecognitions[note.id] != nil { scheduleRecognition() }
+        // A merge may have left the searchable transcript text behind the recordings.
+        if !note.recordings.isEmpty || note.transcriptText != nil {
+            updateTranscriptText()
+            // `note` here is the parameter, as loaded; `self.note` has the rebuilt text.
+            if self.note.transcriptText != note.transcriptText { isDirty = true }
+        }
     }
+
+    /// Bumped whenever the ink changes (for caches of it, like audio sync's).
+    @ObservationIgnored private(set) var drawingVersion = 0
 
     func drawingChanged(_ newDrawing: PKDrawing) {
         // Undo and redo bring strokes back to where they were; only a stroke
@@ -991,6 +1000,7 @@ final class NoteDocument {
         let replaying = undoManager()?.isUndoing == true || undoManager()?.isRedoing == true
         let added = !replaying && newDrawing.strokes.count == drawing.strokes.count + 1
         drawing = newDrawing
+        drawingVersion += 1
         if added {
             // Writing on the last page adds a blank one after it (a pasted
             // stroke may land further down).
@@ -1004,6 +1014,85 @@ final class NoteDocument {
         thumbnailIsStale = true
         scheduleRecognition()
         scheduleSave()
+    }
+
+    // MARK: Recordings (decision 0031)
+
+    /// The note's audio recordings, oldest first.
+    var recordings: [Recording] { note.recordings }
+    /// Transcripts read from their sidecars, by recording.
+    private(set) var transcripts: [UUID: Transcript] = [:]
+    @ObservationIgnored private var removedRecordingFiles: Set<String> = []
+
+    func recordingURL(_ recording: Recording) -> URL { store.attachmentURL(recording.file, of: note.id) }
+
+    /// Moves a finished recording's audio into the note's folder and lists it.
+    func addRecording(_ recording: Recording, audio: URL) throws {
+        try store.attach(audio, as: recording.file, to: note.id)
+        try? FileManager.default.removeItem(at: audio)
+        // Already listed (attached in the background before this editor saved it): only the file was refreshed.
+        guard !note.recordings.contains(where: { $0.id == recording.id }) else { return }
+        note.recordings.append(recording)
+        note.recordings.sort { $0.start < $1.start }
+        scheduleSave()
+        saveNow()
+    }
+
+    /// The transcript of `recording`, read from its sidecar on first use.
+    func transcript(of recording: Recording) -> Transcript? {
+        if let cached = transcripts[recording.id] { return cached }
+        guard let file = recording.transcriptFile,
+              let data = try? Data(contentsOf: store.attachmentURL(file, of: note.id)),
+              let transcript = try? JSONDecoder().decode(Transcript.self, from: data) else { return nil }
+        transcripts[recording.id] = transcript
+        return transcript
+    }
+
+    /// Writes the dictated text of `id` next to its audio and adds it to the note's searchable text.
+    func setTranscript(_ transcript: Transcript, for id: UUID) throws {
+        guard let index = note.recordings.firstIndex(where: { $0.id == id }) else { return }
+        let file = Recording.fileNames(for: id).transcript
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try store.attach(encoder.encode(transcript), as: file, to: note.id)
+        transcripts[id] = transcript
+        note.recordings[index].transcriptFile = file
+        updateTranscriptText()
+        scheduleSave()
+        saveNow()
+    }
+
+    #if DEBUG
+    /// Makes this many next saves fail (debug checks).
+    @ObservationIgnored var debugFailSaves = 0
+    /// Unsaved changes (debug checks).
+    var isDirtyForChecks: Bool { isDirty }
+    #endif
+
+    /// Waits for the saves started so far, then whether the note on disk lists recording `id`.
+    func savedNoteLists(_ id: UUID) async -> Bool {
+        await waitForWrites()
+        let store = store, noteID = note.id
+        return await Task.detached { (try? store.load(noteID))?.recordings.contains { $0.id == id } ?? false }.value
+    }
+
+    /// Removes a recording from the note; its files go when the note closes.
+    func deleteRecording(_ id: UUID) {
+        guard let index = note.recordings.firstIndex(where: { $0.id == id }) else { return }
+        let removed = note.recordings.remove(at: index)
+        // A part still kept pending (its save hadn't been confirmed) would
+        // be added back on the next open: it goes with the recording.
+        if !PendingRecordings.claimed.contains(id) { PendingRecordings.remove(id) }
+        removedRecordingFiles.formUnion([removed.file] + (removed.transcriptFile.map { [$0] } ?? []))
+        transcripts[id] = nil
+        updateTranscriptText()
+        scheduleSave()
+        saveNow()
+    }
+
+    private func updateTranscriptText() {
+        let text = note.recordings.compactMap { transcript(of: $0)?.text }.filter { !$0.isEmpty }.joined(separator: "\n")
+        note.transcriptText = text.isEmpty ? nil : text
     }
 
     // MARK: Handwriting recognition
@@ -1064,9 +1153,31 @@ final class NoteDocument {
             store.removeAttachment(file, of: note.id)
         }
         removedImageFiles = []
+        isClosed = true
+        let removedRecordings = removedRecordingFiles
+        removedRecordingFiles = []
         pendingRecognition?.cancel()
         pendingRecognition = nil
         saveNow()
+        // Parts kept after their save wasn't confirmed (marked attached) that the
+        // saved note now lists are safe in it: they go, so a later deletion (also
+        // on another device) isn't undone by adding them back.
+        let kept = PendingRecordings.all().filter { $0.noteID == note.id && $0.attachedAt != nil && !PendingRecordings.claimed.contains($0.id) }.map(\.id)
+        if !removedRecordings.isEmpty || !kept.isEmpty {
+            // Deleted recordings' files go once the note on disk no longer lists
+            // them: if this last save fails, the recording stays with its audio.
+            let previous = lastWrite, store = store, id = note.id
+            lastWrite = Task {
+                await previous?.value
+                let confirmed = await Task.detached(priority: .utility) { () -> [UUID] in
+                    guard let saved = try? store.load(id) else { return [] }
+                    let listed = Set(saved.recordingFiles)
+                    for file in removedRecordings where !listed.contains(file) { store.removeAttachment(file, of: id) }
+                    return kept.filter { part in saved.recordings.contains { $0.id == part } }
+                }.value
+                for part in confirmed where !PendingRecordings.claimed.contains(part) { PendingRecordings.remove(part) }
+            }
+        }
         guard recognitionIsStale else { return }
         recognitionIsStale = false
         let drawing = drawing
@@ -1128,6 +1239,14 @@ final class NoteDocument {
         let renderThumbnail = thumbnailIsStale
         thumbnailIsStale = false
         let paper = paper
+        var failThis = false
+        #if DEBUG
+        if debugFailSaves > 0 {
+            debugFailSaves -= 1
+            failThis = true
+        }
+        #endif
+        let fail = failThis
 
         let store = store
         let onSaved = onSaved
@@ -1153,6 +1272,7 @@ final class NoteDocument {
             let diskBase = self.diskBase
             let diskDate = self.diskDate
             let result = await Task.detached(priority: .utility) { [base] () throws -> (note: Note, date: Date?, merged: Bool, local: Note) in
+                if fail { throw CocoaError(.fileWriteUnknown) }
                 var snapshot = base
                 if let pages {
                     let strokes = InkContent(drawing).strokes
@@ -1211,7 +1331,11 @@ final class NoteDocument {
                 } else if saved.merged {
                     self.diskBase = saved.note
                     self.diskDate = saved.date
-                    self.adopt(saved.note)
+                    // Recordings added, changed or deleted here while this save was
+                    // being written aren't in the merged note: keep them.
+                    var merged = saved.note
+                    merged.recordings = Self.reapplying(from: snapshot.recordings, to: self.note.recordings, onto: merged.recordings)
+                    self.adopt(merged)
                     self.scheduleSave()   // writes a thumbnail of the merged note
                 } else {
                     self.diskBase = saved.note
@@ -1225,16 +1349,44 @@ final class NoteDocument {
                 // As stored now: a library change made while this save was
                 // writing is on disk but not in `saved` (see `close`).
                 onSaved(store.metadata(of: saved.note.id) ?? saved.note.metadata)
+            } else {
+                // Not on disk: the next save (at the latest on close) tries again.
+                self.isDirty = true
+                if renderThumbnail { self.thumbnailIsStale = true }
+                // Closed while it was being written: no later save will come, so try once more now.
+                if self.isClosed, !self.retriedAfterClose {
+                    self.retriedAfterClose = true
+                    self.saveNow()
+                }
             }
         }
     }
 
     // MARK: Sync
 
+    /// `merged` with the recording changes made between `before` and `now`.
+    private static func reapplying(from before: [Recording], to now: [Recording], onto merged: [Recording]) -> [Recording] {
+        let old = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let current = Set(now.map(\.id))
+        var result = merged.filter { old[$0.id] == nil || current.contains($0.id) }
+        for recording in now where old[recording.id] != recording {
+            if let index = result.firstIndex(where: { $0.id == recording.id }) { result[index] = recording } else { result.append(recording) }
+        }
+        return result.sorted { $0.start < $1.start }
+    }
+
     /// Waits for the saves started so far to reach the disk.
     func waitForWrites() async {
-        await lastWrite?.value
+        // A write may chain another (a retry after closing): wait until none is added.
+        while let task = lastWrite {
+            await task.value
+            if task == lastWrite { return }
+        }
     }
+
+    /// The editor closed: a save failing after this is tried once more.
+    @ObservationIgnored private var isClosed = false
+    @ObservationIgnored private var retriedAfterClose = false
 
     /// Called when synced files changed: if this note was written by another
     /// device and there are no unsaved edits here, shows the new version.
@@ -1263,6 +1415,13 @@ final class NoteDocument {
     /// Shows `note` (a merged or synced version) in place of what's on screen.
     /// Undo history is cleared: its steps refer to the replaced state.
     private func adopt(_ newNote: Note) {
+        // A recording the synced version no longer lists was deleted on another
+        // device (a merge keeps every recording it doesn't know was deleted):
+        // a part of it still kept pending here must not add it back.
+        let kept = Set(newNote.recordings.map(\.id))
+        for recording in note.recordings where !kept.contains(recording.id) && !PendingRecordings.claimed.contains(recording.id) {
+            PendingRecordings.remove(recording.id)
+        }
         note = newNote
         if title != newNote.title { title = newNote.title }
         if paper != newNote.paper { paper = newNote.paper }
@@ -1275,6 +1434,7 @@ final class NoteDocument {
             drawing = PKDrawing(InkContent(strokes: newNote.canvasInk()))
         }
         replacement = DrawingReplacement(drawing: drawing)
+        drawingVersion += 1
         images = Self.loadImages(from: newNote)
         texts = Self.loadTexts(from: newNote)
         tables = Self.loadTables(from: newNote)
@@ -1282,6 +1442,11 @@ final class NoteDocument {
         items = Self.loadItems(from: newNote)
         tapes = Self.loadTapes(from: newNote)
         frames = newNote.kind == .infinite ? newNote.canvasFrames : []
+        transcripts = [:]
+        // A merge on either side may have left text of a deleted recording behind: save the rebuilt text.
+        let storedText = newNote.transcriptText
+        updateTranscriptText()
+        if note.transcriptText != storedText { scheduleSave() }
         if let selectedImage, !images.contains(where: { $0.id == selectedImage }) { self.selectedImage = nil }
         undoManager()?.removeAllActions()
         onUndoChange()

@@ -52,6 +52,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0028](0028-image-editing.md) | Picture editing: non-destructive crop, opacity, turn, border, corners stored on the image block (format 7) | accepted |
 | [0029](0029-folder-colors-and-icons.md) | Folder colors (12 presets + custom) and icons (SF Symbols or emoji) in `folders.json`; no note icons | accepted |
 | [0030](0030-finder-library-and-manual-order.md) | Finder-like library (folders and notes together, Recents), one sort for both, manual order as an optional `rank` | accepted |
+| [0031](0031-audio-recording.md) | Audio recordings (AAC 32 kbit/s) listed on the note, synced to ink by stroke dates, playing ink highlighted; on-device dictation (format 8) | accepted |
 | [0025](0025-collaboration.md) | Collaboration through CloudKit sharing and SharePlay, no server of our own | proposed |
 
 ## Open questions (need a decision)

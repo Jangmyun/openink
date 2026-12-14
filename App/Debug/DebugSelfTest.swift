@@ -11,6 +11,7 @@ enum DebugSelfTest {
     static func runIfRequested(library: Library) {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-debugSelfTest") { Task { await run() } }
+        if arguments.contains("-debugAudioOrphans") { Task { await DebugAudio.runOrphans(library) } }
         if arguments.contains("-debugOCR") { Task { await recognizeLibrary(library) } }
         if arguments.contains("-debugExport") { Task { await exportLibrary(library) } }
         if arguments.contains("-debugListFiles") { listFiles(library.store.directory) }
@@ -219,6 +220,7 @@ enum DebugSelfTest {
         await runPageUndo()
         runTextUndo()
         await runImageEdits()
+        await DebugAudio.selfTest()
         runUndo()
         runResize()
         runShapeCorners()

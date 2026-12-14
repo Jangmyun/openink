@@ -237,6 +237,12 @@ public struct NoteStore: Sendable {
         trashDirectory.appending(path: folder(for: id).lastPathComponent).appending(path: Self.thumbnailFile)
     }
 
+    /// A note in the trash, as it was saved.
+    public func loadTrashed(_ id: UUID) throws -> Note {
+        let folder = trashDirectory.appending(path: folder(for: id).lastPathComponent, directoryHint: .isDirectory)
+        return try JSONDecoder().decode(Note.self, from: io.read(folder.appending(path: Self.noteFile)))
+    }
+
     /// Puts a trashed note back in the library.
     public func restoreFromTrash(_ id: UUID) throws {
         let source = trashDirectory.appending(path: folder(for: id).lastPathComponent, directoryHint: .isDirectory)
@@ -265,9 +271,19 @@ public struct NoteStore: Sendable {
 
     @discardableResult
     public func duplicate(_ id: UUID, title: String) throws -> NoteMetadata {
-        let copy = try load(id).duplicated(title: title)
+        var copy = try load(id).duplicated(title: title)
+        // A recording whose audio is missing (a merge brought back a deleted
+        // one) is left out of the copy instead of failing it.
+        let manager = FileManager.default
+        func exists(_ file: String) -> Bool { manager.fileExists(atPath: attachmentURL(file, of: id).path(percentEncoded: false)) }
+        copy.recordings = copy.recordings.compactMap { recording in
+            guard exists(recording.file) else { return nil }
+            var recording = recording
+            if let transcript = recording.transcriptFile, !exists(transcript) { recording.transcriptFile = nil }
+            return recording
+        }
         // Attachments first, so the copy is complete once it is listed.
-        let files = [copy.pdfFile].compactMap { $0 } + copy.imageFiles
+        let files = [copy.pdfFile].compactMap { $0 } + copy.imageFiles + copy.recordingFiles
         if !files.isEmpty {
             try FileManager.default.createDirectory(at: folder(for: copy.id), withIntermediateDirectories: true)
             for file in files {

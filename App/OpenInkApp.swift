@@ -10,6 +10,8 @@ struct OpenInkApp: App {
             Group {
                 if let library {
                     LibraryView(library: library)
+                        // Recording parts no editor will pick up (0031).
+                        .task { PendingRecovery.sweepOnce(library) }
                         #if DEBUG
                         .task { DebugSelfTest.runIfRequested(library: library) }
                         #endif

@@ -268,6 +268,11 @@ struct LibraryView: View {
         if DebugLaunch.ui == "newPageNote" { showsNewPageNote = true }
         #if DEBUG
         await runLibraryDebugUI()
+        if DebugLaunch.fuzzAudio != nil {
+            DebugFuzzAudio.openNote = { open($0) }
+            DebugFuzzAudio.closeNotes = { showsNotes = false }
+            Task { await DebugFuzzAudio.run(library) }
+        }
         if DebugLaunch.ui == "importImages" {
             // Three generated images, imported as one note.
             let urls = DebugImport.sampleImages()
@@ -910,7 +915,7 @@ private struct NoteGrid: View {
     private func handwritingMatch(in note: NoteMetadata) -> NoteCard.Match? {
         let query = search.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty, !note.title.localizedStandardContains(query) else { return nil }
-        let sources: [(String?, String)] = [(note.recognizedText, "scribble"), (note.pdfText, "doc.text")]
+        let sources: [(String?, String)] = [(note.recognizedText, "scribble"), (note.pdfText, "doc.text"), (note.transcriptText, "waveform")]
         for (text, symbol) in sources {
             if let line = text?.split(separator: "\n").first(where: { $0.localizedStandardContains(query) }) {
                 return NoteCard.Match(text: line.trimmingCharacters(in: .whitespaces), symbol: symbol)
