@@ -52,6 +52,8 @@ O OpenInk pretende cobrir o que o GoodNotes e o Notability fazem (a sensação d
   (ou arrastá-las para uma pasta), Recentes, favoritos, ordenação de pastas e notas por data ou nome (pastas no topo ou misturadas)
   ou na sua própria ordem arrastando, e busca em títulos, escrita à mão (Vision, nos mesmos idiomas de Converter em Texto;
   o índice é lido novamente aos poucos quando eles mudam) e texto de PDFs.
+- **Gravação de áudio** sincronizada com a escrita: grave uma aula ou reunião enquanto escreve; na reprodução, a tinta escrita naquele momento é destacada, e tocar na tinta leva àquele instante. AAC leve guardado na nota, a gravação pode continuar com a tela bloqueada e o ditado no dispositivo a transforma em texto pesquisável.
+- **Documentos de texto**: uma nota digitada com títulos, listas, citações, tabelas e faixas de esboços à mão em uma única página contínua, Ferramentas de Escrita da Apple nos dispositivos compatíveis, e exportação em PDF, Markdown ou texto simples.
 - **Matemática**: fórmulas LaTeX digitadas, compostas com nitidez na tela e nos PDFs, com um editor com pré-visualização ao vivo; gráficos de funções, gráficos, mapas mentais, fluxogramas, notas adesivas e tabelas que funcionam como pequenos bancos de dados (colunas tipadas, ordenar, filtrar).
 - **Abas e lado a lado**, como em um navegador: as notas abertas ficam como abas; duas notas podem dividir uma
   aba lado a lado (um par unido na faixa de abas), com uma alça para ajustar a largura de cada uma.

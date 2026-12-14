@@ -52,6 +52,8 @@ Audio-Synchronisierung, Handschriftsuche – und ergänzt eine unendliche Leinwa
   (oder sie auf einen Ordner zu ziehen), „Zuletzt verwendet“, Favoriten, Sortieren von Ordnern und Notizen nach Datum oder Name (Ordner oben oder gemischt)
   oder in eigener Reihenfolge per Ziehen, und Suche über Titel, Handschrift (Vision, in denselben Sprachen wie „In Text umwandeln“;
   der Index wird nach und nach neu gelesen, wenn sie sich ändern) und PDF-Text.
+- **Audioaufnahme** synchron zur Handschrift: Nehmen Sie eine Vorlesung oder ein Meeting auf, während Sie schreiben; bei der Wiedergabe wird die in diesem Moment geschriebene Handschrift hervorgehoben, ein Tippen auf die Handschrift springt dorthin. Platzsparendes AAC in der Notiz, Aufnahme auf Wunsch auch bei gesperrtem Bildschirm, Diktat auf dem Gerät macht sie durchsuchbar.
+- **Textdokumente**: eine getippte Notiz mit Überschriften, Listen, Zitaten, Tabellen und handgezeichneten Skizzenstreifen auf einer fortlaufenden Seite, Apple Schreibtools auf unterstützten Geräten, Export als PDF, Markdown oder reiner Text.
 - **Mathematik**: getippte LaTeX-Formeln, scharf gesetzt auf der Leinwand und in PDFs, mit einem Editor mit Live-Vorschau; Funktionsgraphen, Diagramme, Mindmaps, Flussdiagramme, Haftnotizen und Tabellen, die als kleine Datenbanken funktionieren (typisierte Spalten, Sortieren, Filtern).
 - **Tabs und Nebeneinander**, wie in einem Browser: geöffnete Notizen bleiben als Tabs; zwei Notizen können sich einen
   Tab nebeneinander teilen (ein verbundenes Paar in der Tab-Leiste), mit einem Griff zum Ändern ihrer Breiten.

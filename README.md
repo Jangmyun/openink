@@ -52,6 +52,8 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
   (or drag them onto a folder), Recents, favorites, sorting folders and notes by date or name (folders on top or mixed)
   or in your own order by dragging, and search across titles, handwriting (Vision, in the same languages as Convert to Text;
   the index is read again gradually when they change) and PDF text.
+- **Audio recording** synced with your ink: record a lecture or meeting while you write; playback highlights the ink written at that moment, and tapping ink jumps to it. Low-bitrate AAC kept inside the note, recording can go on while the screen is locked, and on-device dictation turns it into searchable text.
+- **Text documents**: a typed note with headings, lists, quotes, tables and handwritten sketch strips in one flowing page, Apple Writing Tools where the device supports them, exported as PDF, Markdown or plain text.
 - **Math**: typed LaTeX formulas, typeset sharp on the canvas and in PDFs, with a live-preview editor; function graphs, charts, mind maps, flowcharts, sticky notes, and tables that work as small databases (typed columns, sort, filter).
 - **Tabs and side by side**, the way a browser does it: open notes stay as tabs; two notes can share a
   tab side by side (a joined pair in the tab strip), with a handle to change their widths.
