@@ -171,7 +171,20 @@ final class ToolController {
     }
 
     var currentWidths: [CGFloat] {
-        currentInk?.widths ?? ToolPalette.widths(for: settings.current, inkType: currentInk?.inkType ?? .pen)
+        if settings.current == .eraser { return ToolPalette.eraserWidths(settings.eraser.mode) }
+        return currentInk?.widths ?? ToolPalette.widths(for: settings.current, inkType: currentInk?.inkType ?? .pen)
+    }
+
+    /// The width the eraser erases with, in canvas points: the selected slot,
+    /// within what the pixel eraser (PencilKit's `.fixedWidthBitmap`) takes.
+    /// Readable whatever tool is selected.
+    var eraserWidth: CGFloat {
+        let widths = ToolPalette.eraserWidths(settings.eraser.mode)
+        let width = widths[min(max(settings.eraser.widthIndex, 0), widths.count - 1)]
+        guard settings.eraser.mode == .pixel else { return width }
+        let range = PKEraserTool.EraserType.fixedWidthBitmap.validWidthRange
+        // An empty range (0...0) means PencilKit takes no width: keep ours.
+        return range.upperBound > 0 ? min(max(width, range.lowerBound), range.upperBound) : width
     }
 
     /// The selected width in points.
@@ -241,10 +254,10 @@ final class ToolController {
             let range = type.validWidthRange
             return PKInkingTool(type, color: UIColor(hexRGBA: ink.color) ?? .black, width: min(max(width, range.lowerBound), range.upperBound))
         case .eraser:
-            // Both modes take a width: the stroke eraser removes whole strokes its tip touches.
-            let type: PKEraserTool.EraserType = settings.eraser.mode == .stroke ? .vector : .bitmap
-            let range = type.validWidthRange
-            return PKEraserTool(type, width: min(max(width, range.lowerBound), range.upperBound))
+            // Only `.fixedWidthBitmap` takes a width: `.vector` and `.bitmap`
+            // have a valid range of 0...0 and ignore it.
+            if settings.eraser.mode == .pixel { return PKEraserTool(.fixedWidthBitmap, width: eraserWidth) }
+            return PKEraserTool(.vector)
         case .lasso:
             // OpenInk draws the lasso and handles its touches.
             return PKLassoTool()

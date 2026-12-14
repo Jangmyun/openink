@@ -636,7 +636,7 @@ struct ToolBarView: View {
 
     /// A dot that grows with the width, within what fits the bar.
     private func dotSize(_ width: CGFloat) -> CGFloat {
-        let range = tools.currentInk == nil ? (CGFloat(4)...CGFloat(60)) : tools.currentWidthRange
+        let range = tools.currentInk == nil ? (CGFloat(4)...CGFloat(80)) : tools.currentWidthRange
         // Log scale: thin widths differ as visibly as thick ones.
         let low = log(max(range.lowerBound, 0.1)), high = log(max(range.upperBound, 0.2))
         let t = (log(max(width, 0.1)) - low) / max(high - low, 0.001)

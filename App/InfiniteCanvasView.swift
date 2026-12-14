@@ -134,6 +134,12 @@ struct InfiniteCanvasView: UIViewRepresentable {
         if DebugLaunch.ui == "blockTapMenu" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { context.coordinator.debugBlockTapMenu() }
         }
+        if DebugLaunch.ui == "eraserWidth" {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2.5))
+                await context.coordinator.debugEraserWidth()
+            }
+        }
         if DebugLaunch.ui == "tapeLasso" {
             // Everything on screen selected, for a touch test that drags the box.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { context.coordinator.lasso.debugSelectVisible() }
