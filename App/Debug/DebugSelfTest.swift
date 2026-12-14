@@ -1460,6 +1460,8 @@ enum DebugSelfTest {
             print("[OpenInk] selftest page undo \(ok ? "PASS" : "FAIL"): \(results.joined(separator: ", "))")
         } catch {
             print("[OpenInk] selftest page undo FAIL: \(error)")
+        }
+    }
 
     /// Text document (0033 spike): styled paragraphs survive the editor's
     /// attributed text and a save through `TextDocumentModel`, the note is format 9
