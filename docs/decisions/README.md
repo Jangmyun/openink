@@ -23,7 +23,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 
 | No. | Decision | Status |
 | --- | --- | --- |
-| [0001](0001-license-and-scope.md) | MIT license (superseded by 0027); monetization and generative-AI features out of scope | accepted, license superseded |
+| [0001](0001-license-and-scope.md) | MIT license (superseded by 0027); monetization and generative-AI features out of scope (payments amended by 0034) | accepted, license superseded, payments amended |
 | [0002](0002-block-tree.md) | Everything in a note is one block tree (content separate from placement) | accepted |
 | [0003](0003-local-first-storage.md) | One folder per note, stored locally; older formats always readable | accepted |
 | [0004](0004-pencilkit.md) | PencilKit for ink input and rendering for now; ink saved in Core's format | accepted |
@@ -54,6 +54,7 @@ before starting work and never make a change that conflicts with an `accepted` d
 | [0030](0030-finder-library-and-manual-order.md) | Finder-like library (folders and notes together, Recents), one sort for both, manual order as an optional `rank` | accepted |
 | [0031](0031-audio-recording.md) | Audio recordings (AAC 32 kbit/s) listed on the note, synced to ink by stroke dates, playing ink highlighted; on-device dictation (format 8) | accepted |
 | [0033](0033-text-documents.md) | Text documents: a `document` note of typed blocks, sketch strips and tables in one TextKit 2 view; Writing Tools on (format 9) | accepted |
+| [0034](0034-tips.md) | Optional tips: three consumable in-app purchases (StoreKit 2) in Settings; nothing unlocked, no server, Data Not Collected | accepted |
 | [0025](0025-collaboration.md) | Collaboration through CloudKit sharing and SharePlay, no server of our own | proposed |
 
 ## Open questions (need a decision)
