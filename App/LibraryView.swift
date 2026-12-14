@@ -273,7 +273,7 @@ struct LibraryView: View {
         case nil: break
         }
         if let text = DebugLaunch.search { search = text }
-        if DebugLaunch.ui == "settings" { showsSettings = true }
+        if DebugLaunch.ui == "settings" || DebugLaunch.ui == "tips" { showsSettings = true }
         if DebugLaunch.ui == "newPageNote" { showsNewPageNote = true }
         #if DEBUG
         await runLibraryDebugUI()

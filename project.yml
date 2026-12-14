@@ -18,11 +18,19 @@ targets:
   OpenInk:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - path: App
+        excludes: [OpenInk.storekit]
+      # In the project for Xcode's StoreKit testing, but not in the app bundle.
+      - path: App/OpenInk.storekit
+        buildPhase: none
     dependencies:
       - package: OpenInkCore
       - package: SwiftMath
-    scheme: {}
+    scheme:
+      # Local purchases for Run from Xcode (Debug only); Release and archives
+      # use the App Store. Tips, decision 0034.
+      storeKitConfiguration: App/OpenInk.storekit
     # Keys build settings can't generate; merged with the generated Info.plist.
     info:
       path: App/Info.plist
