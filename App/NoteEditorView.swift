@@ -273,7 +273,7 @@ private struct NoteEditorContent: View {
             // For this launch only: @AppStorage would save it.
             minimapForced = true
         }
-        if DebugLaunch.ui == "zoomWindow" {
+        if DebugLaunch.ui == "zoomWindow" || DebugLaunch.ui == "eraserWidth" {
             try? await Task.sleep(for: .milliseconds(1000))
             showsZoomWindow = true
         }

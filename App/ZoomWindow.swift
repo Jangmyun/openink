@@ -26,6 +26,9 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
     private var lineEnd: CGFloat = 0
     private var syncing = false
     private var strokeCount = 0
+    /// The eraser's touches in the panel, in canvas points; the page's
+    /// coordinator sets what they do (see `configureEraser`).
+    let eraserWatcher = EraserWatcher(target: nil, action: nil)
 
     static let panelHeight: CGFloat = 250
     private static let boxWidth: CGFloat = 320
@@ -54,6 +57,13 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
         canvas.showsVerticalScrollIndicator = false
         canvas.delegate = self
         panel.addSubview(canvas)
+
+        eraserWatcher.toCanvas = { [weak self] point in self?.canvasPoint(point) ?? point }
+        eraserWatcher.cancelsTouchesInView = false
+        eraserWatcher.delaysTouchesBegan = false
+        eraserWatcher.delaysTouchesEnded = false
+        eraserWatcher.isEnabled = false
+        canvas.addGestureRecognizer(eraserWatcher)
 
         controls = UIStackView(arrangedSubviews: [
             button("chevron.left", label: String(localized: "왼쪽으로")) { [weak self] in self?.step(-1) },
@@ -246,6 +256,34 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
     func setTool(_ tool: PKTool) {
         canvas.tool = tool
     }
+
+    /// A point in the panel, in the note's canvas points.
+    func canvasPoint(_ point: CGPoint) -> CGPoint {
+        let zoom = zoom
+        guard zoom > 0 else { return point }
+        return CGPoint(x: box.minX + (point.x - canvas.frame.minX) / zoom, y: box.minY + (point.y - canvas.frame.minY) / zoom)
+    }
+
+    /// The eraser's touches are watched in the panel too; with the stroke
+    /// eraser they erase through OpenInk instead of PencilKit, as on the page.
+    func configureEraser(enabled: Bool, strokeEraser: Bool, touches: [NSNumber]) {
+        eraserWatcher.allowedTouchTypes = touches
+        if eraserWatcher.isEnabled != enabled { eraserWatcher.isEnabled = enabled }
+        if canvas.drawingGestureRecognizer.isEnabled == strokeEraser { canvas.drawingGestureRecognizer.isEnabled = !strokeEraser }
+    }
+
+    #if DEBUG
+    /// Places the magnified box (canvas points), for `-debugUI eraserWidth`.
+    func debugMoveBox(to origin: CGPoint) {
+        setLine(around: origin)
+        moveBox(to: origin)
+    }
+
+    /// A canvas point in the panel.
+    func debugPanelPoint(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: canvas.frame.minX + (point.x - box.minX) * zoom, y: canvas.frame.minY + (point.y - box.minY) * zoom)
+    }
+    #endif
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         guard !syncing, let container else { return }

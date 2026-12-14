@@ -277,12 +277,15 @@ final class TapeRecognizer: UIGestureRecognizer {
 }
 
 /// Watches the eraser's touches (without taking them from PencilKit) and
-/// reports the canvas points it passed, so tapes it touched can go too.
+/// reports the canvas points it passed: the stroke eraser erases along them
+/// (PencilKit's drawing is switched off then), and tapes it touched go too.
 final class EraserWatcher: UIGestureRecognizer {
     var toCanvas: (CGPoint) -> CGPoint = { $0 }
     var onEnd: (([CGPoint]) -> Void)?
     /// The points so far, as the touch moves.
     var onMove: (([CGPoint]) -> Void)?
+    /// The touch was cancelled.
+    var onCancel: (() -> Void)?
     private var points: [CGPoint] = []
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -307,7 +310,14 @@ final class EraserWatcher: UIGestureRecognizer {
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
         points = []
-        onMove?([])
+        onCancel?()
         state = .failed
+    }
+
+    /// Switched off mid-stroke (another tool): the stroke ends where it is.
+    override func reset() {
+        super.reset()
+        if !points.isEmpty { onEnd?(points) }
+        points = []
     }
 }

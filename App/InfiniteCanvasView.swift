@@ -206,6 +206,7 @@ struct InfiniteCanvasView: UIViewRepresentable {
         container.canvas.tool = tool
         container.setZoomWindow(zoomWindow)
         container.zoomWindow?.setTool(tool)
+        let strokeEraser = tools.current == .eraser && tools.settings.eraser.mode == .stroke
         container.canvas.drawingPolicy = AppSettings.shared.fingerDrawing ? .anyInput : .default
         #if DEBUG
         // UI tests draw with a finger: `-debugFingerDraw` allows it for this launch (settings untouched).
@@ -221,13 +222,18 @@ struct InfiniteCanvasView: UIViewRepresentable {
         if ProcessInfo.processInfo.arguments.contains("-debugFingerLasso")
             || ProcessInfo.processInfo.arguments.contains("-debugFingerDraw") { lassoFinger = true }
         #endif
-        context.coordinator.configureLasso(active: lassoActive, tape: tools.current == .tape || tools.current == .stamp, finger: lassoFinger, canvas: container.canvas)
+        context.coordinator.configureLasso(active: lassoActive, tape: tools.current == .tape || tools.current == .stamp,
+                                           strokeEraser: strokeEraser, finger: lassoFinger, canvas: container.canvas)
         context.coordinator.eraserWatcher.isEnabled = tools.current == .eraser
         context.coordinator.eraserHover.isEnabled = tools.current == .eraser
         if tools.current != .eraser { container.tapeLayer.markErasing([]) }
-        context.coordinator.eraserWatcher.allowedTouchTypes = lassoFinger
+        let eraserTouches = lassoFinger
             ? [NSNumber(value: UITouch.TouchType.pencil.rawValue), NSNumber(value: UITouch.TouchType.direct.rawValue)]
             : [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        context.coordinator.eraserWatcher.allowedTouchTypes = eraserTouches
+        if let window = container.zoomWindow {
+            context.coordinator.configureZoomEraser(window, eraser: tools.current == .eraser, strokeEraser: strokeEraser, touches: eraserTouches)
+        }
         context.coordinator.onZoom = onZoom
         if context.coordinator.minimap !== minimap {
             context.coordinator.minimap = minimap
@@ -619,8 +625,10 @@ struct InfiniteCanvasView: UIViewRepresentable {
         }
 
         func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-            // The lasso lifted its strokes off for a drag: not a change to the note.
-            if lasso.holdsChanges { return }
+            // The lasso lifted its strokes off for a drag, or the stroke eraser is
+            // mid-pass: not a change to the note (yet).
+            if lasso.holdsChanges || erasingStrokes { return }
+            drawingChanges += 1
             if !committingLasso, lasso.hasSelection { lasso.clear() }
             onChange(canvasView.drawing)
             minimap?.inkChanged(canvasView.drawing, style: canvasView.overrideUserInterfaceStyle)
@@ -881,10 +889,13 @@ struct InfiniteCanvasView: UIViewRepresentable {
 
         /// With the lasso tool, the pencil (and a finger with finger drawing) draws
         /// OpenInk's lasso instead of PencilKit's, and doesn't scroll. The tape
-        /// tool takes the same touches to draw cover tape.
-        func configureLasso(active lassoActive: Bool, tape: Bool, finger: Bool, canvas: PKCanvasView) {
+        /// tool takes the same touches to draw cover tape, and the stroke eraser
+        /// to erase (`eraserWatcher`).
+        func configureLasso(active lassoActive: Bool, tape: Bool, strokeEraser: Bool, finger: Bool, canvas: PKCanvasView) {
             let pan = canvas.panGestureRecognizer
-            let active = lassoActive || tape
+            let active = lassoActive || tape || strokeEraser
+            // Switched away from the stroke eraser mid-stroke (the pencil's squeeze): keep what it took.
+            if !strokeEraser { finishStrokeErasing(commit: true) }
             if active {
                 if scrollTouchTypes == nil {
                     scrollTouchTypes = pan.allowedTouchTypes
@@ -932,18 +943,83 @@ struct InfiniteCanvasView: UIViewRepresentable {
         let eraserWatcher = EraserWatcher(target: nil, action: nil)
         let eraserHover = UIHoverGestureRecognizer()
 
-        /// Tapes and stamps the eraser touches along `points` (canvas points).
-        private func erasedMarks(along points: [CGPoint]) -> Set<BlockID> {
-            let width = max(tools.currentWidth, 8)
+        /// Tapes and stamps the eraser touches along `points` (canvas points):
+        /// those the tip, the eraser's width across, reaches.
+        func erasedMarks(along points: [CGPoint]) -> Set<BlockID> {
+            guard !points.isEmpty else { return [] }
+            let radius = tools.eraserWidth / 2
             let hit = tapes.filter { tape in
-                points.contains { point in
-                    tape.frame.insetBy(dx: -width, dy: -width).contains(point) && tape.contains(point)
-                }
+                let path = points.map { Point(x: $0.x - tape.origin.x, y: $0.y - tape.origin.y) }
+                return EraserGeometry.touches(path: path, radius: radius, line: tape.content.points, halfWidths: [tape.content.width / 2])
             }
             let stamps = items.filter { item in
-                item.content.isStamp && points.contains { item.frame.insetBy(dx: -width / 2, dy: -width / 2).contains($0) }
+                item.content.isStamp && points.contains { item.frame.insetBy(dx: -radius, dy: -radius).contains($0) }
             }
             return Set(hit.map(\.id) + stamps.map(\.id))
+        }
+
+        // MARK: Stroke eraser
+
+        /// The stroke eraser's pass under way, and how many of the touch's points it has taken.
+        private var strokeEraser: StrokeEraser?
+        private var strokeEraserPoints = 0
+        /// Set while the stroke eraser shows strokes going mid-pass.
+        private var erasingStrokes = false
+        /// Counts reported drawing changes (so a commit that PencilKit doesn't report can be).
+        private(set) var drawingChanges = 0
+
+        /// With the stroke eraser, removes the strokes the tip has touched along
+        /// `points` (the touch's points so far, canvas points) since the last call.
+        func eraseStrokes(along points: [CGPoint]) {
+            guard tools.current == .eraser, tools.settings.eraser.mode == .stroke,
+                  let canvas = container?.canvas, !points.isEmpty else { return }
+            let eraser = strokeEraser ?? StrokeEraser(canvas.drawing)
+            if strokeEraser == nil {
+                strokeEraser = eraser
+                strokeEraserPoints = 0
+            }
+            // From the last point already taken, so the path has no gaps.
+            let path = Array(points[max(min(strokeEraserPoints, points.count) - 1, 0)...])
+            strokeEraserPoints = points.count
+            guard eraser.erase(along: path, width: tools.eraserWidth) else { return }
+            let live = eraser.drawing
+            erasingStrokes = true
+            canvas.drawing = live
+            erasingStrokes = false
+            container?.zoomWindow?.mainDrawingChanged(live)
+        }
+
+        /// Ends the stroke eraser's pass: keeps what it took as one undo step,
+        /// or puts it all back (`commit` false: the touch was cancelled).
+        func finishStrokeErasing(commit: Bool) {
+            guard let eraser = strokeEraser else { return }
+            strokeEraser = nil
+            strokeEraserPoints = 0
+            guard eraser.erasedCount > 0, let canvas = container?.canvas else { return }
+            if commit {
+                let changes = drawingChanges
+                setDrawing(eraser.drawing, previous: eraser.original, on: canvas)
+                // The canvas already showed this drawing: report it if PencilKit didn't.
+                if drawingChanges == changes { canvasViewDrawingDidChange(canvas) }
+            } else {
+                erasingStrokes = true
+                canvas.drawing = eraser.original
+                erasingStrokes = false
+                container?.zoomWindow?.mainDrawingChanged(eraser.original)
+            }
+        }
+
+        private weak var zoomEraserWindow: ZoomWindow?
+
+        /// The zoom window's panel erases through the same code as the page.
+        func configureZoomEraser(_ window: ZoomWindow, eraser: Bool, strokeEraser: Bool, touches: [NSNumber]) {
+            if zoomEraserWindow !== window {
+                zoomEraserWindow = window
+                window.eraserWatcher.onMove = eraserWatcher.onMove
+                window.eraserWatcher.onEnd = eraserWatcher.onEnd
+                window.eraserWatcher.onCancel = eraserWatcher.onCancel
+            }
+            window.configureEraser(enabled: eraser, strokeEraser: strokeEraser, touches: touches)
         }
 
         @objc private func eraserHovered(_ recognizer: UIHoverGestureRecognizer) {
@@ -1063,15 +1139,23 @@ struct InfiniteCanvasView: UIViewRepresentable {
             // strokes do; they go when the touch lifts.
             eraserWatcher.onMove = { [weak self, weak container] points in
                 guard let self else { return }
+                eraseStrokes(along: points)
                 container?.tapeLayer.markErasing(erasedMarks(along: points))
             }
             eraserWatcher.onEnd = { [weak self, weak container] points in
                 guard let self else { return }
+                eraseStrokes(along: points)
                 container?.tapeLayer.markErasing([])
+                // Strokes and tapes registered in the same event: one undo step.
+                finishStrokeErasing(commit: true)
                 let ids = erasedMarks(along: points)
                 if !ids.isEmpty { onEraseTapes?(ids) }
-                // After PencilKit has finished this stroke's erasing.
+                // After PencilKit has finished this stroke's erasing (pixel eraser).
                 DispatchQueue.main.async { [weak self] in self?.tools.eraserStrokeEnded() }
+            }
+            eraserWatcher.onCancel = { [weak self, weak container] in
+                container?.tapeLayer.markErasing([])
+                self?.finishStrokeErasing(commit: false)
             }
             container.canvas.addGestureRecognizer(eraserWatcher)
             // A hovering pencil (Apple Pencil Pro, 2nd generation) shows what the eraser would take.
@@ -1200,7 +1284,8 @@ struct InfiniteCanvasView: UIViewRepresentable {
             }
         }
 
-        private func setDrawing(_ drawing: PKDrawing, previous: PKDrawing, on canvas: PKCanvasView) {
+        /// Shows `drawing` and registers going back to `previous` as one undo step.
+        func setDrawing(_ drawing: PKDrawing, previous: PKDrawing, on canvas: PKCanvasView) {
             canvas.drawing = drawing
             canvas.undoManager?.registerUndo(withTarget: canvas) { [weak self] canvas in
                 MainActor.assumeIsolated {

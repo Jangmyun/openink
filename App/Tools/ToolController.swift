@@ -255,7 +255,9 @@ final class ToolController {
             return PKInkingTool(type, color: UIColor(hexRGBA: ink.color) ?? .black, width: min(max(width, range.lowerBound), range.upperBound))
         case .eraser:
             // Only `.fixedWidthBitmap` takes a width: `.vector` and `.bitmap`
-            // have a valid range of 0...0 and ignore it.
+            // have a valid range of 0...0 and ignore it. So the stroke eraser
+            // is OpenInk's (`StrokeEraser`), with PencilKit's drawing switched
+            // off; the tool only stands in.
             if settings.eraser.mode == .pixel { return PKEraserTool(.fixedWidthBitmap, width: eraserWidth) }
             return PKEraserTool(.vector)
         case .lasso:
