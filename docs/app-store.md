@@ -18,7 +18,7 @@ listing is reviewed like code.
 | Bundle ID | `io.github.jangmyun.openink` |
 | SKU | `openink-ipad` |
 | Primary language | Korean |
-| Localizations | Korean, English (U.S.) |
+| Localizations | Korean, English (U.S.); from 0.4.1 also Japanese, Chinese (Traditional), German, French, Spanish (Spain), Portuguese (Brazil), Italian — texts in [app-store/](app-store/) |
 | Category | Productivity (secondary: Education) |
 | Price | Free, no in-app purchases ([0001](decisions/0001-license-and-scope.md)) |
 | Availability | Every country except mainland China (needs AIGC filing and a security assessment) |
@@ -30,6 +30,13 @@ listing is reviewed like code.
 | Privacy policy URL | https://github.com/Jangmyun/openink/blob/main/PRIVACY.md (set for each localization: Korean and English) |
 | App privacy | Data not collected |
 | Export compliance | No non-exempt encryption (`ITSAppUsesNonExemptEncryption = NO`) |
+
+## Listings from 0.4.1
+
+One file per App Store localization in [app-store/](app-store/) (name, subtitle, promotional text,
+keywords, description, What's New 0.4.1), with the description updated for 0.4.0's features. They go in
+with 0.4.1, the first build with the translated app; until then the sections below are what's live.
+Screenshots: the new localizations reuse the English set.
 
 ## Korean (primary)
 
