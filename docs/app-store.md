@@ -20,7 +20,7 @@ listing is reviewed like code.
 | Primary language | Korean |
 | Localizations | Korean, English (U.S.); from 0.4.1 also Japanese, Chinese (Traditional), German, French, Spanish (Spain), Portuguese (Brazil), Italian — texts in [app-store/](app-store/) |
 | Category | Productivity (secondary: Education) |
-| Price | Free, no in-app purchases ([0001](decisions/0001-license-and-scope.md)) |
+| Price | Free; optional tips as in-app purchases that unlock nothing ([0034](decisions/0034-tips.md), [below](#in-app-purchases)) |
 | Availability | Every country except mainland China (needs AIGC filing and a security assessment) |
 | Release | Automatically after approval |
 | Copyright | 2026 OpenInk contributors |
@@ -28,7 +28,7 @@ listing is reviewed like code.
 | Support URL | https://github.com/Jangmyun/openink/issues |
 | Marketing URL | https://github.com/Jangmyun/openink |
 | Privacy policy URL | https://github.com/Jangmyun/openink/blob/main/PRIVACY.md (set for each localization: Korean and English) |
-| App privacy | Data not collected |
+| App privacy | Data not collected (tips are processed by Apple; the app sends nothing, [0034](decisions/0034-tips.md)) |
 | Export compliance | No non-exempt encryption (`ITSAppUsesNonExemptEncryption = NO`) |
 
 ## Listings from 0.4.1
@@ -99,7 +99,8 @@ The source code is licensed under the AGPL-3.0. Bug reports and contributions we
 No account or sign-in. OpenInk has no server: notes are stored on the device, or in the user's own
 iCloud Drive when available. Apple Pencil is recommended; to try it with a finger, turn on
 Settings (gear in the library sidebar) › "Draw with finger". Shape snapping: draw a shape and hold
-the pencil still for half a second.
+the pencil still for half a second. In-app purchases are optional tips (Settings › Support OpenInk)
+that unlock nothing; every feature is free.
 
 ## What's New, 0.3.0
 
@@ -182,6 +183,45 @@ English:
 • The floating tool bar stays within the screen and scrolls too.
 • The open-source license is now the AGPL-3.0.
 ```
+
+## In-app purchases
+
+Optional tips ([0034](decisions/0034-tips.md)): three **consumables** that unlock nothing. Create
+them in App Store Connect › In-App Purchases with exactly these product IDs (the app asks for them by
+ID, `App/Settings/TipJar.swift`) and add them to the version's "In-App Purchases and Subscriptions"
+before submitting it; the first ones must be reviewed with a new app version.
+
+| Reference name | Product ID | Type | Price (base: U.S.) |
+| --- | --- | --- | --- |
+| Tip Small | `io.github.jangmyun.openink.tip.small` | Consumable | US$0.99 |
+| Tip Medium | `io.github.jangmyun.openink.tip.medium` | Consumable | US$2.99 |
+| Tip Large | `io.github.jangmyun.openink.tip.large` | Consumable | US$9.99 |
+
+Prices live only in App Store Connect; let it set the other storefronts from the U.S. price. The app
+shows StoreKit's localized `displayPrice`. Availability: the same countries as the app. The local
+test copy of these products is `App/OpenInk.storekit` ([development.md](development.md#testing-tips));
+keep it in step.
+
+**Display name** (≤ 35) and **description** (≤ 55) per localization, checked with Python:
+
+| Localization | Small | Medium | Large | Description (all three) |
+| --- | --- | --- | --- | --- |
+| Korean | 작은 팁 | 보통 팁 | 큰 팁 | OpenInk 개발을 응원합니다. 잠금 해제되는 기능은 없습니다. |
+| English (U.S.) | Small Tip | Medium Tip | Large Tip | Supports OpenInk's development. Unlocks nothing. |
+| Japanese | 小さなチップ | 中くらいのチップ | 大きなチップ | OpenInkの開発を応援します。追加される機能はありません。 |
+| Chinese (Traditional) | 小額小費 | 中額小費 | 大額小費 | 支持 OpenInk 的開發，不會解鎖任何功能。 |
+| German | Kleines Trinkgeld | Mittleres Trinkgeld | Großes Trinkgeld | Unterstützt OpenInk. Schaltet keine Funktionen frei. |
+| French | Petit pourboire | Pourboire moyen | Gros pourboire | Soutient le développement d'OpenInk. Ne débloque rien. |
+| Spanish (Spain) | Propina pequeña | Propina mediana | Propina grande | Apoya el desarrollo de OpenInk. No desbloquea nada. |
+| Portuguese (Brazil) | Gorjeta pequena | Gorjeta média | Gorjeta grande | Apoia o OpenInk. Não desbloqueia nenhum recurso. |
+| Italian | Mancia piccola | Mancia media | Mancia grande | Sostiene lo sviluppo di OpenInk. Non sblocca nulla. |
+
+**Review screenshot** (one per product, can be the same): Settings › Support OpenInk with the three
+tips and their prices, from a sandbox run once the products load (`-debugUI tips` opens it). Until
+then that run shows the section with its "can't load" note, which doesn't show the products.
+
+**Review notes** (each product): "Optional tip to support the free, open-source app. It unlocks
+nothing: every feature is free. Settings (gear in the library sidebar) › Support OpenInk."
 
 ## Screenshots
 

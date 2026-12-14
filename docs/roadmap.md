@@ -67,6 +67,7 @@ Gate: writing latency validated in a beta
 - ✅ Contributing guide, issue and PR templates, code of conduct, security policy
 - ✅ AGENTS.md and decision records (shared rules for people and AI agents)
 - ✅ CI (Core tests, app build), GitHub labels, private vulnerability reporting
+- 🚧 Optional tips in Settings — three consumables through StoreKit 2, nothing unlocked, no server ([0034](decisions/0034-tips.md)); in the app, waiting for the products in App Store Connect and a sandbox check
 
 ### Languages
 - ✅ Korean and English UI (String Catalog)
@@ -105,4 +106,4 @@ Proposed approach, not yet decided: CloudKit sharing and SharePlay, no server of
 ## Out of scope
 
 - AI features (summaries, block conversion, Siri integration) — [0001](decisions/0001-license-and-scope.md)
-- Paid plans and payments
+- Paid plans, ads and locked features; payments other than optional tips ([0034](decisions/0034-tips.md))
