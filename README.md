@@ -2,6 +2,10 @@
   <img src="docs/images/icon.png" width="128" height="128" alt="OpenInk app icon">
 </p>
 
+<p align="center">
+  <a href="README.md">English</a> · <a href="README.ko.md">한국어</a> · <a href="README.ja.md">日本語</a> · <a href="README.zh-Hant.md">繁體中文</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.it.md">Italiano</a>
+</p>
+
 # OpenInk
 
 An open-source handwriting note app for iPad, where handwriting becomes blocks.
@@ -53,7 +57,7 @@ audio sync, handwriting search — and adds an infinite canvas plus block format
   tab side by side (a joined pair in the tab strip), with a handle to change their widths.
 - **Library extras**: tags, Recently Deleted (30 days), backup and restore, open notes in separate windows.
 - **Share as PDF or PNG** with paper, PDF pages, pictures, text and ink, matching the screen — ballpoint and monoline ink stay vector in PDFs.
-- **Korean and English** UI.
+- UI in **Korean, English, Japanese, Traditional Chinese, German, French, Spanish, Brazilian Portuguese and Italian**.
 
 ## Principles
 

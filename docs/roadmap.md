@@ -70,6 +70,7 @@ Gate: writing latency validated in a beta
 
 ### Languages
 - ✅ Korean and English UI (String Catalog)
+- ✅ Japanese, Traditional Chinese (Taiwan), German, French, Spanish, Brazilian Portuguese and Italian UI; README in all nine languages
 
 ### Storage and sync
 - ✅ Local storage (one folder per note: meta.json, note.json, thumbnail.png)
