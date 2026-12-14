@@ -123,6 +123,37 @@ Notes with stamps need 0.3.0 to open (format 6).
 App Store Connect refuses emoji in What's New ("invalid characters"): name them in words. A new
 version starts with the previous version's notes in every language; replace them in each.
 
+## What's New, 0.4.0
+
+Notes with a recording need 0.4.0 to open (format 8), text documents too (format 9); older versions
+say so instead of opening them.
+
+Korean:
+
+```
+• 녹음: 필기하면서 강의나 회의를 녹음하고, 재생하면 그때 쓴 필기가 강조됩니다. 필기를 누르면 그 순간으로 이동합니다. 기기 안에서 받아쓰기도 됩니다.
+• 텍스트 문서: 문단, 제목, 목록, 표와 손글씨 스케치를 한 문서에 씁니다. PDF와 Markdown으로 내보낼 수 있습니다.
+• 손글씨를 텍스트로 복사: 올가미로 고른 필기를 글자로 바꿔 복사합니다. 한국어, 영어, 일본어, 중국어, 유럽 언어 등을 읽습니다.
+• 라이브러리: 폴더와 노트를 한곳에 보여 주고, 원하는 순서로 끌어서 정렬할 수 있습니다. 여러 개를 골라 한 번에 옮기고, 폴더 안에 폴더를 만들고, 폴더 색과 아이콘을 바꿀 수 있습니다.
+• 사진 편집: 자르기, 투명도, 테두리, 둥근 모서리, 자유 회전.
+• 빈 곳을 길게 눌러 사진, 텍스트, 필기를 붙여넣습니다. 다른 기기에서 복사한 것도 됩니다.
+• 획이 많은 부분을 올가미로 옮길 때 바로 따라옵니다.
+• iCloud 동기화와 저장 안정성을 높였습니다.
+```
+
+English:
+
+```
+• Audio: record a lecture or meeting while you write. Playback highlights the ink written at that moment; tap ink to jump there. On-device dictation, too.
+• Text documents: paragraphs, headings, lists, tables and handwritten sketches in one document, exported as PDF or Markdown.
+• Copy handwriting as text: lasso ink and copy it as text, in Korean, English, Japanese, Chinese, European languages and more.
+• Library: folders and notes together, in any order you drag them to. Move many at once, put folders in folders, and give folders colors and icons.
+• Photo editing: crop, opacity, border, rounded corners and free rotation.
+• Touch and hold an empty spot to paste pictures, text and ink, also from your other devices.
+• Moving dense ink with the lasso follows your finger right away.
+• More reliable saving and iCloud sync.
+```
+
 ## What's New, 0.3.1
 
 Korean:
@@ -180,3 +211,4 @@ Headlines must stay true for the screen they're on.
 | 2026-12-12 | 0.3.0 (6) | Plus: tool bar buttons take taps anywhere on their square (thin width slots needed a tap on the dot); submitted for review with build 6 (Korean and English notes) |
 | 2026-12-13 | 0.3.0 (6) | Approved and released before it could be withdrawn; build 7 as 0.3.0 was refused ("train 0.3.0 is closed") |
 | 2026-12-13 | 0.3.1 (7) | The tool bar scrolls on smaller iPads (a tester couldn't reach the third width slot); license now AGPL-3.0; stroke eraser widths and "Back to Previous Tool"; store description now says AGPL-3.0 (Korean and English); submitted for review |
+| 2026-12-14 | 0.4.0 (8) | Audio recordings, text documents, copy handwriting as text, Finder-like library with manual order, nested folders and folder styles, photo editing, touch-and-hold paste; sync and saving fixes from random testing; build uploaded (from `test/all`) |
