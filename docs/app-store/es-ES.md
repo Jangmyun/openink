@@ -36,3 +36,4 @@ El código fuente se publica bajo la licencia AGPL-3.0. Los informes de errores 
 • OpenInk ya está disponible en español, además de en japonés, chino tradicional, alemán, francés, portugués e italiano.
 • El dictado usa tu idioma preferido.
 • Los dos borradores borran ahora con el grosor elegido, y un círculo alrededor de la punta muestra su tamaño.
+• Ahora puedes dejar una propina opcional en Ajustes › Apoyar OpenInk. No se bloquea nada.

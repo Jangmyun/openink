@@ -36,3 +36,4 @@ Il codice sorgente è rilasciato con licenza AGPL-3.0. Segnalazioni di bug e con
 • OpenInk ora parla italiano, oltre a giapponese, cinese tradizionale, tedesco, francese, spagnolo e portoghese.
 • La dettatura segue la tua lingua preferita.
 • Entrambe le gomme cancellano ora con lo spessore scelto, e un cerchio attorno alla punta ne mostra la dimensione.
+• Ora puoi lasciare una mancia facoltativa in Impostazioni › Sostieni OpenInk. Nulla è bloccato.

@@ -36,3 +36,4 @@ The source code is licensed under the AGPL-3.0. Bug reports and contributions we
 • OpenInk now speaks Japanese, Traditional Chinese, German, French, Spanish, Portuguese and Italian.
 • Dictation follows your preferred language.
 • Both erasers now erase at the width you pick, with a ring around the pencil tip showing their size.
+• You can now leave an optional tip in Settings › Support OpenInk. Nothing is locked.
