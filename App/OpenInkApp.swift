@@ -5,11 +5,18 @@ struct OpenInkApp: App {
     /// Opened in the background at launch (see `Library.load`); nil until then.
     @State private var library: Library?
 
+    init() {
+        // Tips left unfinished are finished as soon as the app starts (0034).
+        TipJar.finishTransactions()
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
                 if let library {
                     LibraryView(library: library)
+                        // Recording parts no editor will pick up (0031).
+                        .task { PendingRecovery.sweepOnce(library) }
                         #if DEBUG
                         .task { DebugSelfTest.runIfRequested(library: library) }
                         #endif

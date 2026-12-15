@@ -1,0 +1,182 @@
+{
+  "identifier" : "4F1D2C3B",
+  "nonRenewingSubscriptions" : [],
+  "products" : [
+    {
+      "displayPrice" : "0.99",
+      "familyShareable" : false,
+      "internalID" : "6900000001",
+      "localizations" : [
+        {
+          "description" : "OpenInk 개발을 응원합니다. 잠금 해제되는 기능은 없습니다.",
+          "displayName" : "작은 팁",
+          "locale" : "ko"
+        },
+        {
+          "description" : "Supports OpenInk's development. Unlocks nothing.",
+          "displayName" : "Small Tip",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "OpenInkの開発を応援します。追加される機能はありません。",
+          "displayName" : "小さなチップ",
+          "locale" : "ja"
+        },
+        {
+          "description" : "支持 OpenInk 的開發，不會解鎖任何功能。",
+          "displayName" : "小額小費",
+          "locale" : "zh_Hant"
+        },
+        {
+          "description" : "Unterstützt OpenInk. Schaltet keine Funktionen frei.",
+          "displayName" : "Kleines Trinkgeld",
+          "locale" : "de"
+        },
+        {
+          "description" : "Soutient le développement d'OpenInk. Ne débloque rien.",
+          "displayName" : "Petit pourboire",
+          "locale" : "fr"
+        },
+        {
+          "description" : "Apoya el desarrollo de OpenInk. No desbloquea nada.",
+          "displayName" : "Propina pequeña",
+          "locale" : "es_ES"
+        },
+        {
+          "description" : "Apoia o OpenInk. Não desbloqueia nenhum recurso.",
+          "displayName" : "Gorjeta pequena",
+          "locale" : "pt_BR"
+        },
+        {
+          "description" : "Sostiene lo sviluppo di OpenInk. Non sblocca nulla.",
+          "displayName" : "Mancia piccola",
+          "locale" : "it"
+        }
+      ],
+      "productID" : "io.github.jangmyun.openink.tip.small",
+      "referenceName" : "Tip Small",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : false,
+      "internalID" : "6900000002",
+      "localizations" : [
+        {
+          "description" : "OpenInk 개발을 응원합니다. 잠금 해제되는 기능은 없습니다.",
+          "displayName" : "보통 팁",
+          "locale" : "ko"
+        },
+        {
+          "description" : "Supports OpenInk's development. Unlocks nothing.",
+          "displayName" : "Medium Tip",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "OpenInkの開発を応援します。追加される機能はありません。",
+          "displayName" : "中くらいのチップ",
+          "locale" : "ja"
+        },
+        {
+          "description" : "支持 OpenInk 的開發，不會解鎖任何功能。",
+          "displayName" : "中額小費",
+          "locale" : "zh_Hant"
+        },
+        {
+          "description" : "Unterstützt OpenInk. Schaltet keine Funktionen frei.",
+          "displayName" : "Mittleres Trinkgeld",
+          "locale" : "de"
+        },
+        {
+          "description" : "Soutient le développement d'OpenInk. Ne débloque rien.",
+          "displayName" : "Pourboire moyen",
+          "locale" : "fr"
+        },
+        {
+          "description" : "Apoya el desarrollo de OpenInk. No desbloquea nada.",
+          "displayName" : "Propina mediana",
+          "locale" : "es_ES"
+        },
+        {
+          "description" : "Apoia o OpenInk. Não desbloqueia nenhum recurso.",
+          "displayName" : "Gorjeta média",
+          "locale" : "pt_BR"
+        },
+        {
+          "description" : "Sostiene lo sviluppo di OpenInk. Non sblocca nulla.",
+          "displayName" : "Mancia media",
+          "locale" : "it"
+        }
+      ],
+      "productID" : "io.github.jangmyun.openink.tip.medium",
+      "referenceName" : "Tip Medium",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : false,
+      "internalID" : "6900000003",
+      "localizations" : [
+        {
+          "description" : "OpenInk 개발을 응원합니다. 잠금 해제되는 기능은 없습니다.",
+          "displayName" : "큰 팁",
+          "locale" : "ko"
+        },
+        {
+          "description" : "Supports OpenInk's development. Unlocks nothing.",
+          "displayName" : "Large Tip",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "OpenInkの開発を応援します。追加される機能はありません。",
+          "displayName" : "大きなチップ",
+          "locale" : "ja"
+        },
+        {
+          "description" : "支持 OpenInk 的開發，不會解鎖任何功能。",
+          "displayName" : "大額小費",
+          "locale" : "zh_Hant"
+        },
+        {
+          "description" : "Unterstützt OpenInk. Schaltet keine Funktionen frei.",
+          "displayName" : "Großes Trinkgeld",
+          "locale" : "de"
+        },
+        {
+          "description" : "Soutient le développement d'OpenInk. Ne débloque rien.",
+          "displayName" : "Gros pourboire",
+          "locale" : "fr"
+        },
+        {
+          "description" : "Apoya el desarrollo de OpenInk. No desbloquea nada.",
+          "displayName" : "Propina grande",
+          "locale" : "es_ES"
+        },
+        {
+          "description" : "Apoia o OpenInk. Não desbloqueia nenhum recurso.",
+          "displayName" : "Gorjeta grande",
+          "locale" : "pt_BR"
+        },
+        {
+          "description" : "Sostiene lo sviluppo di OpenInk. Non sblocca nulla.",
+          "displayName" : "Mancia grande",
+          "locale" : "it"
+        }
+      ],
+      "productID" : "io.github.jangmyun.openink.tip.large",
+      "referenceName" : "Tip Large",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : []
+  },
+  "subscriptionGroups" : [],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

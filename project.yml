@@ -18,18 +18,34 @@ targets:
   OpenInk:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - path: App
+        excludes: [OpenInk.storekit]
+      # In the project for Xcode's StoreKit testing, but not in the app bundle.
+      - path: App/OpenInk.storekit
+        buildPhase: none
     dependencies:
       - package: OpenInkCore
       - package: SwiftMath
-    scheme: {}
+    scheme:
+      # Local purchases for Run from Xcode (Debug only); Release and archives
+      # use the App Store. Tips, decision 0034.
+      storeKitConfiguration: App/OpenInk.storekit
+    # Keys build settings can't generate; merged with the generated Info.plist.
+    info:
+      path: App/Info.plist
+      properties:
+        # Recording continues with the screen locked (decision 0031).
+        UIBackgroundModes: [audio]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.jangmyun.openink
         TARGETED_DEVICE_FAMILY: "2"
         SWIFT_VERSION: "6.0"
-        MARKETING_VERSION: "0.3.1"
-        CURRENT_PROJECT_VERSION: "7"
+        MARKETING_VERSION: "0.4.1"
+        CURRENT_PROJECT_VERSION: "10"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: OpenInk
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
@@ -37,6 +53,8 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "필기와 함께 강의나 회의를 녹음하려면 마이크가 필요합니다. 녹음은 노트 안에만 저장됩니다."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "녹음을 기기 안에서 글로 받아써 노트에서 읽고 찾을 수 있게 합니다. 녹음은 서버로 보내지 않습니다."
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: App/OpenInk.entitlements

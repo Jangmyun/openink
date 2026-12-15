@@ -21,6 +21,9 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     /// Library folder, `nil` for the top level.
     public var folderID: UUID?
     public var isFavorite: Bool
+    /// Place in its folder's manual order (decision 0030); nil until the
+    /// user arranges the folder. Library metadata, not note content.
+    public var rank: Double?
     /// Handwriting read from the note's ink, for search. `nil` until recognized.
     public var recognizedText: String?
     /// For a page note, the handwriting on each page (empty for a page
@@ -40,6 +43,15 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     public var bookmarks: [Int]
     /// Library tags, without the leading "#".
     public var tags: [String]
+    /// Audio recordings in the note's folder (decision 0031). Written only
+    /// when there are some, so notes without recordings stay as they were.
+    public var recordings: [Recording] {
+        get { storedRecordings ?? [] }
+        set { storedRecordings = newValue.isEmpty ? nil : newValue }
+    }
+    private var storedRecordings: [Recording]?
+    /// Dictated text of every recording, for search. `nil` without any.
+    public var transcriptText: String?
     public var createdAt: Date
     public var updatedAt: Date
     public let rootID: BlockID
@@ -59,6 +71,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         self.paper = paper
         self.folderID = folderID
         self.isFavorite = isFavorite
+        self.rank = nil
         self.recognizedText = nil
         self.recognizedPages = nil
         self.pageSize = nil
@@ -67,6 +80,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         self.pdfPages = nil
         self.bookmarks = []
         self.tags = []
+        self.storedRecordings = nil
+        self.transcriptText = nil
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.rootID = rootID
@@ -74,7 +89,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, kind, paper, folderID, isFavorite, recognizedText, recognizedPages, pageSize, pdfFile, pdfText, pdfPages, bookmarks, tags, createdAt, updatedAt, rootID, blocks
+        case id, title, kind, paper, folderID, isFavorite, rank, recognizedText, recognizedPages, pageSize, pdfFile, pdfText, pdfPages, bookmarks, tags, createdAt, updatedAt, rootID, blocks
+        case storedRecordings = "recordings", transcriptText
     }
 
     /// Fields added after format version 1 shipped are decoded with defaults.
@@ -92,6 +108,7 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
             rootID: try c.decode(BlockID.self, forKey: .rootID),
             blocks: try c.decode([BlockID: Block].self, forKey: .blocks)
         )
+        rank = (try? c.decodeIfPresent(Double.self, forKey: .rank)) ?? nil
         recognizedText = try c.decodeIfPresent(String.self, forKey: .recognizedText)
         recognizedPages = try c.decodeIfPresent([String].self, forKey: .recognizedPages)
         pageSize = try c.decodeIfPresent(Size.self, forKey: .pageSize)
@@ -100,6 +117,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         pdfPages = try c.decodeIfPresent([Int?].self, forKey: .pdfPages)
         bookmarks = try c.decodeIfPresent([Int].self, forKey: .bookmarks) ?? []
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        storedRecordings = try c.decodeIfPresent([Recording].self, forKey: .storedRecordings)
+        transcriptText = try c.decodeIfPresent(String.self, forKey: .transcriptText)
     }
 
     /// How this page note's pages are laid out for editing.
@@ -117,6 +136,8 @@ public struct Note: Codable, Hashable, Sendable, Identifiable {
         copy.pdfPages = pdfPages
         copy.bookmarks = bookmarks
         copy.tags = tags
+        copy.recordings = recordings
+        copy.transcriptText = transcriptText
         return copy
     }
 
@@ -171,8 +192,9 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     /// 3: table blocks, which 0.1.0 can't read. Versions after that keep
     /// block kinds they don't know (`BlockContent.unknown`), so new kinds
     /// no longer need a bump.
-    /// 6: stamps (0024). 7: edited pictures (0028).
-    public static let currentFormatVersion = 7
+    /// 6: stamps (0024). 7: edited pictures (0028). 8: audio recordings (0031).
+    /// 9: text documents (0033).
+    public static let currentFormatVersion = 9
 
     public var formatVersion: Int
     public let id: UUID
@@ -182,15 +204,19 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
     public var paper: PaperStyle?
     public var folderID: UUID?
     public var isFavorite: Bool
+    /// Place in its folder's manual order (decision 0030), written only when set.
+    public var rank: Double?
     public var recognizedText: String?
     public var pdfText: String?
+    /// Dictated text of the note's recordings (0031), for search.
+    public var transcriptText: String?
     public var tags: [String]
     public var createdAt: Date
     public var updatedAt: Date
 
     public init(formatVersion: Int, id: UUID, title: String, kind: NoteKind, paper: PaperStyle?,
-                folderID: UUID?, isFavorite: Bool, recognizedText: String? = nil, pdfText: String? = nil,
-                tags: [String] = [], createdAt: Date, updatedAt: Date) {
+                folderID: UUID?, isFavorite: Bool, rank: Double? = nil, recognizedText: String? = nil, pdfText: String? = nil,
+                transcriptText: String? = nil, tags: [String] = [], createdAt: Date, updatedAt: Date) {
         self.formatVersion = formatVersion
         self.id = id
         self.title = title
@@ -198,15 +224,17 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
         self.paper = paper
         self.folderID = folderID
         self.isFavorite = isFavorite
+        self.rank = rank
         self.recognizedText = recognizedText
         self.pdfText = pdfText
+        self.transcriptText = transcriptText
         self.tags = tags
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
 
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, id, title, kind, paper, folderID, isFavorite, recognizedText, pdfText, tags, createdAt, updatedAt
+        case formatVersion, id, title, kind, paper, folderID, isFavorite, rank, recognizedText, pdfText, transcriptText, tags, createdAt, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -219,8 +247,10 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
             paper: try c.decodeIfPresent(PaperStyle.self, forKey: .paper),
             folderID: try c.decodeIfPresent(UUID.self, forKey: .folderID),
             isFavorite: try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false,
+            rank: (try? c.decodeIfPresent(Double.self, forKey: .rank)) ?? nil,
             recognizedText: try c.decodeIfPresent(String.self, forKey: .recognizedText),
             pdfText: try c.decodeIfPresent(String.self, forKey: .pdfText),
+            transcriptText: try c.decodeIfPresent(String.self, forKey: .transcriptText),
             tags: try c.decodeIfPresent([String].self, forKey: .tags) ?? [],
             createdAt: try c.decode(Date.self, forKey: .createdAt),
             updatedAt: try c.decode(Date.self, forKey: .updatedAt)
@@ -231,21 +261,25 @@ public struct NoteMetadata: Codable, Hashable, Sendable, Identifiable {
 extension Note {
     public var metadata: NoteMetadata {
         NoteMetadata(formatVersion: formatVersion, id: id, title: title, kind: kind, paper: paper,
-                     folderID: folderID, isFavorite: isFavorite, recognizedText: recognizedText, pdfText: pdfText,
-                     tags: tags, createdAt: createdAt, updatedAt: updatedAt)
+                     folderID: folderID, isFavorite: isFavorite, rank: rank, recognizedText: recognizedText, pdfText: pdfText,
+                     transcriptText: transcriptText, tags: tags, createdAt: createdAt, updatedAt: updatedAt)
     }
 }
 
 extension Note {
-    /// The oldest format that can read this note: 7 with an edited picture
+    /// The oldest format that can read this note: 9 for a text document (0033), 8 with a recording (0031), 7 with an edited picture
     /// (crop, opacity, turn, border or corners; 0028), 6 with a stamp (0024), 5 with
     /// a graph, chart, diagram, sticky note or tape (0022, 0023), 4 with a
     /// formula, 3 with a table, else 2.
     public var formatVersion: Int {
+        // A text document is 9 whatever it holds: older apps would open it as an
+        // empty canvas (they draw nothing placed `.flow`) and could save it back.
+        if kind == .document { return 9 }
+        if !recordings.isEmpty { return 8 }
         var version = 2
         for block in blocks.values {
             switch block.content {
-            case .image(_, _, let edits) where !edits.isDefault: return 7
+            case .image(_, _, let edits) where !edits.isDefault: version = max(version, 7)
             case .stamp: version = max(version, 6)
             case .graph, .chart, .diagram, .sticky, .tape: version = max(version, 5)
             case .math: version = max(version, 4)

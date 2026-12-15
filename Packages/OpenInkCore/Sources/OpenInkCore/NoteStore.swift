@@ -25,6 +25,9 @@ public struct NoteStore: Sendable {
     /// iCloud Drive syncs (decision 0016).
     public let coordinated: Bool
     var io: FileAccess { FileAccess(coordinated: coordinated) }
+    /// The newest note format this store opens; newer notes are refused with
+    /// `NoteError.newerFormat`. Lowered only by tests that play an older app.
+    public var newestReadableFormat = NoteMetadata.currentFormatVersion
 
     public init(directory: URL, coordinated: Bool = false) throws {
         self.directory = directory
@@ -63,11 +66,17 @@ public struct NoteStore: Sendable {
     public func load(_ id: UUID) throws -> Note {
         if let meta = try? io.read(folder(for: id).appending(path: Self.metaFile)),
            let version = try? JSONDecoder().decode(FormatVersion.self, from: meta).formatVersion,
-           version > NoteMetadata.currentFormatVersion {
+           version > newestReadableFormat {
             throw NoteError.newerFormat(version)
         }
         let data = try io.read(folder(for: id).appending(path: Self.noteFile))
         return try JSONDecoder().decode(Note.self, from: data)
+    }
+
+    /// The note's `meta.json` alone (no block tree), or nil when unreadable.
+    public func metadata(of id: UUID) -> NoteMetadata? {
+        guard let data = try? io.read(folder(for: id).appending(path: Self.metaFile)) else { return nil }
+        return try? JSONDecoder().decode(NoteMetadata.self, from: data)
     }
 
     /// When the note's body was last written, by this device or a synced one.
@@ -80,10 +89,30 @@ public struct NoteStore: Sendable {
     public func saveMetadata(of note: Note) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try io.write(encoder.encode(note.metadata), to: folder(for: note.id).appending(path: Self.metaFile))
+        try withWriteLock { try io.write(encoder.encode(note.metadata), to: folder(for: note.id).appending(path: Self.metaFile)) }
+    }
+
+    /// Held while a note's files are written, and across the read and the
+    /// write of `update`. Without it a whole-note rewrite made from an older
+    /// read (the library tagging a note, a closed editor storing the text it
+    /// recognized) could land after an editor's save and put older ink back.
+    /// One lock for the process: writes are short, and it is reentrant so
+    /// `update` and `withWriteLock` can call `save`.
+    private static let writeLock = NSRecursiveLock()
+
+    /// Runs `body` with no other note write in between: for reading what's on
+    /// disk and writing a note made from it.
+    public func withWriteLock<T>(_ body: () throws -> T) rethrows -> T {
+        Self.writeLock.lock()
+        defer { Self.writeLock.unlock() }
+        return try body()
     }
 
     public func save(_ note: Note, thumbnail: ThumbnailUpdate = .keep) throws {
+        try withWriteLock { try write(note, thumbnail: thumbnail) }
+    }
+
+    private func write(_ note: Note, thumbnail: ThumbnailUpdate) throws {
         let folder = folder(for: note.id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
@@ -106,10 +135,12 @@ public struct NoteStore: Sendable {
     /// Loads a note, applies `change`, and saves it, keeping its thumbnail.
     @discardableResult
     public func update(_ id: UUID, _ change: (inout Note) -> Void) throws -> NoteMetadata {
-        var note = try load(id)
-        change(&note)
-        try save(note)
-        return note.metadata
+        try withWriteLock {
+            var note = try load(id)
+            change(&note)
+            try write(note, thumbnail: .keep)
+            return note.metadata
+        }
     }
 
     // MARK: Backup
@@ -209,6 +240,12 @@ public struct NoteStore: Sendable {
         trashDirectory.appending(path: folder(for: id).lastPathComponent).appending(path: Self.thumbnailFile)
     }
 
+    /// A note in the trash, as it was saved.
+    public func loadTrashed(_ id: UUID) throws -> Note {
+        let folder = trashDirectory.appending(path: folder(for: id).lastPathComponent, directoryHint: .isDirectory)
+        return try JSONDecoder().decode(Note.self, from: io.read(folder.appending(path: Self.noteFile)))
+    }
+
     /// Puts a trashed note back in the library.
     public func restoreFromTrash(_ id: UUID) throws {
         let source = trashDirectory.appending(path: folder(for: id).lastPathComponent, directoryHint: .isDirectory)
@@ -237,9 +274,19 @@ public struct NoteStore: Sendable {
 
     @discardableResult
     public func duplicate(_ id: UUID, title: String) throws -> NoteMetadata {
-        let copy = try load(id).duplicated(title: title)
+        var copy = try load(id).duplicated(title: title)
+        // A recording whose audio is missing (a merge brought back a deleted
+        // one) is left out of the copy instead of failing it.
+        let manager = FileManager.default
+        func exists(_ file: String) -> Bool { manager.fileExists(atPath: attachmentURL(file, of: id).path(percentEncoded: false)) }
+        copy.recordings = copy.recordings.compactMap { recording in
+            guard exists(recording.file) else { return nil }
+            var recording = recording
+            if let transcript = recording.transcriptFile, !exists(transcript) { recording.transcriptFile = nil }
+            return recording
+        }
         // Attachments first, so the copy is complete once it is listed.
-        let files = [copy.pdfFile].compactMap { $0 } + copy.imageFiles
+        let files = [copy.pdfFile].compactMap { $0 } + copy.imageFiles + copy.recordingFiles
         if !files.isEmpty {
             try FileManager.default.createDirectory(at: folder(for: copy.id), withIntermediateDirectories: true)
             for file in files {

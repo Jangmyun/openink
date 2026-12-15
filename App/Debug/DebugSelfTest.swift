@@ -11,12 +11,15 @@ enum DebugSelfTest {
     static func runIfRequested(library: Library) {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-debugSelfTest") { Task { await run() } }
+        if arguments.contains("-debugAudioOrphans") { Task { await DebugAudio.runOrphans(library) } }
         if arguments.contains("-debugOCR") { Task { await recognizeLibrary(library) } }
         if arguments.contains("-debugExport") { Task { await exportLibrary(library) } }
         if arguments.contains("-debugListFiles") { listFiles(library.store.directory) }
         if arguments.contains("-debugInkStats") { inkStats(library) }
         if arguments.contains("-debugMarker") { markerLook() }
         if arguments.contains("-debugWidths") { widthSteps() }
+        if DebugLaunch.ui == "searchLanguages" { Task { await DebugSearchLanguages.run(library) } }
+        DebugFuzz.runIfRequested()
     }
 
     /// `-debugWidths`: the width PencilKit keeps for each requested pen
@@ -206,19 +209,79 @@ enum DebugSelfTest {
         await runTapes()
         await runStamps()
         await runSyncMerge()
+        await runMergeWhileEditing()
+        await runSyncedLibraryEdit()
+        await runReopenRecognition()
         await runHandwritingPages()
         runPencilTexture()
+        runTurnedInk()
         await runPages()
         await runImages()
+        await runPageUndo()
+        runTextUndo()
         await runImageEdits()
+        await DebugAudio.selfTest()
         runUndo()
         runResize()
         runShapeCorners()
         runToolbarLayout()
         runLibraryMove()
         runFolderStyle()
+        runLibraryRanks()
+        await runLibraryWhileOpen()
+        await runRankRenumber()
         runVectorInk()
         await runPDFPages()
+        await runTextDocument()
+        await runTextDocumentMerge()
+    }
+
+    /// Text document merge race (0033 spike): another device changed the file, and the user
+    /// typed again while the merging save ran. Both edits and the remote one survive. Also
+    /// text beside a sketch strip keeps one block id across passes.
+    private static func runTextDocumentMerge() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-textdoc-merge-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func paragraph(_ text: String) -> DocumentItem { DocumentItem(content: .textBlock(TextBlockContent(text: text))) }
+        func texts(_ note: Note) -> [String] {
+            note.documentItems.compactMap { if case .textBlock(let t) = $0.content { t.text } else { nil } }
+        }
+        do {
+            let store = try NoteStore(directory: dir, coordinated: true)
+            var note = Note.textDocument(title: "merge")
+            note.setDocument([paragraph("a")])
+            try store.save(note)
+            let model = TextDocumentModel(note: note, store: store) { _ in }
+            // Another device adds a paragraph.
+            try await Task.sleep(for: .milliseconds(50))
+            var remote = try store.load(note.id)
+            remote.setDocument(remote.documentItems + [paragraph("remote")])
+            remote.updatedAt = .now
+            try NoteStore(directory: dir, coordinated: true).save(remote)
+            // Typing here, then more typing while that save runs.
+            let base = model.note.documentItems
+            let local1 = paragraph("local 1"), local2 = paragraph("local 2")
+            model.update(base + [local1])
+            model.saveNow()
+            model.update(base + [local1, local2])
+            await model.waitForWrites()
+            model.saveNow()
+            await model.waitForWrites()
+            let saved = try store.load(note.id)
+            let all = Set(texts(saved))
+            let ok1 = all.isSuperset(of: ["a", "remote", "local 1", "local 2"]) && Set(texts(model.note)) == all
+
+            // Text typed beside a strip keeps its id.
+            let strip = DocumentItem(content: .sketch(SketchContent()))
+            let text = NSMutableAttributedString(attributedString: DocumentText.attributedText([strip]))
+            text.append(NSAttributedString(string: "beside", attributes: text.attributes(at: 0, effectiveRange: nil).filter { $0.key != .attachment }))
+            let first = DocumentText.items(of: text, typing: nil), second = DocumentText.items(of: text, typing: nil)
+            let ok2 = first.count == 2 && first.map(\.id) == second.map(\.id) && first[0].id == strip.id
+            print("[OpenInk] selftest text document merge \(ok1 && ok2 ? "PASS" : "FAIL"): saved \(texts(saved)), shown \(texts(model.note)), "
+                  + "beside-strip ids stable \(ok2)")
+        } catch {
+            print("[OpenInk] selftest text document merge FAIL: \(error)")
+        }
     }
 
     /// An infinite note saved in one ink block (before 0015) is split into
@@ -608,6 +671,121 @@ enum DebugSelfTest {
     /// Another device writes the open note (simulated by a second store on
     /// the same folder); the editor's next save merges instead of overwriting,
     /// and an idle editor picks up the new version.
+    /// A note reopened while its closed editor still reads the handwriting
+    /// keeps the text that reading stores: the new editor's saves don't put
+    /// the older text (here none) back.
+    private static func runReopenRecognition() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-reopenocr-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let points = (0..<20).map { j in
+            PKStrokePoint(location: CGPoint(x: 100 + CGFloat(j) * 4, y: 100 + sin(CGFloat(j)) * 10), timeOffset: Double(j) * 0.01,
+                          size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        let stroke = PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        do {
+            let store = try NoteStore(directory: dir)
+            let note = Note(title: "reopen", kind: .infinite)
+            try store.save(note)
+            let first = NoteDocument(note: try store.load(note.id), store: store) { _ in }
+            first.drawingChanged(PKDrawing(strokes: [stroke]))
+            first.close()
+            await first.waitForWrites()
+            let second = NoteDocument(note: try store.load(note.id), store: store) { _ in }
+            // The closed editor's reading lands, then the reopened editor saves.
+            for _ in 0..<100 where (try? store.load(note.id))?.recognizedText == nil { try await Task.sleep(for: .milliseconds(50)) }
+            let read = try store.load(note.id).recognizedText
+            try await Task.sleep(for: .seconds(5))
+            second.toggleBookmark(0)
+            second.saveNow()
+            await second.waitForWrites()
+            let after = try store.load(note.id).recognizedText
+            let ok = read != nil && after != nil
+            print("[OpenInk] selftest reopen recognition \(ok ? "PASS" : "FAIL"): closed editor stored \(read.debugDescription), after the reopened editor saved \(after.debugDescription)")
+        } catch {
+            print("[OpenInk] selftest reopen recognition FAIL: \(error)")
+        }
+    }
+
+    /// In a synced folder, the library tagging the open note isn't a change
+    /// from another device: the editor's next save keeps the tag without
+    /// replacing the note on screen, so its undo history stays.
+    private static func runSyncedLibraryEdit() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-synclib-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let points = (0..<10).map { j in
+            PKStrokePoint(location: CGPoint(x: 100 + CGFloat(j) * 3, y: 100), timeOffset: Double(j) * 0.01,
+                          size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+        let stroke = PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        do {
+            let store = try NoteStore(directory: dir, coordinated: true)
+            let note = Note(title: "synced", kind: .page)
+            try store.save(note)
+            let document = NoteDocument(note: try store.load(note.id), store: store) { _ in }
+            let undo = UndoManager()
+            document.undoManager = { undo }
+            document.drawingChanged(PKDrawing(strokes: [stroke]))
+            undo.registerUndo(withTarget: document) { $0.drawingChanged(PKDrawing()) }
+            document.saveNow()
+            await document.waitForWrites()
+            try await Task.sleep(for: .milliseconds(20))
+            _ = try store.update(note.id) { $0.tags = ["library"] }
+            document.toggleBookmark(0)
+            document.saveNow()
+            await document.waitForWrites()
+            let saved = try store.load(note.id)
+            let ok = undo.canUndo && saved.tags == ["library"] && saved.pageInk.joined().count == 1 && document.debugDrawing.strokes.count == 1
+            print("[OpenInk] selftest synced library edit \(ok ? "PASS" : "FAIL"): undo kept \(undo.canUndo), tags \(saved.tags), saved ink \(saved.pageInk.joined().count), on screen \(document.debugDrawing.strokes.count)")
+        } catch {
+            print("[OpenInk] selftest synced library edit FAIL: \(error)")
+        }
+    }
+
+    /// A save that finds the note changed elsewhere merges and shows the
+    /// merged note; a stroke drawn while that save was being written (after
+    /// its snapshot) must survive, on screen and on disk.
+    private static func runMergeWhileEditing() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-mergeedit-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func stroke(_ x: CGFloat, _ y: CGFloat) -> PKStroke {
+            let points = (0..<10).map { j in
+                PKStrokePoint(location: CGPoint(x: x + CGFloat(j) * 3, y: y), timeOffset: Double(j) * 0.01,
+                              size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        }
+        do {
+            let here = try NoteStore(directory: dir, coordinated: true)
+            let there = try NoteStore(directory: dir, coordinated: true)
+            var note = Note(title: "merge edit", kind: .infinite)
+            try note.setCanvasInk(InkContent(PKDrawing(strokes: [stroke(10, 10)])).strokes)
+            try here.save(note)
+            let document = NoteDocument(note: try here.load(note.id), store: here) { _ in }
+            try await Task.sleep(for: .milliseconds(1100))
+            var remote = try there.load(note.id)
+            try remote.setCanvasInk(remote.canvasInk() + InkContent(PKDrawing(strokes: [stroke(3000, 10)])).strokes)
+            remote.updatedAt = .now
+            try there.save(remote)
+
+            // b starts a new area tile, c is drawn into it during the save.
+            let a = stroke(10, 10), b = stroke(1500, 40), c = stroke(1520, 80)
+            document.drawingChanged(PKDrawing(strokes: [a, b]))
+            document.saveNow()                                   // merges with the remote stroke
+            document.drawingChanged(PKDrawing(strokes: [a, b, c]))  // drawn while it is written
+            await document.waitForWrites()
+            document.saveNow()
+            await document.waitForWrites()
+            document.saveNow()
+            await document.waitForWrites()
+            let onScreen = document.snapshot.drawing.strokes.count
+            let saved = try here.load(note.id).canvasInk().count
+            let ok = onScreen == 4 && saved == 4
+            print("[OpenInk] selftest merge while editing \(ok ? "PASS" : "FAIL"): on screen \(onScreen), saved \(saved) (want 4: original, remote, two drawn here)")
+        } catch {
+            print("[OpenInk] selftest merge while editing FAIL: \(error)")
+        }
+    }
+
     private static func runSyncMerge() async {
         let dir = URL.temporaryDirectory.appending(path: "selftest-sync-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -815,6 +993,30 @@ enum DebugSelfTest {
         }
     }
 
+    /// A marker or fountain pen stroke turned with the lasso keeps the slant
+    /// of its nib when saved: ink is stored with the turn applied to its
+    /// points, and the nib (azimuth) has to turn with them.
+    private static func runTurnedInk() {
+        var worst = 0.0
+        for ink in [PKInk.InkType.marker, .fountainPen] {
+            let points = (0..<30).map { i in
+                PKStrokePoint(location: CGPoint(x: 100 + Double(i) * 10, y: 200 + sin(Double(i) / 3) * 20), timeOffset: Double(i) * 0.01,
+                              size: CGSize(width: 12, height: 12), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            let stroke = PKStroke(ink: PKInk(ink, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+            for angle in [Double.pi / 4, .pi / 2, 2.5] {
+                let center = CGPoint(x: 250, y: 200)
+                let turn = CGAffineTransform(translationX: -center.x, y: -center.y).concatenating(CGAffineTransform(rotationAngle: angle))
+                    .concatenating(CGAffineTransform(translationX: center.x, y: center.y))
+                let turned = LassoController.transformed(stroke, by: turn)
+                guard let stored = PKDrawing(InkContent(PKDrawing(strokes: [turned]))).strokes.first else { worst = .infinity; continue }
+                let a = turned.renderBounds, b = stored.renderBounds
+                worst = max(worst, abs(a.minX - b.minX), abs(a.minY - b.minY), abs(a.maxX - b.maxX), abs(a.maxY - b.maxY))
+            }
+        }
+        print("[OpenInk] selftest turned ink \(worst <= 2 ? "PASS" : "FAIL"): bounds move by up to \(String(format: "%.1f", worst)) pt when saved")
+    }
+
     /// Moving several notes and folders at once (selection mode), favoriting
     /// and deleting several: what's written survives reopening the library,
     /// a folder never moves into its own subfolder, and nothing else changes.
@@ -904,6 +1106,141 @@ enum DebugSelfTest {
             print("[OpenInk] selftest folder style \(ok ? "PASS" : "FAIL"): old file read \(oldRead), re-saved byte-identical \(sameBytes), styled round trip \(styled), cleared \(cleared), stored shape \(shape), cleared back to old bytes \(backToOld)")
         } catch {
             print("[OpenInk] selftest folder style FAIL: \(error)")
+        }
+    }
+
+    /// Manual order (0030): `meta.json` and `folders.json` written before
+    /// ranks existed read and re-save byte for byte; arranging writes only
+    /// the item that moved (a note's `meta.json`, or `folders.json`), and
+    /// the order survives reopening the library.
+    private static func runLibraryRanks() {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-ranks-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let folder = Folder(name: "F", createdAt: Date(timeIntervalSince1970: 1_000_000))
+            try store.saveFolders([folder])
+            var ids: [UUID] = []
+            for index in 0..<3 {
+                let note = Note(title: "n\(index)", kind: .infinite, createdAt: Date(timeIntervalSince1970: 1_000_000 + Double(index + 1) * 10))
+                try store.save(note)
+                ids.append(note.id)
+            }
+            func meta(_ id: UUID) throws -> Data { try Data(contentsOf: store.folder(for: id).appending(path: "meta.json")) }
+            func body(_ id: UUID) throws -> Data { try Data(contentsOf: store.folder(for: id).appending(path: "note.json")) }
+            let foldersFile = dir.appending(path: "folders.json")
+            let oldMeta = try ids.map(meta), oldBody = try ids.map(body), oldFolders = try Data(contentsOf: foldersFile)
+
+            // Old files: no rank anywhere; re-saving changes nothing.
+            let library = Library(store: store)
+            let unranked = library.notes.allSatisfy { $0.rank == nil } && library.folders.allSatisfy { $0.rank == nil }
+            try store.saveFolders(library.folders)
+            try store.update(ids[0]) { _ in }
+            let sameBytes = try Data(contentsOf: foldersFile) == oldFolders && meta(ids[0]) == oldMeta[0] && body(ids[0]) == oldBody[0]
+
+            // Unranked, newest first: n2, n1, n0, F. Put F first, then n0 between n2 and n1.
+            let start = library.items(in: nil, by: .manual).map(\.name)
+            library.arrange(notes: [], folders: [folder.id], in: nil, beside: .note(ids[2]), after: false)
+            let afterFolder = try ids.map(meta)
+            let notesUntouched = afterFolder == oldMeta
+            // n0 after n2: n2 needs a rank too now (unranked items follow ranked ones).
+            library.arrange(notes: [ids[0]], folders: [], in: nil, beside: .note(ids[2]), after: true)
+            let afterNote = try ids.map(meta)
+            // n1 between F and n2, both ranked: only n1 is rewritten.
+            library.arrange(notes: [ids[1]], folders: [], in: nil, beside: .note(ids[2]), after: false)
+            let afterThird = try ids.map(meta)
+            let onlyMoved = notesUntouched && afterThird[0] == afterNote[0] && afterThird[2] == afterNote[2] && afterThird[1] != afterNote[1]
+            let reopened = Library(store: store)
+            let order = reopened.items(in: nil, by: .manual).map(\.name)
+            let texts = try [meta(ids[0]), body(ids[0]), Data(contentsOf: foldersFile)].map { String(decoding: $0, as: UTF8.self) }
+            let stored = texts.allSatisfy { $0.contains(#""rank":"#) }
+            let ok = unranked && sameBytes && start == ["n2", "n1", "n0", "F"] && order == ["F", "n1", "n2", "n0"] && onlyMoved && stored
+            print("[OpenInk] selftest library ranks \(ok ? "PASS" : "FAIL"): old files unranked \(unranked), re-saved byte-identical \(sameBytes), order \(start) → \(order), only moved item rewritten \(onlyMoved), stored \(stored)")
+        } catch {
+            print("[OpenInk] selftest library ranks FAIL: \(error)")
+        }
+    }
+
+    /// A note open in an editor (another window) is moved, favorited, renamed,
+    /// tagged and reordered in the library; the editor's next two saves
+    /// (in a local, uncoordinated store) keep every one of those changes.
+    private static func runLibraryWhileOpen() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-open-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let folder = Folder(name: "F")
+            try store.saveFolders([folder])
+            let open = Note(title: "open", kind: .infinite, createdAt: Date(timeIntervalSince1970: 1_000_000))
+            let other = Note(title: "other", kind: .infinite, folderID: folder.id, createdAt: Date(timeIntervalSince1970: 2_000_000))
+            try store.save(open)
+            try store.save(other)
+            let library = Library(store: store)
+            let document = NoteDocument(note: try store.load(open.id), store: store) { library.didSave($0) }
+            library.move(notes: [open.id], to: folder.id)
+            library.toggleFavorite(open.id)
+            library.setTags(open.id, to: ["kept"])
+            library.rename(open.id, to: "renamed")
+            library.arrange(notes: [open.id], folders: [], in: folder.id, beside: .note(other.id), after: true)
+            let wanted = library.notes.first { $0.id == open.id }
+            func stroke(_ x: CGFloat) -> PKStroke {
+                let points = (0..<10).map { j in
+                    PKStrokePoint(location: CGPoint(x: x + CGFloat(j) * 4, y: 100), timeOffset: Double(j) * 0.01,
+                                  size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+                }
+                return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+            }
+            document.drawingChanged(PKDrawing(strokes: [stroke(100)]))
+            document.saveNow()
+            await document.waitForWrites()
+            document.drawingChanged(PKDrawing(strokes: [stroke(100), stroke(300)]))
+            document.saveNow()
+            await document.waitForWrites()
+            let reopened = Library(store: store)
+            let now = reopened.notes.first { $0.id == open.id }
+            let kept = now?.folderID == folder.id && now?.isFavorite == true && now?.tags == ["kept"] && now?.title == "renamed"
+                && now?.rank != nil && now?.rank == wanted?.rank
+            let order = reopened.items(in: folder.id, by: .manual).map(\.name)
+            let onScreen = library.notes.first { $0.id == open.id }.map { $0.folderID == folder.id && $0.isFavorite && $0.title == "renamed" } ?? false
+            let ink = (try? store.load(open.id).canvasInk().count) ?? 0
+            let ok = kept && order == ["other", "renamed"] && onScreen && ink == 2 && document.title == "renamed"
+            print("[OpenInk] selftest library while open \(ok ? "PASS" : "FAIL"): library changes kept \(kept), order \(order), list \(onScreen), strokes \(ink), editor title \(document.title)")
+        } catch {
+            print("[OpenInk] selftest library while open FAIL: \(error)")
+        }
+    }
+
+    /// Renumbering a big place (gaps too small): 150 notes, the main thread
+    /// only updates the list; the writes run in the background, and the
+    /// order survives reopening.
+    private static func runRankRenumber() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-renumber-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let count = 150
+            var ids: [UUID] = []
+            for index in 0..<count {
+                var note = Note(title: "n\(index)", kind: .infinite)
+                note.rank = 1 + Double(index) * 1e-8
+                try store.save(note)
+                ids.append(note.id)
+            }
+            let library = Library(store: store)
+            let clock = ContinuousClock()
+            var result: (arranged: Bool, refused: [UUID]) = (false, [])
+            let mainThread = clock.measure {
+                result = library.arrange(notes: [ids[count - 1]], folders: [], in: nil, beside: .note(ids[0]), after: true)
+            }
+            let shown = library.items(in: nil, by: .manual).prefix(3).map(\.name)
+            let total = await clock.measure { await library.finishRankWrites() }
+            let reopened = Library(store: store)
+            let order = reopened.items(in: nil, by: .manual).map(\.name)
+            let expected = ["n0", "n\(count - 1)"] + (1..<(count - 1)).map { "n\($0)" }
+            let ok = result.arranged && order == expected && shown == ["n0", "n\(count - 1)", "n1"] && mainThread < .milliseconds(100)
+            print("[OpenInk] selftest rank renumber \(ok ? "PASS" : "FAIL"): \(count) notes, main thread \(mainThread), background writes \(total), order kept \(order == expected)")
+        } catch {
+            print("[OpenInk] selftest rank renumber FAIL: \(error)")
         }
     }
 
@@ -1032,6 +1369,150 @@ enum DebugSelfTest {
             print("[OpenInk] selftest images \(ok ? "PASS" : "FAIL"): page \(onPage), frame \(frame) → \(back), file \(fileExists), after page delete y \(afterDelete)")
         } catch {
             print("[OpenInk] selftest images FAIL: \(error)")
+        }
+    }
+
+    /// A text box still being edited when another edit happens (a sticky
+    /// note added, a table moved) is finished as its own step first, so
+    /// undoing everything leaves no text box, and redoing brings both back.
+    static func runTextUndo() {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-textundo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            let note = Note(title: "text undo", kind: .infinite)
+            try store.save(note)
+            let undo = UndoManager()
+            undo.groupsByEvent = false
+            let document = NoteDocument(note: note, store: store) { _ in }
+            document.undoManager = { undo }
+            func step(_ action: () -> Void) { undo.beginUndoGrouping(); action(); undo.endUndoGrouping() }
+            step {
+                document.addText(at: CGPoint(x: 300, y: 300))
+                if let id = document.editingText { document.changeText(id, to: "typed") }
+            }
+            step { _ = document.addItem(.sticky(StickyContent(text: "s")), at: CGPoint(x: 800, y: 300), undoName: "sticky") }
+            let editing = document.editingText
+            var undone = 0
+            while undo.canUndo, undone < 10 { undo.undo(); undone += 1 }
+            let bottom = (document.texts.count, document.items.count)
+            while undo.canRedo { undo.redo() }
+            let top = (document.texts.map(\.text), document.items.count)
+            let ok = editing == nil && bottom == (0, 0) && top.0 == ["typed"] && top.1 == 1
+            print("[OpenInk] selftest text undo \(ok ? "PASS" : "FAIL"): editing after next edit \(editing == nil ? "ended" : "still on"), undo all → texts \(bottom.0) items \(bottom.1), redo all → \(top.0) items \(top.1)")
+        } catch {
+            print("[OpenInk] selftest text undo FAIL: \(error)")
+        }
+    }
+
+    /// Inserting, deleting and moving pages are undo steps (decision 0010):
+    /// undo puts ink, pictures, bookmarks and the page count back exactly,
+    /// a deleted page's picture file stays until the note closes, and redo
+    /// repeats the edit. Before, page edits weren't undoable and the next
+    /// undo restored ink from before the edit onto the rearranged pages.
+    static func runPageUndo() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-pageundo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func stroke(_ y: CGFloat) -> PKStroke {
+            let points = (0..<10).map { j in
+                PKStrokePoint(location: CGPoint(x: 100 + CGFloat(j) * 4, y: y), timeOffset: Double(j) * 0.01,
+                              size: CGSize(width: 3, height: 3), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: .now))
+        }
+        do {
+            let store = try NoteStore(directory: dir)
+            var note = Note(title: "page undo", kind: .page)
+            let layout = note.pageLayout
+            try note.setPages([[], [], []], size: PageLayout.a4)
+            try store.save(note)
+            let undo = UndoManager()
+            undo.groupsByEvent = false
+            let document = NoteDocument(note: note, store: store) { _ in }
+            document.undoManager = { undo }
+            func step(_ action: () -> Void) { undo.beginUndoGrouping(); action(); undo.endUndoGrouping() }
+            let ys = (0..<3).map { layout.frame(ofPage: $0).minY + 200 }
+            document.drawingChanged(PKDrawing(strokes: ys.map { stroke(CGFloat($0)) }))
+            let picture = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100)).image { context in
+                UIColor.red.setFill(); context.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+            }
+            step { document.addImage(picture, at: CGPoint(x: 300, y: ys[1] + 300)) }
+            document.toggleBookmark(2)
+            func look() -> String {
+                "\(document.pageCount)|\(document.debugDrawing.strokes.map { Int($0.renderBounds.midY) }.sorted())|\(document.images.map { Int($0.frame.midY) })|\(document.bookmarks)"
+            }
+            let start = look()
+            var results: [String] = []
+            for (name, edit) in [("delete", { document.deletePage(1) }), ("move", { document.movePage(2, to: 0) }),
+                                 ("insert", { document.insertPage(after: 0) })] as [(String, () -> Void)] {
+                step(edit)
+                let changed = look()
+                undo.undo()
+                let undone = look()
+                let file = document.images.first.map { FileManager.default.fileExists(atPath: document.imageURL($0.file).path(percentEncoded: false)) } ?? false
+                undo.redo()
+                let redone = look()
+                undo.undo()
+                let ok = changed != start && undone == start && redone == changed && look() == start && file
+                results.append("\(name) \(ok ? "ok" : "FAILED: \(start) → \(changed) → undo \(undone) → redo \(redone), file \(file)")")
+            }
+            let ok = results.allSatisfy { $0.hasSuffix(" ok") }
+            print("[OpenInk] selftest page undo \(ok ? "PASS" : "FAIL"): \(results.joined(separator: ", "))")
+        } catch {
+            print("[OpenInk] selftest page undo FAIL: \(error)")
+        }
+    }
+
+    /// Text document (0033 spike): styled paragraphs survive the editor's
+    /// attributed text and a save through `TextDocumentModel`, the note is format 9
+    /// with a thumbnail, and an older note in the same store is left byte-identical.
+    private static func runTextDocument() async {
+        let dir = URL.temporaryDirectory.appending(path: "selftest-textdoc-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        do {
+            let store = try NoteStore(directory: dir)
+            var old = Note(title: "old page", kind: .page)
+            try old.insert(Block(placement: .page(index: 0, origin: Point(x: 10, y: 10)),
+                                 content: .textBox(text: "kept", width: 200, fontSize: 17)))
+            try store.save(old)
+            let oldFolder = store.folder(for: old.id)
+            let oldBytes = try Data(contentsOf: oldFolder.appending(path: "note.json"))
+            let oldMeta = try Data(contentsOf: oldFolder.appending(path: "meta.json"))
+
+            var note = Note.textDocument(title: "self test document")
+            let first = note.documentItems[0].id
+            let items = [
+                DocumentItem(id: first, content: .textBlock(TextBlockContent(.heading1, text: "제목"))),
+                DocumentItem(content: .textBlock(TextBlockContent(.paragraph, runs: [TextRun("plain "), TextRun("bold", marks: [.bold]),
+                                                                                    TextRun(" under", marks: [.underline, .italic])]))),
+                DocumentItem(content: .textBlock(TextBlockContent(.bullet, text: "nested", indent: 2))),
+                DocumentItem(content: .textBlock(TextBlockContent(.checklist, text: "done", checked: true))),
+                DocumentItem(content: .textBlock(TextBlockContent(.code, text: "x = 1"))),
+            ]
+            note.setDocument(items)
+            try store.save(note)
+            // Through the editor's attributed text and back.
+            let mapped = DocumentText.items(of: DocumentText.attributedText(items), typing: nil)
+            let mappedOK = mapped == items
+
+            var saved: [NoteMetadata] = []
+            let model = TextDocumentModel(note: note, store: store) { saved.append($0) }
+            var edited = mapped
+            edited.append(DocumentItem(content: .textBlock(TextBlockContent(.quote, text: "added"))))
+            model.update(edited)
+            model.saveNow()
+            await model.waitForWrites()
+            let loaded = try store.load(note.id)
+            let reloaded = loaded.documentItems == edited
+            let thumbnail = FileManager.default.fileExists(atPath: store.thumbnailURL(for: note.id).path(percentEncoded: false))
+            let oldSame = try Data(contentsOf: oldFolder.appending(path: "note.json")) == oldBytes
+                && Data(contentsOf: oldFolder.appending(path: "meta.json")) == oldMeta
+                && store.load(old.id) == old && old.formatVersion == 2
+            let ok = mappedOK && reloaded && loaded.formatVersion == 9 && saved.last?.formatVersion == 9 && thumbnail && oldSame
+            print("[OpenInk] selftest text document \(ok ? "PASS" : "FAIL"): editor mapping \(mappedOK), reloaded \(reloaded) "
+                  + "(\(loaded.documentItems.count) blocks), format \(loaded.formatVersion), thumbnail \(thumbnail), old note unchanged \(oldSame)")
+        } catch {
+            print("[OpenInk] selftest text document FAIL: \(error)")
         }
     }
 

@@ -28,6 +28,47 @@ import Testing
         #expect(try store.load(note.id) == note)
     }
 
+    /// A save that starts while `update` is between its read and its write
+    /// waits for it, so the update can't put the older ink back over it
+    /// (`-debugFuzz`: a closed editor storing recognized text, or the
+    /// library tagging a note, while the reopened editor saved).
+    @Test func saveDuringUpdateIsNotOverwritten() throws {
+        let note = try sampleNote()
+        try store.save(note)
+        var newer = note
+        try newer.setCanvasInk(note.canvasInk() + note.canvasInk().map { $0.offset(by: Point(x: 100, y: 0)) })
+        let store = store, id = note.id
+        let loaded = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
+        Thread {
+            _ = try? store.update(id) { note in
+                loaded.signal()
+                Thread.sleep(forTimeInterval: 0.3)
+                note.tags = ["late"]
+            }
+            done.signal()
+        }.start()
+        loaded.wait()
+        try store.save(newer)
+        done.wait()
+        #expect(try store.load(id).canvasInk().count == 2)
+    }
+
+    /// A page note's ink as saved equals what loading it reads back, so a
+    /// merge that uses the saved note as its base sees no change in it.
+    @Test func pageInkSavesAsItLoads() throws {
+        var note = Note(title: "pages", kind: .page)
+        let stroke = InkStroke(tool: .pen, color: "#000000FF", width: 3, points: [
+            InkPoint(location: Point(x: 10.123456789, y: 20.987654321), timeOffset: 0.1234567, size: Size(width: 3.33333, height: 3.33333), opacity: 0.77777, pressure: 0.3333333, altitude: 1.23456789),
+            InkPoint(location: Point(x: 30.1, y: 40.7), timeOffset: 0.2, size: Size(width: 3, height: 3), opacity: 1, pressure: 0.5, altitude: 1.5),
+        ])
+        try note.setPages([[stroke], []], size: PageLayout.a4)
+        try store.save(note)
+        let loaded = try store.load(note.id)
+        #expect(loaded.blocks == note.blocks)
+        let merged = NoteMerge.merge(base: note, local: note, remote: loaded).note
+        #expect(merged.pageInk.joined().count == 1)
+    }
+
     @Test func listReturnsMetadataNewestFirst() throws {
         let old = try sampleNote(title: "Old", updatedAt: Date(timeIntervalSince1970: 100))
         let new = try sampleNote(title: "New", updatedAt: Date(timeIntervalSince1970: 200))
@@ -253,6 +294,8 @@ import Testing
         try store.trash(old.id, at: Date(timeIntervalSinceNow: -40 * 86_400))
         #expect(try store.list().isEmpty)
         #expect(try store.listTrash().map(\.note.title) == ["kept", "old"])
+        #expect(try store.loadTrashed(kept.id) == kept)
+        #expect((try? store.loadTrashed(UUID())) == nil)
 
         #expect(try store.emptyTrash(before: Date(timeIntervalSinceNow: -30 * 86_400)) == 1)
         try store.restoreFromTrash(kept.id)

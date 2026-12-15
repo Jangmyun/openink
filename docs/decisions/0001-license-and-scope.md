@@ -26,6 +26,12 @@ change and use.
 The license line is superseded by [0027](0027-copyleft-license.md) (2026-12-13): AGPL-3.0-or-later
 with an App Store additional permission. The scope (free, no monetization, no generative AI) stands.
 
+## Amended
+
+The "payments" clause is amended by [0034](0034-tips.md) (2026-12-14): optional tips through in-app
+purchase, which unlock nothing. Everything else above stands: no paid tier, ads, accounts or
+servers, and every feature free.
+
 ## Consequences
 
 - Feature requests and PRs that assume monetization or generative AI are declined.

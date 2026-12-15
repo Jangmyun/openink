@@ -311,13 +311,24 @@ enum ToolPalette {
         switch tool {
         case .pen: presets = inkType == .pencil ? [2, 4, 8] : [1.5, 3, 6]
         case .highlighter: presets = [10, 18, 30]
-        case .eraser: presets = [8, 20, 40]
+        case .eraser: presets = eraserWidths(.stroke)
         case .lasso, .stamp: presets = []
         case .tape: presets = [14, 24, 36]
         }
         guard tool == .pen || tool == .highlighter else { return presets }
         let range = PKInk.InkType(inkType).validWidthRange
         return presets.map { min(max($0, range.lowerBound), range.upperBound) }
+    }
+
+    /// The eraser's three widths (thin, medium, thick), in points. The pixel
+    /// eraser is PencilKit's `.fixedWidthBitmap`, which takes 16.4...80.4 on
+    /// iPadOS 26, so its slots are spread over that range; the stroke eraser
+    /// is OpenInk's own and takes any width.
+    static func eraserWidths(_ mode: EraserMode) -> [CGFloat] {
+        switch mode {
+        case .stroke: [8, 20, 40]
+        case .pixel: [18, 36, 72]
+        }
     }
 
     static let penTypes: [InkTool] = [.pen, .fountainPen, .pencil, .monoline]

@@ -12,7 +12,8 @@ enum DebugSampleLibrary {
         if DebugLaunch.showcaseLibrary { return DebugShowcase.make() }
         let dir = URL.temporaryDirectory.appending(path: "SampleLibrary")
         try? FileManager.default.removeItem(at: dir)
-        let store = try! NoteStore(directory: dir)
+        // The audio fuzz merges with "another device", which needs a coordinated store.
+        let store = try! NoteStore(directory: dir, coordinated: DebugLaunch.fuzzAudio != nil)
 
         let classes = Folder(name: "수업")
         let math = Folder(name: "수학", parentID: classes.id)

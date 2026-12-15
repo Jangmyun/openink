@@ -1,0 +1,114 @@
+{
+  "sourceLanguage" : "ko",
+  "strings" : {
+    "NSMicrophoneUsageDescription" : {
+      "comment" : "Privacy - Microphone Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk uses the microphone to record lectures and meetings along with your handwriting. Recordings are stored only in the note."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInkは、講義や会議を手書きと一緒に録音するためにマイクを使用します。録音はノート内にのみ保存されます。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk 會使用麥克風，在你書寫時同步錄下課堂和會議。錄音只會儲存在筆記中。"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk verwendet das Mikrofon, um Vorlesungen und Besprechungen zusammen mit Ihrer Handschrift aufzunehmen. Aufnahmen werden nur in der Notiz gespeichert."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk utilise le micro pour enregistrer des cours et des réunions en même temps que votre écriture manuscrite. Les enregistrements sont stockés uniquement dans la note."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk usa el micrófono para grabar clases y reuniones mientras escribes. Las grabaciones solo se guardan en la nota."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O OpenInk usa o microfone para gravar aulas e reuniões junto com sua escrita à mão. As gravações ficam armazenadas apenas na nota."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk usa il microfono per registrare lezioni e riunioni insieme alla tua scrittura a mano. Le registrazioni vengono archiviate solo nella nota."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "comment" : "Privacy - Speech Recognition Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk transcribes recordings on this device so you can read and search them in the note. Recordings are never sent to a server."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInkは、録音をノートで読んだり検索したりできるように、このデバイス上で書き起こします。録音がサーバに送信されることはありません。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk 會在此裝置上將錄音轉為逐字稿，讓你可以在筆記中閱讀和搜尋。錄音絕不會傳送到伺服器。"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk transkribiert Aufnahmen auf diesem Gerät, damit Sie sie in der Notiz lesen und durchsuchen können. Aufnahmen werden nie an einen Server gesendet."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk transcrit les enregistrements sur cet appareil pour que vous puissiez les lire et y faire des recherches dans la note. Les enregistrements ne sont jamais envoyés à un serveur."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk transcribe las grabaciones en este dispositivo para que puedas leerlas y buscarlas en la nota. Las grabaciones nunca se envían a un servidor."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O OpenInk transcreve as gravações neste dispositivo para que você possa lê-las e pesquisá-las na nota. As gravações nunca são enviadas a um servidor."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenInk trascrive le registrazioni su questo dispositivo, così puoi leggerle e cercarle nella nota. Le registrazioni non vengono mai inviate a un server."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

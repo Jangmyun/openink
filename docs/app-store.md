@@ -18,9 +18,9 @@ listing is reviewed like code.
 | Bundle ID | `io.github.jangmyun.openink` |
 | SKU | `openink-ipad` |
 | Primary language | Korean |
-| Localizations | Korean, English (U.S.) |
+| Localizations | Korean, English (U.S.); since 0.4.1 also Japanese, Chinese (Traditional), German, French, Spanish (Spain), Portuguese (Brazil), Italian — texts in [app-store/](app-store/) |
 | Category | Productivity (secondary: Education) |
-| Price | Free, no in-app purchases ([0001](decisions/0001-license-and-scope.md)) |
+| Price | Free; optional tips as in-app purchases that unlock nothing ([0034](decisions/0034-tips.md), [below](#in-app-purchases)) |
 | Availability | Every country except mainland China (needs AIGC filing and a security assessment) |
 | Release | Automatically after approval |
 | Copyright | 2026 OpenInk contributors |
@@ -28,8 +28,15 @@ listing is reviewed like code.
 | Support URL | https://github.com/Jangmyun/openink/issues |
 | Marketing URL | https://github.com/Jangmyun/openink |
 | Privacy policy URL | https://github.com/Jangmyun/openink/blob/main/PRIVACY.md (set for each localization: Korean and English) |
-| App privacy | Data not collected |
+| App privacy | Data not collected (tips are processed by Apple; the app sends nothing, [0034](decisions/0034-tips.md)) |
 | Export compliance | No non-exempt encryption (`ITSAppUsesNonExemptEncryption = NO`) |
+
+## Listings from 0.4.1
+
+One file per App Store localization in [app-store/](app-store/) (name, subtitle, promotional text,
+keywords, description, What's New 0.4.1), with the description updated for 0.4.0's features. They go in
+with 0.4.1, the first build with the translated app; until then the sections below are what's live.
+Screenshots: the new localizations reuse the English set.
 
 ## Korean (primary)
 
@@ -92,7 +99,8 @@ The source code is licensed under the AGPL-3.0. Bug reports and contributions we
 No account or sign-in. OpenInk has no server: notes are stored on the device, or in the user's own
 iCloud Drive when available. Apple Pencil is recommended; to try it with a finger, turn on
 Settings (gear in the library sidebar) › "Draw with finger". Shape snapping: draw a shape and hold
-the pencil still for half a second.
+the pencil still for half a second. In-app purchases are optional tips (Settings › Support OpenInk)
+that unlock nothing; every feature is free.
 
 ## What's New, 0.3.0
 
@@ -123,6 +131,37 @@ Notes with stamps need 0.3.0 to open (format 6).
 App Store Connect refuses emoji in What's New ("invalid characters"): name them in words. A new
 version starts with the previous version's notes in every language; replace them in each.
 
+## What's New, 0.4.0
+
+Notes with a recording need 0.4.0 to open (format 8), text documents too (format 9); older versions
+say so instead of opening them.
+
+Korean:
+
+```
+• 녹음: 필기하면서 강의나 회의를 녹음하고, 재생하면 그때 쓴 필기가 강조됩니다. 필기를 누르면 그 순간으로 이동합니다. 기기 안에서 받아쓰기도 됩니다.
+• 텍스트 문서: 문단, 제목, 목록, 표와 손글씨 스케치를 한 문서에 씁니다. PDF와 Markdown으로 내보낼 수 있습니다.
+• 손글씨를 텍스트로 복사: 올가미로 고른 필기를 글자로 바꿔 복사합니다. 한국어, 영어, 일본어, 중국어, 유럽 언어 등을 읽습니다.
+• 라이브러리: 폴더와 노트를 한곳에 보여 주고, 원하는 순서로 끌어서 정렬할 수 있습니다. 여러 개를 골라 한 번에 옮기고, 폴더 안에 폴더를 만들고, 폴더 색과 아이콘을 바꿀 수 있습니다.
+• 사진 편집: 자르기, 투명도, 테두리, 둥근 모서리, 자유 회전.
+• 빈 곳을 길게 눌러 사진, 텍스트, 필기를 붙여넣습니다. 다른 기기에서 복사한 것도 됩니다.
+• 획이 많은 부분을 올가미로 옮길 때 바로 따라옵니다.
+• iCloud 동기화와 저장 안정성을 높였습니다.
+```
+
+English:
+
+```
+• Audio: record a lecture or meeting while you write. Playback highlights the ink written at that moment; tap ink to jump there. On-device dictation, too.
+• Text documents: paragraphs, headings, lists, tables and handwritten sketches in one document, exported as PDF or Markdown.
+• Copy handwriting as text: lasso ink and copy it as text, in Korean, English, Japanese, Chinese, European languages and more.
+• Library: folders and notes together, in any order you drag them to. Move many at once, put folders in folders, and give folders colors and icons.
+• Photo editing: crop, opacity, border, rounded corners and free rotation.
+• Touch and hold an empty spot to paste pictures, text and ink, also from your other devices.
+• Moving dense ink with the lasso follows your finger right away.
+• More reliable saving and iCloud sync.
+```
+
 ## What's New, 0.3.1
 
 Korean:
@@ -144,6 +183,45 @@ English:
 • The floating tool bar stays within the screen and scrolls too.
 • The open-source license is now the AGPL-3.0.
 ```
+
+## In-app purchases
+
+Optional tips ([0034](decisions/0034-tips.md)): three **consumables** that unlock nothing. Create
+them in App Store Connect › In-App Purchases with exactly these product IDs (the app asks for them by
+ID, `App/Settings/TipJar.swift`) and add them to the version's "In-App Purchases and Subscriptions"
+before submitting it; the first ones must be reviewed with a new app version.
+
+| Reference name | Product ID | Type | Price (base: U.S.) |
+| --- | --- | --- | --- |
+| Tip Small | `io.github.jangmyun.openink.tip.small` | Consumable | US$0.99 |
+| Tip Medium | `io.github.jangmyun.openink.tip.medium` | Consumable | US$2.99 |
+| Tip Large | `io.github.jangmyun.openink.tip.large` | Consumable | US$9.99 |
+
+Prices live only in App Store Connect; let it set the other storefronts from the U.S. price. The app
+shows StoreKit's localized `displayPrice`. Availability: the same countries as the app. The local
+test copy of these products is `App/OpenInk.storekit` ([development.md](development.md#testing-tips));
+keep it in step.
+
+**Display name** (≤ 35) and **description** (≤ 55) per localization, checked with Python:
+
+| Localization | Small | Medium | Large | Description (all three) |
+| --- | --- | --- | --- | --- |
+| Korean | 작은 팁 | 보통 팁 | 큰 팁 | OpenInk 개발을 응원합니다. 잠금 해제되는 기능은 없습니다. |
+| English (U.S.) | Small Tip | Medium Tip | Large Tip | Supports OpenInk's development. Unlocks nothing. |
+| Japanese | 小さなチップ | 中くらいのチップ | 大きなチップ | OpenInkの開発を応援します。追加される機能はありません。 |
+| Chinese (Traditional) | 小額小費 | 中額小費 | 大額小費 | 支持 OpenInk 的開發，不會解鎖任何功能。 |
+| German | Kleines Trinkgeld | Mittleres Trinkgeld | Großes Trinkgeld | Unterstützt OpenInk. Schaltet keine Funktionen frei. |
+| French | Petit pourboire | Pourboire moyen | Gros pourboire | Soutient le développement d'OpenInk. Ne débloque rien. |
+| Spanish (Spain) | Propina pequeña | Propina mediana | Propina grande | Apoya el desarrollo de OpenInk. No desbloquea nada. |
+| Portuguese (Brazil) | Gorjeta pequena | Gorjeta média | Gorjeta grande | Apoia o OpenInk. Não desbloqueia nenhum recurso. |
+| Italian | Mancia piccola | Mancia media | Mancia grande | Sostiene lo sviluppo di OpenInk. Non sblocca nulla. |
+
+**Review screenshot** (one per product, can be the same): Settings › Support OpenInk with the three
+tips and their prices, from a sandbox run once the products load (`-debugUI tips` opens it). Until
+then that run shows the section with its "can't load" note, which doesn't show the products.
+
+**Review notes** (each product): "Optional tip to support the free, open-source app. It unlocks
+nothing: every feature is free. Settings (gear in the library sidebar) › Support OpenInk."
 
 ## Screenshots
 
@@ -180,3 +258,5 @@ Headlines must stay true for the screen they're on.
 | 2026-12-12 | 0.3.0 (6) | Plus: tool bar buttons take taps anywhere on their square (thin width slots needed a tap on the dot); submitted for review with build 6 (Korean and English notes) |
 | 2026-12-13 | 0.3.0 (6) | Approved and released before it could be withdrawn; build 7 as 0.3.0 was refused ("train 0.3.0 is closed") |
 | 2026-12-13 | 0.3.1 (7) | The tool bar scrolls on smaller iPads (a tester couldn't reach the third width slot); license now AGPL-3.0; stroke eraser widths and "Back to Previous Tool"; store description now says AGPL-3.0 (Korean and English); submitted for review |
+| 2026-12-14 | 0.4.0 (8) | Audio recordings, text documents, copy handwriting as text, Finder-like library with manual order, nested folders and folder styles, photo editing, touch-and-hold paste; sync and saving fixes from random testing; built from `test/all`; submitted for review (review notes: AGPL-3.0, microphone and on-device dictation) |
+| 2026-12-15 | 0.4.1 (10) | 0.4.0 approved and released. 0.4.1: seven new languages (app and store listing, English screenshots for the new ones), dictation in the preferred language, eraser widths with a ring, optional tips (three consumable IAPs, submitted with this version); built from `fix/eraser-cursor`; submitted for review |

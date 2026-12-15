@@ -1,5 +1,27 @@
 import Foundation
 
+extension NoteMerge {
+    /// The note an open editor is about to save, with the library's changes
+    /// kept: a field the library changed on disk since the editor last read
+    /// or wrote the note (`base`) and the editor didn't change is taken from
+    /// `disk`. Covers what the library edits while a note is open in
+    /// another window: title, folder, favorite, manual rank (0030) and tags.
+    public static func keepingLibraryChanges(_ note: Note, base: NoteMetadata, disk: NoteMetadata) -> Note {
+        var note = note
+        func take<T: Equatable>(_ path: WritableKeyPath<Note, T>, _ field: KeyPath<NoteMetadata, T>) {
+            if disk[keyPath: field] != base[keyPath: field], note[keyPath: path] == base[keyPath: field] {
+                note[keyPath: path] = disk[keyPath: field]
+            }
+        }
+        take(\.title, \.title)
+        take(\.folderID, \.folderID)
+        take(\.isFavorite, \.isFavorite)
+        take(\.rank, \.rank)
+        take(\.tags, \.tags)
+        return note
+    }
+}
+
 /// Merges two versions of a note that were edited apart (two devices, or a
 /// file conflict), block by block (decision 0016). `base` is the version
 /// both started from, when known.
@@ -36,12 +58,17 @@ public enum NoteMerge {
         note.paper = pick(\.paper)
         note.folderID = pick(\.folderID)
         note.isFavorite = pick(\.isFavorite)
+        note.rank = pick(\.rank)
         note.pageSize = pick(\.pageSize)
         note.pdfFile = pick(\.pdfFile)
         note.pdfText = pick(\.pdfText)
         note.pdfPages = pick(\.pdfPages)
         note.bookmarks = Array(Set(local.bookmarks).union(remote.bookmarks)).sorted()
         note.tags = Tags.normalize(local.tags + remote.tags)
+        note.recordings = mergeRecordings(base: base?.recordings, local: local.recordings, remote: remote.recordings)
+        // Recordings are a union, so their searchable text is too (one line
+        // per recording); an editor rebuilds it from the transcripts on open.
+        note.transcriptText = mergeLines(local.transcriptText, remote.transcriptText)
         // Recognized text is recomputed from the merged ink.
         note.recognizedText = local.recognizedText == remote.recognizedText ? local.recognizedText : nil
         note.recognizedPages = local.recognizedPages == remote.recognizedPages ? local.recognizedPages : nil
@@ -127,15 +154,24 @@ public enum NoteMerge {
         return result
     }
 
-    /// Local order first, then children only remote has.
+    /// Local order, with each child only remote has inserted right after the
+    /// child that precedes it on the remote side (at the start when it has none),
+    /// so a paragraph added on another device lands where it was typed (0033).
     static func mergeChildren(_ local: [BlockID], _ remote: [BlockID]) -> [BlockID] {
-        let known = Set(local)
-        return local + remote.filter { !known.contains($0) }
+        var result = local
+        var known = Set(local)
+        for (index, id) in remote.enumerated() where !known.contains(id) {
+            let previous = remote[..<index].last { known.contains($0) }
+            let at = previous.flatMap { result.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+            result.insert(id, at: at)
+            known.insert(id)
+        }
+        return result
     }
 
     private static func isCopyable(_ content: BlockContent) -> Bool {
         switch content {
-        case .textBox, .image, .text, .table, .math, .graph, .chart, .diagram, .sticky, .tape, .stamp: true
+        case .textBox, .image, .text, .textBlock, .sketch, .table, .math, .graph, .chart, .diagram, .sticky, .tape, .stamp: true
         case .ink, .frame, .unknown: false
         }
     }
@@ -147,5 +183,35 @@ public enum NoteMerge {
         case .page(let index, let p): .page(index: index, origin: Point(x: p.x + 24, y: p.y + 24))
         case .flow: .flow
         }
+    }
+}
+
+extension NoteMerge {
+    /// Recordings of either side, by id (0031). One in `base` that a side
+    /// no longer has was deleted there and stays deleted. A recording both
+    /// sides changed (a transcript added on one) takes the local version,
+    /// unless only the remote one has a transcript.
+    static func mergeLines(_ a: String?, _ b: String?) -> String? {
+        guard a != b else { return a }
+        var seen: Set<Substring> = []
+        let lines = ((a ?? "") + "\n" + (b ?? "")).split(separator: "\n").filter { !$0.isEmpty && seen.insert($0).inserted }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    static func mergeRecordings(base: [Recording]?, local: [Recording], remote: [Recording]) -> [Recording] {
+        let baseIDs = Set(base?.map(\.id) ?? [])
+        let localIDs = Set(local.map(\.id)), remoteIDs = Set(remote.map(\.id))
+        var result: [Recording] = []
+        for recording in local where !(baseIDs.contains(recording.id) && !remoteIDs.contains(recording.id)) {
+            if recording.transcriptFile == nil, let other = remote.first(where: { $0.id == recording.id }), other.transcriptFile != nil {
+                result.append(other)
+            } else {
+                result.append(recording)
+            }
+        }
+        for recording in remote where !localIDs.contains(recording.id) && !baseIDs.contains(recording.id) {
+            result.append(recording)
+        }
+        return result.sorted { $0.start < $1.start }
     }
 }

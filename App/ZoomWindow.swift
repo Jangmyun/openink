@@ -26,6 +26,13 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
     private var lineEnd: CGFloat = 0
     private var syncing = false
     private var strokeCount = 0
+    /// The eraser's touches in the panel, in canvas points; the page's
+    /// coordinator sets what they do (see `configureEraser`).
+    let eraserWatcher = EraserWatcher(target: nil, action: nil)
+    /// A hovering pencil over the panel (Apple Pencil Pro, 2nd generation).
+    let eraserHover = UIHoverGestureRecognizer()
+    /// The eraser's size in the panel, over the writing area and clipped to it.
+    let eraserCursor = EraserCursorView()
 
     static let panelHeight: CGFloat = 250
     private static let boxWidth: CGFloat = 320
@@ -54,6 +61,18 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
         canvas.showsVerticalScrollIndicator = false
         canvas.delegate = self
         panel.addSubview(canvas)
+
+        eraserWatcher.toCanvas = { [weak self] point in self?.canvasPoint(point) ?? point }
+        eraserWatcher.cancelsTouchesInView = false
+        eraserWatcher.delaysTouchesBegan = false
+        eraserWatcher.delaysTouchesEnded = false
+        eraserWatcher.isEnabled = false
+        canvas.addGestureRecognizer(eraserWatcher)
+        eraserHover.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        eraserHover.isEnabled = false
+        canvas.addGestureRecognizer(eraserHover)
+        eraserCursor.clipsToBounds = true
+        panel.addSubview(eraserCursor)
 
         controls = UIStackView(arrangedSubviews: [
             button("chevron.left", label: String(localized: "왼쪽으로")) { [weak self] in self?.step(-1) },
@@ -123,6 +142,7 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
                              width: bounds.width - controlsWidth - inset * 3, height: Self.panelHeight - 2 * inset)
         paper.frame = writing
         canvas.frame = writing
+        eraserCursor.frame = writing
         applyZoom()
         follow()
     }
@@ -246,6 +266,48 @@ final class ZoomWindow: NSObject, PKCanvasViewDelegate, UIGestureRecognizerDeleg
     func setTool(_ tool: PKTool) {
         canvas.tool = tool
     }
+
+    /// A point in the panel, in the note's canvas points.
+    func canvasPoint(_ point: CGPoint) -> CGPoint {
+        let zoom = zoom
+        guard zoom > 0 else { return point }
+        return CGPoint(x: box.minX + (point.x - canvas.frame.minX) / zoom, y: box.minY + (point.y - canvas.frame.minY) / zoom)
+    }
+
+    /// The eraser's touches are watched in the panel too; with the stroke
+    /// eraser they erase through OpenInk instead of PencilKit, as on the page.
+    func configureEraser(enabled: Bool, strokeEraser: Bool, touches: [NSNumber]) {
+        eraserWatcher.allowedTouchTypes = touches
+        if eraserWatcher.isEnabled != enabled { eraserWatcher.isEnabled = enabled }
+        if eraserHover.isEnabled != enabled { eraserHover.isEnabled = enabled }
+        if !enabled { hideEraserCursor() }
+        if canvas.drawingGestureRecognizer.isEnabled == strokeEraser { canvas.drawingGestureRecognizer.isEnabled = !strokeEraser }
+    }
+
+    /// The eraser's ring at `point` (canvas points), `width` across before the
+    /// panel's magnification, when the box shows it.
+    func showEraserCursor(atCanvas point: CGPoint, width: CGFloat) {
+        let zoom = zoom
+        guard box.insetBy(dx: -width / 2, dy: -width / 2).contains(point), zoom > 0 else { return hideEraserCursor() }
+        eraserCursor.show(at: CGPoint(x: (point.x - box.minX) * zoom, y: (point.y - box.minY) * zoom), diameter: width * zoom)
+    }
+
+    func hideEraserCursor() { eraserCursor.hide() }
+
+    #if DEBUG
+    var debugZoom: CGFloat { zoom }
+
+    /// Places the magnified box (canvas points), for `-debugUI eraserWidth`.
+    func debugMoveBox(to origin: CGPoint) {
+        setLine(around: origin)
+        moveBox(to: origin)
+    }
+
+    /// A canvas point in the panel.
+    func debugPanelPoint(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: canvas.frame.minX + (point.x - box.minX) * zoom, y: canvas.frame.minY + (point.y - box.minY) * zoom)
+    }
+    #endif
 
     func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
         guard !syncing, let container else { return }
