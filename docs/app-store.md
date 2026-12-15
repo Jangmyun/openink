@@ -18,7 +18,7 @@ listing is reviewed like code.
 | Bundle ID | `io.github.jangmyun.openink` |
 | SKU | `openink-ipad` |
 | Primary language | Korean |
-| Localizations | Korean, English (U.S.); from 0.4.1 also Japanese, Chinese (Traditional), German, French, Spanish (Spain), Portuguese (Brazil), Italian — texts in [app-store/](app-store/) |
+| Localizations | Korean, English (U.S.); since 0.4.1 also Japanese, Chinese (Traditional), German, French, Spanish (Spain), Portuguese (Brazil), Italian — texts in [app-store/](app-store/) |
 | Category | Productivity (secondary: Education) |
 | Price | Free; optional tips as in-app purchases that unlock nothing ([0034](decisions/0034-tips.md), [below](#in-app-purchases)) |
 | Availability | Every country except mainland China (needs AIGC filing and a security assessment) |
@@ -259,3 +259,4 @@ Headlines must stay true for the screen they're on.
 | 2026-12-13 | 0.3.0 (6) | Approved and released before it could be withdrawn; build 7 as 0.3.0 was refused ("train 0.3.0 is closed") |
 | 2026-12-13 | 0.3.1 (7) | The tool bar scrolls on smaller iPads (a tester couldn't reach the third width slot); license now AGPL-3.0; stroke eraser widths and "Back to Previous Tool"; store description now says AGPL-3.0 (Korean and English); submitted for review |
 | 2026-12-14 | 0.4.0 (8) | Audio recordings, text documents, copy handwriting as text, Finder-like library with manual order, nested folders and folder styles, photo editing, touch-and-hold paste; sync and saving fixes from random testing; built from `test/all`; submitted for review (review notes: AGPL-3.0, microphone and on-device dictation) |
+| 2026-12-15 | 0.4.1 (10) | 0.4.0 approved and released. 0.4.1: seven new languages (app and store listing, English screenshots for the new ones), dictation in the preferred language, eraser widths with a ring, optional tips (three consumable IAPs, submitted with this version); built from `fix/eraser-cursor`; submitted for review |

@@ -36,4 +36,4 @@ Der Quellcode steht unter der AGPL-3.0. Fehlerberichte und Beiträge sind willko
 • OpenInk spricht jetzt Deutsch – und außerdem Japanisch, traditionelles Chinesisch, Französisch, Spanisch, Portugiesisch und Italienisch.
 • Das Diktieren richtet sich nach deiner bevorzugten Sprache.
 • Beide Radierer radieren jetzt in der gewählten Stärke; ein Ring um die Stiftspitze zeigt ihre Größe.
-• Unter Einstellungen › OpenInk unterstützen können Sie jetzt ein freiwilliges Trinkgeld geben. Nichts ist gesperrt.
+• Unter Einstellungen › OpenInk unterstützen kannst du jetzt ein freiwilliges Trinkgeld geben. Nichts ist gesperrt.
