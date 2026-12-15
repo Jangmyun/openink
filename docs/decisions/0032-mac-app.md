@@ -130,8 +130,7 @@ xcodebuild -project OpenInk.xcodeproj -scheme OpenInk \
 NSUnbufferedIO=YES <dd>/Build/Products/Debug-maccatalyst/OpenInk.app/Contents/MacOS/OpenInk -sampleLibrary -debugOpen "선형대수 3주차"
 ```
 
-Screenshots are in `/Users/chu-ingyu/projects/.openink-agents/mac-shots/` on the maintainer's Mac
-(not in the repository).
+Screenshots were kept on the maintainer's Mac (not in the repository).
 
 **Builds**
 
